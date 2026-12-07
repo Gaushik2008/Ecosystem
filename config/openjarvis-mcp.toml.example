@@ -1,0 +1,5 @@
+# Add to ~/.openjarvis/config.toml  (or run: jarvis-hub config openjarvis)
+# Lets OpenJarvis call platform_recommend / platform_plan / platform_run / hub_doctor.
+[tools.mcp]
+enabled = true
+servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'

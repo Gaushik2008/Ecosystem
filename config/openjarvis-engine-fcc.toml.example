@@ -1,0 +1,14 @@
+# OPTIONAL and UNVERIFIED: use FCC as OpenJarvis's model source via the generic
+# OpenAI-compatible "vllm" engine. OpenJarvis appends /v1 itself.
+[engine]
+default = "vllm"
+
+[engine.vllm]
+host = "http://127.0.0.1:8082"
+
+[intelligence]
+default_model = "PASTE_A_MODEL_ID_FROM_FCC"
+
+[server]
+host = "127.0.0.1"
+port = 8000

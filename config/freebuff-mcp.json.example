@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "hub": { "command": "jarvis-hub", "args": ["mcp"] }
+  }
+}

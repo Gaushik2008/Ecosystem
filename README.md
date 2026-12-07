@@ -1,0 +1,441 @@
+# jarvis-hub
+
+**One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
+
+Platforms it knows about:
+
+| Id | Platform | Typical job |
+|---|---|---|
+| `openjarvis` | [OpenJarvis](https://github.com/Gaushik2008/OpenJarvis) native agents | Quick questions, research, private data, scheduled work |
+| `claude_code_fcc` | Claude Code through [Free Claude Code](https://github.com/Alishahryar1/free-claude-code) | Bug fixes, refactors, tests, git work |
+| `freebuff` | [Freebuff](https://github.com/CodebuffAI/freebuff) | Free coding help, parallel agents |
+| `desktop_assistant` | [DO.IT / DesktopAssistant](https://github.com/Gaushik2008/DesktopAssistant) | Open apps and sites, voice, music, timers |
+
+This is a **separate, standalone repo**. It does not modify any of the four projects. It is pure Python standard library (no dependencies) and works two ways:
+
+1. **As a command line tool:** `jarvis-hub recommend "your task"`
+2. **As an MCP server:** OpenJarvis and Freebuff load it as a tool provider, so you can ask Jarvis *"which platform should do this?"* in chat.
+
+---
+
+## Table of contents
+
+1. [Status: what is verified and what is not](#1-status-what-is-verified-and-what-is-not)
+2. [How it fits together](#2-how-it-fits-together)
+3. [Prerequisites](#3-prerequisites)
+4. [Ports and URLs](#4-ports-and-urls)
+5. [Step-by-step setup](#5-step-by-step-setup)
+6. [Using it](#6-using-it)
+7. [How the scoring works](#7-how-the-scoring-works)
+8. [MCP tools reference](#8-mcp-tools-reference)
+9. [Privacy and safety](#9-privacy-and-safety)
+10. [Configuration reference](#10-configuration-reference)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Known limitations](#12-known-limitations)
+13. [Development](#13-development)
+14. [Roadmap](#14-roadmap)
+15. [Licenses](#15-licenses)
+
+---
+
+## 1. Status: what is verified and what is not
+
+| Item | State |
+|---|---|
+| Task analysis, scoring, pros/cons report | **Tested** (19 automated tests pass) |
+| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed all four tools and called one successfully |
+| Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
+| `jarvis ask "<task>"` launch of OpenJarvis | Taken from OpenJarvis's quickstart docs; **not run** |
+| `fcc-claude -p "<task>"` launch of Claude Code | **Unverified.** Assumes `fcc-claude` forwards `-p` to Claude Code |
+| Freebuff launch through `@codebuff/sdk` | **Unverified.** Written from the SDK README, never run against a live account |
+| Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
+| FCC as OpenJarvis's model source | **Unverified**, optional (see [step 7](#step-7-optional-use-fcc-as-jarvis-model-source)) |
+| DO.IT | **Hand-off only.** DO.IT has no inbound API, so the hub can only tell you what to say to it |
+
+Anything marked unverified is flagged again where you use it.
+
+---
+
+## 2. How it fits together
+
+```
+ You ── chat / voice ──► OpenJarvis (Jarvis)
+                           │  loads jarvis-hub as an MCP tool provider
+                           ▼
+                    ┌─────────────────┐
+                    │   jarvis-hub    │  analyse task → score platforms → pros/cons
+                    └───┬─────────┬───┘
+        read-only       │         │  launch (only with confirm + opt-in env)
+    recommend / plan    │         ▼
+                        │   ┌───────────────┬──────────────┬───────────────┐
+                        │   │ jarvis ask    │ fcc-claude   │ node runner → │
+                        │   │ (OpenJarvis)  │ -p (Claude   │ @codebuff/sdk │
+                        │   │               │ Code via FCC)│ (Freebuff)    │
+                        │   └───────────────┴──────────────┴───────────────┘
+                        └─► DO.IT: hand-off text only ("say this to DO.IT")
+```
+
+Freebuff can load the same MCP server, so you can ask the hub for advice from inside Freebuff too.
+
+---
+
+## 3. Prerequisites
+
+| Need | Why | Check |
+|---|---|---|
+| Python 3.10+ | Runs the hub | `python3 --version` |
+| Git | Clone this repo | `git --version` |
+| `pip`, or `uv` | Install the hub | `pip --version` / `uv --version` |
+| Node.js (current LTS) | Only for the Freebuff SDK runner | `node -v` |
+| OpenJarvis | The hub's host and one of the platforms | `jarvis --help` |
+| FCC + Claude Code CLI | For the `claude_code_fcc` platform | `fcc-claude --help`, `claude --version` |
+| Freebuff CLI or app | For the `freebuff` platform | `freebuff doctor` |
+| DO.IT | Optional; hand-off only | |
+
+OpenJarvis itself needs Python 3.11 to 3.13.
+
+Optional keys: a `CODEBUFF_API_KEY` (<https://www.codebuff.com/api-keys>) only if you want the hub to launch Freebuff automatically.
+
+---
+
+## 4. Ports and URLs
+
+| Service | URL |
+|---|---|
+| FCC proxy | `http://127.0.0.1:8082` |
+| OpenJarvis server | `http://127.0.0.1:8000` (OpenAI-compatible at `/v1`) |
+
+Write `127.0.0.1`, not `localhost`. DO.IT rejects hostnames on purpose.
+
+---
+
+## 5. Step-by-step setup
+
+### Step 1: Get the hub
+
+```bash
+git clone https://github.com/Gaushik2008/jarvis-hub.git
+cd jarvis-hub
+```
+
+(Replace the URL with wherever you pushed this repo.)
+
+### Step 2: Install it
+
+Pick **one**. An editable install is recommended because the Freebuff runner lives inside the source folder.
+
+```bash
+# Option A: uv (installs the jarvis-hub command on your PATH)
+uv tool install --editable .
+
+# Option B: a virtual environment
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e .
+```
+
+Check it:
+
+```bash
+jarvis-hub --version
+jarvis-hub doctor
+```
+
+`doctor` prints `[ ok ]` / `[warn]` per tool. Warnings only mean something is not installed or running yet.
+
+> The `jarvis-hub` command must be on the PATH of the process that starts OpenJarvis. With Option B, activate the venv in the same terminal before running `jarvis serve`.
+
+### Step 3: Try it on the command line
+
+```bash
+jarvis-hub recommend "refactor the auth module and add tests"
+jarvis-hub recommend "open spotify and play focus music" --top 2
+jarvis-hub recommend "fix the bug in our confidential billing code" --json
+```
+
+You get the task analysis, a ranked table, and pros, cons, warnings and setup hints for the top platforms.
+
+### Step 4: Connect it to OpenJarvis
+
+```bash
+jarvis-hub config openjarvis
+```
+
+Copy the printed block into `~/.openjarvis/config.toml` (the same thing is in `config/openjarvis-mcp.toml.example`):
+
+```toml
+[tools.mcp]
+enabled = true
+servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
+```
+
+Restart `jarvis serve`. OpenJarvis now sees four tools: `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`.
+
+Ask in chat:
+
+```
+Which platform should do this: refactor the auth module and add tests?
+```
+
+> **Verified:** OpenJarvis's own MCP client connected to this server, listed the four tools, and called `platform_plan` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
+
+### Step 5: Connect it to Freebuff (optional)
+
+```bash
+jarvis-hub config freebuff
+```
+
+Save the JSON as `<your-project>/.agents/mcp.json` (example in `config/freebuff-mcp.json.example`). Freebuff reads `mcp.json` from there and starts stdio servers on the first prompt. The exact schema was not checked against Freebuff, so if it does not load, compare with <https://github.com/CodebuffAI/freebuff/blob/main/docs/agents-and-tools.md>.
+
+### Step 6: Let the hub launch platforms (optional, off by default)
+
+Launching starts a program that can edit files, so it is **off** until you opt in.
+
+**Option A: terminal only (safest).** Use the CLI, which asks for confirmation:
+
+```bash
+jarvis-hub run --platform claude_code_fcc --cwd ~/my-project "fix the failing login test"
+```
+
+**Option B: through Jarvis chat.** Start OpenJarvis from a shell where the switch is set; the MCP child process inherits it:
+
+```bash
+export JARVIS_HUB_ALLOW_RUN=1          # Windows PowerShell: $env:JARVIS_HUB_ALLOW_RUN="1"
+jarvis serve
+```
+
+`platform_run` still refuses unless the call carries `confirm: true`, and its description tells the model to ask you first.
+
+**Per-platform launch requirements:**
+
+| Platform | What it runs | Needs |
+|---|---|---|
+| `openjarvis` | `jarvis ask "<task>"` | OpenJarvis installed |
+| `claude_code_fcc` | `fcc-claude -p "<task>"` | FCC running (`fcc-server`), `fcc-claude` on PATH. **Test once:** `fcc-claude -p "say hello"` |
+| `freebuff` | `node runners/freebuff/index.mjs` (Freebuff SDK) | `cd src/jarvis_hub/runners/freebuff && npm install`, then `export CODEBUFF_API_KEY=...` |
+| `desktop_assistant` | nothing (hand-off) | Say or type the shown phrase to DO.IT |
+
+### Step 7: Optional, use FCC as Jarvis's model source
+
+This makes OpenJarvis answer using whatever provider FCC routes to. **Unverified**: it relies on OpenJarvis's generic OpenAI-compatible engine accepting FCC.
+
+1. Start FCC (`fcc-server`, or its tray app), pick a provider in its Admin UI, and note a model id from `curl "http://127.0.0.1:8082/v1/models?view=messages"`.
+2. Merge `config/openjarvis-engine-fcc.toml.example` into `~/.openjarvis/config.toml` and paste the model id.
+3. Test: `jarvis ask "Reply with the single word: ready"`.
+
+If this fails, run a local model with Ollama instead. The hub does not depend on this step.
+
+### Step 8: Verify
+
+| # | Check | Command | Pass looks like |
+|---|---|---|---|
+| 1 | Hub installed | `jarvis-hub --version` | `0.1.0` |
+| 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
+| 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
+| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 4 tools |
+| 5 | OpenJarvis sees it | Ask Jarvis: "use platform_recommend for: open spotify" | Ranked table in the reply |
+| 6 | Launch plan | `jarvis-hub plan --platform claude_code_fcc "say hello"` | Command shown, nothing run |
+| 7 | Claude Code via FCC | `fcc-claude -p "say hello"` | A text reply |
+| 8 | Freebuff | `freebuff doctor` | OK |
+
+---
+
+## 6. Using it
+
+**Ask which platform to use** (read-only):
+
+```bash
+jarvis-hub recommend "research and compare note-taking apps"
+```
+
+**See the exact command for a platform** (runs nothing):
+
+```bash
+jarvis-hub plan --platform freebuff --cwd ~/my-project "add a dark mode toggle"
+```
+
+**Run it** (asks `Run this now? [y/N]`; add `--yes` to skip):
+
+```bash
+jarvis-hub run --platform claude_code_fcc --cwd ~/my-project "fix the failing login test"
+```
+
+**Typical routing:**
+
+| Task | Expected winner | Why |
+|---|---|---|
+| "Refactor the payment module and add tests" | Claude Code via FCC | Strongest agent loop for multi-file code |
+| "Open YouTube and play some music" | DO.IT | Desktop and voice actions |
+| "Research and compare note-taking apps" | OpenJarvis | Research and memory, no cost, local |
+| "Fix the bug in our confidential billing code" | OpenJarvis (hosted ones penalised) | Sensitive data should stay local |
+| "Build me a small app, free" | Freebuff or Claude Code via FCC | Free coding agents |
+
+Scores shift when a platform is not detected, so results on a machine with everything installed will differ from a bare machine.
+
+---
+
+## 7. How the scoring works
+
+1. **Analyse the task.** Keyword rules produce needs: `coding`, `refactor`, `desktop`, `voice`, `research`, `long_running`, `quick_chat`, `tool_use`, plus `private` (secrets, confidential, keys, NDA) and `free`.
+2. **Score each platform.** Each profile in `src/jarvis_hub/profiles.py` has 0 to 1 weights per capability. Fit is the weighted match, 0 to 100.
+3. **Apply penalties.**
+   - x0.6 if the platform is weak (0.2 or less) at something the task needs.
+   - x0.5 if the task looks sensitive and the platform is hosted.
+   - x0.7 if the platform is not detected on this machine.
+4. **Render** the ranking with reasons, pros, cons, warnings and setup hints.
+
+Detection: `jarvis` on PATH; `fcc-claude` on PATH **and** `127.0.0.1:8082` answering; `freebuff` on PATH. DO.IT is always "unknown" because it has no external signal.
+
+**The weights are my judgment, not benchmarks.** Tune them with a JSON file (`config/overrides.json.example`):
+
+```bash
+export JARVIS_HUB_OVERRIDES="$HOME/.config/jarvis-hub/overrides.json"
+```
+
+```json
+{ "freebuff": { "caps": { "private": 0.4 } } }
+```
+
+Unknown platform ids and capability names are ignored; a malformed file is ignored.
+
+---
+
+## 8. MCP tools reference
+
+| Tool | Arguments | Effect |
+|---|---|---|
+| `platform_recommend` | `task` | Ranked comparison with pros, cons, warnings. Read-only. |
+| `platform_plan` | `platform`, `task`, `cwd?` | Shows the exact command and notes. Runs nothing. |
+| `platform_run` | `platform`, `task`, `cwd?`, `confirm` | Launches it. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`. |
+| `hub_doctor` | none | Same checks as `jarvis-hub doctor`. Read-only. |
+
+Transport: newline-delimited JSON-RPC 2.0 over stdio. It echoes the protocol version the client requests and never replies to notifications.
+
+---
+
+## 9. Privacy and safety
+
+Where your data goes:
+
+| Platform | Data destination |
+|---|---|
+| OpenJarvis with a local model | Stays on your machine |
+| OpenJarvis via FCC | The provider you picked in FCC |
+| Claude Code via FCC | The provider FCC routes to |
+| Freebuff | Freebuff's servers (hosted, ad-funded) |
+| DO.IT | Commands local; chat and voice go to its configured backend |
+
+What the hub does to stay safe:
+
+- Everything is read-only except `platform_run` and `jarvis-hub run`.
+- Launching needs explicit confirmation, plus an environment opt-in for the MCP path.
+- Commands are **argv lists, never shell strings**, so characters like `;` or `$(...)` in a task are inert.
+- The child process gets a **minimal environment** (PATH, HOME and similar) plus only `CODEBUFF_API_KEY` for Freebuff.
+- The working directory must exist; output is capped at 100,000 characters; runs time out after 600 seconds.
+- `doctor` never prints secret values.
+
+Your own rules of thumb: keep secrets, client data and NDA material on the local path; do not commit `.env` or config files with keys; bind servers to `127.0.0.1`.
+
+The hub cannot tell whether a task is truly sensitive. It only reacts to keywords.
+
+---
+
+## 10. Configuration reference
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `JARVIS_HUB_OVERRIDES` | environment | Path to a JSON file of profile overrides |
+| `JARVIS_HUB_ALLOW_RUN` | environment, set where `jarvis serve` starts | `1` allows `platform_run` over MCP |
+| `CODEBUFF_API_KEY` | environment | Used only for the Freebuff SDK runner |
+
+CLI: `jarvis-hub recommend|plan|run|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
+
+Example files in `config/`:
+
+- `openjarvis-mcp.toml.example`
+- `freebuff-mcp.json.example`
+- `overrides.json.example`
+- `openjarvis-engine-fcc.toml.example`
+
+---
+
+## 11. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `jarvis-hub: command not found` | Not on PATH | Activate the venv, or use `uv tool install --editable .`, then open a new terminal |
+| OpenJarvis shows no `platform_*` tools | MCP not enabled or hub not on PATH for that process | Check `[tools.mcp]`, run `which jarvis-hub` in the same shell as `jarvis serve`, restart it |
+| Jarvis does not call the tool | Model chose not to | Say "use the platform_recommend tool for: ..." |
+| `platform_run` says Refused: confirm | `confirm` not true | The model must ask you, then pass `confirm: true` |
+| `platform_run` says Refused: JARVIS_HUB_ALLOW_RUN | Opt-in missing | `export JARVIS_HUB_ALLOW_RUN=1` before `jarvis serve` |
+| Router shows FCC "not detected" | `fcc-claude` missing or FCC not running | Start FCC; open a new terminal |
+| `fcc-claude -p` opens an interactive session or errors | FCC does not forward `-p` | Run `fcc-claude` interactively; open an issue and the launch command can change |
+| Freebuff runner exits with code 2 | `CODEBUFF_API_KEY` not set | Export it in the shell that runs the hub |
+| Runner says cannot find `@codebuff/sdk` | Deps not installed | `cd src/jarvis_hub/runners/freebuff && npm install` |
+| `not found on PATH` on launch | Binary missing in that shell | Start the hub from a shell where the tool works |
+| DO.IT says backend unreachable | Used `localhost` | Use `http://127.0.0.1:8000/v1` |
+| Freebuff ignores `.agents/mcp.json` | Schema or trust prompt | See Freebuff's `docs/agents-and-tools.md`; its repo trust flow may withhold `mcp.json` until you approve |
+
+---
+
+## 12. Known limitations
+
+- **Unverified launches:** `fcc-claude -p` and the Freebuff SDK runner have not been run against real installs.
+- **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
+- **Scores are heuristics**, not measurements.
+- **DO.IT is hand-off only** until it gets an inbound endpoint.
+- **Freebuff CLI has no headless mode**; automation needs its SDK and an API key.
+- **Free tiers change.** FCC's providers and Freebuff's terms and regions can change at any time.
+- **FCC is an independent project**, not affiliated with or endorsed by Anthropic.
+
+---
+
+## 13. Development
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
+```
+
+Layout:
+
+```
+src/jarvis_hub/
+  profiles.py     platform profiles: capabilities, pros, cons, overrides
+  router.py       task analysis, availability probes, scoring, rendering
+  dispatch.py     launch plans and the subprocess runner
+  mcp_server.py   stdio MCP server (stdlib only)
+  doctor.py       environment checks
+  cli.py          jarvis-hub command
+  runners/freebuff/   Node bridge to @codebuff/sdk
+config/           example config files
+tests/            router, dispatch and MCP tests
+```
+
+To add a platform: add a profile in `profiles.py`, a probe in `router.default_probes`, and a branch in `dispatch.build_plan`.
+
+---
+
+## 14. Roadmap
+
+1. Verify and, if needed, fix the `fcc-claude` and Freebuff launches on a real machine.
+2. Give DO.IT a small loopback-only inbound endpoint so Jarvis can drive it.
+3. Replace keyword analysis with an LLM classifier.
+4. Record which platform you actually chose and nudge the weights.
+5. One launcher script that starts FCC, Jarvis and DO.IT with health checks.
+
+---
+
+## 15. Licenses
+
+This repo: **MIT**.
+
+| Project | License |
+|---|---|
+| OpenJarvis | Apache-2.0 |
+| Free Claude Code | AGPL-3.0 |
+| DesktopAssistant | MIT |
+| Freebuff | Apache-2.0 |
+
+jarvis-hub runs FCC only as a **separate local process** and contains none of its code, so AGPL obligations do not attach to this repo. Keep it that way: do not copy FCC code in.

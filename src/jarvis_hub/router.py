@@ -1,0 +1,210 @@
+"""Task analysis, platform scoring and recommendation rendering."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional
+
+from jarvis_hub.profiles import (
+    PlatformProfile,
+    load_profiles,
+)
+
+# Keyword -> (dimension, weight). A task's "needs" are the max weight per dimension.
+_RULES: List[tuple[str, str, float]] = [
+    (r"\b(code|bug|fix|implement|function|class|script|compile|build|test|tests|unit test|api|endpoint|lint|debug|stack trace|exception)\b", "coding", 1.0),
+    (r"\b(refactor|rename|migrate|migration|across (the )?(repo|codebase|files)|multi-?file|whole (repo|codebase)|restructure|upgrade (the )?(deps|dependencies))\b", "refactor", 1.0),
+    (r"\b(open|launch|start|close|switch to|click|type into|play|pause|volume|screenshot|window|tab|app|browser|desktop|spotify|youtube)\b", "desktop", 0.8),
+    (r"\b(say|speak|voice|hands-?free|read (it )?aloud|dictate|listen|wake word)\b", "voice", 1.0),
+    (r"\b(research|compare|summari[sz]e|find out|look up|investigate|sources?|literature|market|competitors?|pros and cons|news)\b", "research", 1.0),
+    (r"\b(every (day|morning|night|week)|daily|weekly|schedule|recurring|overnight|in the background|monitor|watch for|long[- ]running)\b", "long_running", 1.0),
+    (r"\b(quick|what is|what's|how do i|explain|define|remind|convert|calculate)\b", "quick_chat", 0.8),
+    (r"\b(memory|remember|my notes|knowledge base|my files|calendar|email|inbox)\b", "tool_use", 0.8),
+]
+
+_PRIVATE_RE = re.compile(
+    r"\b(private|confidential|secret|proprietary|nda|internal only|do not share|"
+    r"api[- ]?key|password|credentials?|token|medical|patient|client data|personal data|offline|local only)\b",
+    re.IGNORECASE,
+)
+_FREE_RE = re.compile(r"\b(free|no cost|cheap|budget|without paying)\b", re.IGNORECASE)
+
+# Penalty applied to hosted platforms when the task looks sensitive.
+_PRIVATE_CAP_THRESHOLD = 0.5
+
+
+@dataclass
+class TaskAnalysis:
+    needs: Dict[str, float]
+    sensitive: bool
+    matched: List[str] = field(default_factory=list)
+
+
+@dataclass
+class PlatformScore:
+    profile: PlatformProfile
+    score: float
+    available: Optional[bool]          # True / False / None (unknown)
+    reasons: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+
+
+@dataclass
+class Recommendation:
+    task: str
+    analysis: TaskAnalysis
+    ranked: List[PlatformScore]
+
+    @property
+    def best(self) -> PlatformScore:
+        return self.ranked[0]
+
+    def render(self, top_n: int = 3) -> str:
+        a = self.analysis
+        needs = ", ".join(f"{k} ({v:.1f})" for k, v in sorted(a.needs.items(), key=lambda kv: -kv[1])) or "general"
+        lines = [
+            "## Task analysis",
+            f"- Needs: {needs}",
+            f"- Sensitive data: {'yes - local platforms strongly preferred' if a.sensitive else 'no signal detected'}",
+            "",
+            "## Ranking",
+            "| # | Platform | Fit | Ready? |",
+            "|---|----------|-----|--------|",
+        ]
+        for i, s in enumerate(self.ranked, 1):
+            ready = {True: "yes", False: "not detected", None: "unknown"}[s.available]
+            lines.append(f"| {i} | {s.profile.name} | {s.score:.0f}/100 | {ready} |")
+        lines.append("")
+        for i, s in enumerate(self.ranked[:top_n], 1):
+            p = s.profile
+            lines.append(f"### {i}. {p.name}")
+            lines.append(p.summary)
+            if s.reasons:
+                lines.append("**Why it fits:** " + "; ".join(s.reasons))
+            lines.append("**Pros**")
+            lines += [f"- {x}" for x in p.pros]
+            lines.append("**Cons**")
+            lines += [f"- {x}" for x in p.cons]
+            if s.warnings:
+                lines.append("**Watch out for this task**")
+                lines += [f"- {x}" for x in s.warnings]
+            if s.available is False:
+                lines.append(f"**Setup needed:** {p.setup_hint}")
+            lines.append("")
+        lines.append(
+            f"**Recommendation:** {self.best.profile.name}. "
+            "Scores come from editable heuristics in `platforms/profiles.py`, so treat them as a starting point."
+        )
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict:
+        return {
+            "task": self.task,
+            "needs": self.analysis.needs,
+            "sensitive": self.analysis.sensitive,
+            "best": self.best.profile.id,
+            "ranking": [
+                {"id": s.profile.id, "name": s.profile.name, "score": s.score,
+                 "available": s.available, "reasons": s.reasons, "warnings": s.warnings}
+                for s in self.ranked
+            ],
+        }
+
+
+def analyze_task(task: str) -> TaskAnalysis:
+    needs: Dict[str, float] = {}
+    matched: List[str] = []
+    for pattern, dim, weight in _RULES:
+        if re.search(pattern, task, re.IGNORECASE):
+            if weight > needs.get(dim, 0.0):
+                needs[dim] = weight
+            matched.append(dim)
+    sensitive = bool(_PRIVATE_RE.search(task))
+    if sensitive:
+        needs["private"] = 1.0
+    if _FREE_RE.search(task):
+        needs["free"] = 1.0
+    # Nothing matched: treat as a quick general request.
+    if not needs:
+        needs["quick_chat"] = 0.6
+    # A refactor is also a coding task.
+    if "refactor" in needs:
+        needs["coding"] = max(needs.get("coding", 0.0), 0.8)
+    return TaskAnalysis(needs=needs, sensitive=sensitive, matched=sorted(set(matched)))
+
+
+# ---- availability probes ---------------------------------------------------
+
+def _which(name: str) -> bool:
+    return shutil.which(name) is not None
+
+
+def _http_ok(url: str, timeout: float = 1.0) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 - loopback only
+            return 200 <= resp.status < 500
+    except Exception:
+        return False
+
+
+def default_probes() -> Dict[str, Callable[[], Optional[bool]]]:
+    return {
+        "openjarvis": lambda: _which("jarvis"),
+        "claude_code_fcc": lambda: _which("fcc-claude") and _http_ok("http://127.0.0.1:8082/v1/models"),
+        "freebuff": lambda: _which("freebuff"),
+        "desktop_assistant": lambda: None,  # no reliable external signal
+    }
+
+
+# ---- scoring ----------------------------------------------------------------
+
+def score_platform(
+    profile: PlatformProfile, analysis: TaskAnalysis, available: Optional[bool]
+) -> PlatformScore:
+    total_need = sum(analysis.needs.values()) or 1.0
+    raw = sum(w * profile.caps.get(dim, 0.0) for dim, w in analysis.needs.items())
+    score = 100.0 * raw / total_need
+    reasons: List[str] = []
+    warnings: List[str] = []
+
+    for dim, w in sorted(analysis.needs.items(), key=lambda kv: -kv[1]):
+        cap = profile.caps.get(dim, 0.0)
+        if cap >= 0.8:
+            reasons.append(f"strong at {dim.replace('_', ' ')}")
+    for dim, w in analysis.needs.items():
+        if w >= 0.8 and profile.caps.get(dim, 0.0) <= 0.2 and dim not in ("private", "free"):
+            warnings.append(f"weak at {dim.replace('_', ' ')}, which this task needs")
+            score *= 0.6
+
+    if analysis.sensitive and profile.caps.get("private", 0.0) < _PRIVATE_CAP_THRESHOLD:
+        warnings.append("task looks sensitive but this platform sends data to a hosted provider")
+        score *= 0.5
+    if available is False:
+        warnings.append("not detected on this machine right now")
+        score *= 0.7
+    return PlatformScore(profile, round(max(score, 0.0), 1), available, reasons, warnings)
+
+
+def recommend(
+    task: str,
+    *,
+    profiles: Optional[Dict[str, PlatformProfile]] = None,
+    probes: Optional[Dict[str, Callable[[], Optional[bool]]]] = None,
+    overrides_path: Optional[str] = None,
+) -> Recommendation:
+    profiles = profiles or load_profiles(overrides_path)
+    probes = probes if probes is not None else default_probes()
+    analysis = analyze_task(task)
+    scores: List[PlatformScore] = []
+    for pid, profile in profiles.items():
+        probe = probes.get(pid)
+        try:
+            available = probe() if probe else None
+        except Exception:
+            available = None
+        scores.append(score_platform(profile, analysis, available))
+    scores.sort(key=lambda s: s.score, reverse=True)
+    return Recommendation(task=task, analysis=analysis, ranked=scores)

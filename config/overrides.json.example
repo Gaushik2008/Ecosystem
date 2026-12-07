@@ -1,0 +1,4 @@
+{
+  "freebuff": { "caps": { "private": 0.4 } },
+  "claude_code_fcc": { "cons": ["My provider is rate-limited on Mondays"] }
+}
