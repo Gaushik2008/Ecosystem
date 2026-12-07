@@ -1,4 +1,4 @@
-# jarvis-hub
+# Ecosystem (jarvis-hub)
 
 **One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
 
@@ -114,11 +114,9 @@ Write `127.0.0.1`, not `localhost`. DO.IT rejects hostnames on purpose.
 ### Step 1: Get the hub
 
 ```bash
-git clone https://github.com/Gaushik2008/jarvis-hub.git
-cd jarvis-hub
+git clone https://github.com/Gaushik2008/Ecosystem.git
+cd Ecosystem
 ```
-
-(Replace the URL with wherever you pushed this repo.)
 
 ### Step 2: Install it
 
