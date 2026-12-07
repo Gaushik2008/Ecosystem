@@ -42,6 +42,13 @@ def run_checks() -> List[Check]:
     sdk = RUNNER.parent / "node_modules" / "@codebuff" / "sdk"
     c.append(("Freebuff SDK runner deps", "ok" if sdk.is_dir() else "warn",
               "installed" if sdk.is_dir() else f"run `npm install` in {RUNNER.parent}"))
+    from jarvis_hub import classifier
+    try:
+        cfg = classifier.config_from_env()
+        c.append(("LLM task classifier", "ok" if cfg else "warn",
+                  f"on ({cfg.base_url})" if cfg else "off: keyword rules only (set JARVIS_HUB_LLM_URL to enable)"))
+    except classifier.ClassifierError as exc:
+        c.append(("LLM task classifier", "fail", str(exc)))
     c.append(("Run enabled (JARVIS_HUB_ALLOW_RUN)", "ok" if os.environ.get("JARVIS_HUB_ALLOW_RUN") == "1" else "warn",
               "enabled" if os.environ.get("JARVIS_HUB_ALLOW_RUN") == "1" else "off: MCP `platform_run` will refuse (safe default)"))
     return c

@@ -38,6 +38,9 @@ def main(argv=None) -> int:
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
     r.add_argument("--json", action="store_true")
+    g = r.add_mutually_exclusive_group()
+    g.add_argument("--llm", action="store_true", help="read the task with the LLM classifier (needs JARVIS_HUB_LLM_URL)")
+    g.add_argument("--no-llm", action="store_true", help="keyword rules only, even if the classifier is configured")
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -67,7 +70,8 @@ def main(argv=None) -> int:
 
     a = ap.parse_args(argv)
     if a.cmd == "recommend":
-        rec = recommend(a.task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
+        rec = recommend(a.task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
+                        use_llm=True if a.llm else (False if a.no_llm else None))
         print(json.dumps(rec.to_dict(), indent=2) if a.json else rec.render(top_n=a.top))
         return 0
     if a.cmd == "plan":

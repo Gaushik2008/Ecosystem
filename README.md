@@ -42,7 +42,8 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 | Item | State |
 |---|---|
-| Task analysis, scoring, pros/cons report | **Tested** (19 automated tests pass) |
+| Task analysis, scoring, pros/cons report | **Tested** (49 automated tests pass) |
+| Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). **Not run** against a real OpenJarvis or FCC endpoint |
 | MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed all four tools and called one successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. **Not run** against the real `fcc-server`, `jarvis serve` and `npm start` |
@@ -304,7 +305,7 @@ Scores shift when a platform is not detected, so results on a machine with every
 
 ## 7. How the scoring works
 
-1. **Analyse the task.** Keyword rules produce needs: `coding`, `refactor`, `desktop`, `voice`, `research`, `long_running`, `quick_chat`, `tool_use`, plus `private` (secrets, confidential, keys, NDA) and `free`.
+1. **Analyse the task.** Keyword rules (or the [optional LLM classifier](#smarter-task-analysis-optional)) produce needs: `coding`, `refactor`, `desktop`, `voice`, `research`, `long_running`, `quick_chat`, `tool_use`, plus `private` (secrets, confidential, keys, NDA) and `free`.
 2. **Score each platform.** Each profile in `src/jarvis_hub/profiles.py` has 0 to 1 weights per capability. Fit is the weighted match, 0 to 100.
 3. **Apply penalties.**
    - x0.6 if the platform is weak (0.2 or less) at something the task needs.
@@ -313,6 +314,28 @@ Scores shift when a platform is not detected, so results on a machine with every
 4. **Render** the ranking with reasons, pros, cons, warnings and setup hints.
 
 Detection: `jarvis` on PATH; `fcc-claude` on PATH **and** `127.0.0.1:8082` answering; `freebuff` on PATH. DO.IT is always "unknown" because it has no external signal.
+
+### Smarter task analysis (optional)
+
+Keyword rules are fast and private but blunt. For example, "build me a small app" matches the word *app* and leans toward the desktop assistant. Point the hub at an OpenAI-compatible endpoint and a model reads the task instead:
+
+```bash
+export JARVIS_HUB_LLM_URL="http://127.0.0.1:8000/v1"    # your OpenJarvis server, or FCC: http://127.0.0.1:8082/v1
+export JARVIS_HUB_LLM_MODEL="your-model-id"            # optional: defaults to the first model the endpoint lists
+jarvis-hub recommend "build me a small app"
+```
+
+The report then says `Read by: llm (your-model-id)`. Force it with `--llm`, or ignore it with `--no-llm`. It works the same inside Jarvis chat because the MCP server inherits these variables from the shell that starts `jarvis serve`.
+
+How it stays safe and reliable:
+
+- **Any failure falls back to the keyword rules** (endpoint down, timeout, HTTP error, junk reply). The report says why: `Read by: keywords (fallback: ...)`.
+- **The model's reply is only numbers.** It is parsed into 0 to 1 weights for a fixed list of capability names. Unknown names, booleans, strings and negatives are dropped, so it cannot add platforms or trigger anything.
+- **The model can raise the sensitivity flag but never lower it.** A keyword hit such as "api key" or "confidential" always stays.
+- **Your task text goes to that endpoint.** If it is FCC, it reaches whichever provider FCC routes to. Use the OpenJarvis endpoint with a local model for private work. A non-loopback URL is refused unless `JARVIS_HUB_LLM_ALLOW_REMOTE=1`.
+- Task text is cut to 2,000 characters; the call times out after 8 seconds (`JARVIS_HUB_LLM_TIMEOUT`, 1 to 60).
+
+> **Unverified:** tested only against a fake server. OpenJarvis's `/v1/chat/completions` returns 503 when its own model engine is unreachable, which the hub treats as a failure and falls back from. Small local models may return malformed JSON more often; that also falls back.
 
 **The weights are my judgment, not benchmarks.** Tune them with a JSON file (`config/overrides.json.example`):
 
@@ -374,6 +397,11 @@ The hub cannot tell whether a task is truly sensitive. It only reacts to keyword
 |---|---|---|
 | `JARVIS_HUB_OVERRIDES` | environment | Path to a JSON file of profile overrides |
 | `JARVIS_HUB_ALLOW_RUN` | environment, set where `jarvis serve` starts | `1` allows `platform_run` over MCP |
+| `JARVIS_HUB_LLM_URL` | environment | OpenAI-compatible base URL (with `/v1`) that turns on the LLM classifier |
+| `JARVIS_HUB_LLM_MODEL` | environment | Model id for the classifier (default: first model listed) |
+| `JARVIS_HUB_LLM_KEY` | environment | Bearer token for the endpoint, if it needs one |
+| `JARVIS_HUB_LLM_TIMEOUT` | environment | Seconds to wait, default 8 |
+| `JARVIS_HUB_LLM_ALLOW_REMOTE` | environment | `1` allows a non-loopback classifier URL |
 | `CODEBUFF_API_KEY` | environment | Used only for the Freebuff SDK runner |
 | `JARVIS_HUB_HOME` | environment | Folder for state and logs (default `~/.jarvis-hub`) |
 | `JARVIS_HUB_DOIT_DIR` | environment | DesktopAssistant folder, so `up` can start DO.IT without `--doit-dir` |
@@ -411,6 +439,8 @@ Example files in `config/`:
 | `up` times out for a service | It is slow to start or crashed | Read the log path printed in the message; raise `--wait` |
 | `down` says nothing is running | Those services were already running before `up` (never stopped by design) or were started elsewhere | Stop them where you started them |
 | DO.IT will not start from `up` | Folder wrong or `npm install` not run | Check `--doit-dir`, run `npm install` there |
+| `Read by: keywords (fallback: ...)` although `JARVIS_HUB_LLM_URL` is set | The reason is printed after `fallback:` | `endpoint not reachable`: start OpenJarvis or FCC. `HTTP 503`: its model engine is down. `no JSON`/`no usable`: the model ignored the format; try a larger model |
+| `...not a loopback address...` | URL points off this machine | Use a `127.0.0.1` URL, or set `JARVIS_HUB_LLM_ALLOW_REMOTE=1` knowingly |
 | Freebuff ignores `.agents/mcp.json` | Schema or trust prompt | See Freebuff's `docs/agents-and-tools.md`; its repo trust flow may withhold `mcp.json` until you approve |
 
 ---
@@ -441,6 +471,7 @@ Layout:
 src/jarvis_hub/
   profiles.py     platform profiles: capabilities, pros, cons, overrides
   router.py       task analysis, availability probes, scoring, rendering
+  classifier.py   optional LLM task classifier with keyword fallback
   dispatch.py     launch plans and the subprocess runner
   mcp_server.py   stdio MCP server (stdlib only)
   stack.py        up / status / down for FCC, OpenJarvis and DO.IT
@@ -459,7 +490,7 @@ To add a platform: add a profile in `profiles.py`, a probe in `router.default_pr
 
 1. Verify and, if needed, fix the `fcc-claude` and Freebuff launches on a real machine.
 2. Give DO.IT a small loopback-only inbound endpoint so Jarvis can drive it.
-3. Replace keyword analysis with an LLM classifier.
+3. ~~LLM task classifier~~ Done (optional). Next: verify it against a real endpoint and tune the prompt for small local models.
 4. Record which platform you actually chose and nudge the weights.
 5. ~~One launcher script~~ Done: `jarvis-hub up`. Next: verify it against the real services.
 

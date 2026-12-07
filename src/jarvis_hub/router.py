@@ -41,6 +41,7 @@ class TaskAnalysis:
     needs: Dict[str, float]
     sensitive: bool
     matched: List[str] = field(default_factory=list)
+    source: str = "keywords"          # "keywords", "keywords (fallback: why)" or "llm (model)"
 
 
 @dataclass
@@ -67,6 +68,7 @@ class Recommendation:
         needs = ", ".join(f"{k} ({v:.1f})" for k, v in sorted(a.needs.items(), key=lambda kv: -kv[1])) or "general"
         lines = [
             "## Task analysis",
+            f"- Read by: {a.source}",
             f"- Needs: {needs}",
             f"- Sensitive data: {'yes - local platforms strongly preferred' if a.sensitive else 'no signal detected'}",
             "",
@@ -105,6 +107,7 @@ class Recommendation:
             "task": self.task,
             "needs": self.analysis.needs,
             "sensitive": self.analysis.sensitive,
+            "analysis_source": self.analysis.source,
             "best": self.best.profile.id,
             "ranking": [
                 {"id": s.profile.id, "name": s.profile.name, "score": s.score,
@@ -134,6 +137,38 @@ def analyze_task(task: str) -> TaskAnalysis:
     if "refactor" in needs:
         needs["coding"] = max(needs.get("coding", 0.0), 0.8)
     return TaskAnalysis(needs=needs, sensitive=sensitive, matched=sorted(set(matched)))
+
+
+def analyze(task: str, use_llm: Optional[bool] = None) -> TaskAnalysis:
+    """Keyword analysis, upgraded by the optional LLM classifier when configured.
+
+    use_llm: None = use it if JARVIS_HUB_LLM_URL is set; True = require it (falls back with the
+    reason shown); False = never.
+    """
+    kw = analyze_task(task)
+    if use_llm is False:
+        return kw
+    from jarvis_hub import classifier
+    try:
+        cfg = classifier.config_from_env()
+        if cfg is None:
+            if use_llm:
+                kw.source = "keywords (fallback: JARVIS_HUB_LLM_URL is not set)"
+            return kw
+        res = classifier.classify(task, cfg)
+    except classifier.ClassifierError as exc:
+        kw.source = f"keywords (fallback: {exc})"
+        return kw
+    needs = dict(res["needs"])
+    sensitive = res["sensitive"] or kw.sensitive          # the model can raise, never lower
+    if sensitive:
+        needs["private"] = 1.0
+    if res["wants_free"] or "free" in kw.needs:
+        needs["free"] = 1.0
+    if "refactor" in needs:
+        needs["coding"] = max(needs.get("coding", 0.0), 0.8)
+    return TaskAnalysis(needs=needs, sensitive=sensitive, matched=sorted(res["needs"]),
+                        source=f"llm ({res['model']})")
 
 
 # ---- availability probes ---------------------------------------------------
@@ -194,10 +229,11 @@ def recommend(
     profiles: Optional[Dict[str, PlatformProfile]] = None,
     probes: Optional[Dict[str, Callable[[], Optional[bool]]]] = None,
     overrides_path: Optional[str] = None,
+    use_llm: Optional[bool] = None,
 ) -> Recommendation:
     profiles = profiles or load_profiles(overrides_path)
     probes = probes if probes is not None else default_probes()
-    analysis = analyze_task(task)
+    analysis = analyze(task, use_llm)
     scores: List[PlatformScore] = []
     for pid, profile in profiles.items():
         probe = probes.get(pid)
