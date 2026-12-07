@@ -1,0 +1,14 @@
+{
+  "fcc": {
+    "argv": ["fcc-server"],
+    "health_url": "http://127.0.0.1:8082/v1/models"
+  },
+  "jarvis": {
+    "argv": ["jarvis", "serve", "--port", "8000"],
+    "health_url": "http://127.0.0.1:8000/health"
+  },
+  "doit": {
+    "argv": ["npm", "start"],
+    "cwd": "/path/to/DesktopAssistant"
+  }
+}

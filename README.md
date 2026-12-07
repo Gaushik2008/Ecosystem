@@ -45,11 +45,12 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 | Task analysis, scoring, pros/cons report | **Tested** (19 automated tests pass) |
 | MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed all four tools and called one successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
+| Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. **Not run** against the real `fcc-server`, `jarvis serve` and `npm start` |
 | `jarvis ask "<task>"` launch of OpenJarvis | Taken from OpenJarvis's quickstart docs; **not run** |
 | `fcc-claude -p "<task>"` launch of Claude Code | **Unverified.** Assumes `fcc-claude` forwards `-p` to Claude Code |
 | Freebuff launch through `@codebuff/sdk` | **Unverified.** Written from the SDK README, never run against a live account |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
-| FCC as OpenJarvis's model source | **Unverified**, optional (see [step 7](#step-7-optional-use-fcc-as-jarvis-model-source)) |
+| FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
 | DO.IT | **Hand-off only.** DO.IT has no inbound API, so the hub can only tell you what to say to it |
 
 Anything marked unverified is flagged again where you use it.
@@ -213,7 +214,35 @@ jarvis serve
 | `freebuff` | `node runners/freebuff/index.mjs` (Freebuff SDK) | `cd src/jarvis_hub/runners/freebuff && npm install`, then `export CODEBUFF_API_KEY=...` |
 | `desktop_assistant` | nothing (hand-off) | Say or type the shown phrase to DO.IT |
 
-### Step 7: Optional, use FCC as Jarvis's model source
+### Step 7: Start the whole stack with one command
+
+```bash
+jarvis-hub up --doit-dir ~/path/to/DesktopAssistant
+jarvis-hub status
+jarvis-hub down
+```
+
+What `up` does, in order:
+
+1. **FCC:** runs `fcc-server` and waits for `http://127.0.0.1:8082/v1/models`.
+2. **OpenJarvis:** runs `jarvis serve --port 8000` and waits for `http://127.0.0.1:8000/health`.
+3. **DO.IT:** runs `npm start` in the folder you gave (skipped if you give none). It is a desktop app with no health check, so it is only checked for staying alive for 3 seconds.
+
+Rules it follows:
+
+- **Already running means left alone.** A service that already answers is never restarted, and is not recorded, so `down` can never stop something `jarvis-hub` did not start.
+- **`down` only stops what `up` started**, in reverse order, using the PIDs it saved in `~/.jarvis-hub/state.json`.
+- **Logs** go to `~/.jarvis-hub/logs/<service>.log`. A service that dies early is reported with the last lines of its log.
+- **A server that answers with an error still counts as up**, with a warning. Example: OpenJarvis's `/health` returns 503 when its model engine is not reachable, so you will see `[HTTP 503: server is up but reports a problem...]` instead of a timeout.
+- Pick services with `--only fcc,jarvis,doit`. Add `--allow-run` to start OpenJarvis with `JARVIS_HUB_ALLOW_RUN=1` (see [step 6](#step-6-let-the-hub-launch-platforms-optional-off-by-default)). `--wait 120` lengthens the per-service health wait.
+
+**Windows and macOS:** FCC is normally a tray app, so `fcc-server` may not exist there. Open the FCC app yourself and run `jarvis-hub up --only jarvis,doit ...`. `up` will report `fcc-server not found` with this hint rather than hanging.
+
+To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Invalid entries are ignored.
+
+> **Verified:** the start, health wait, second-`up`, `status`, `down` and failure paths, using stand-in servers in separate processes. **Not verified:** the real `fcc-server`, `jarvis serve` and `npm start`, including the `/health` and `/v1/models` URLs on a live install.
+
+### Step 8: Optional, use FCC as Jarvis's model source
 
 This makes OpenJarvis answer using whatever provider FCC routes to. **Unverified**: it relies on OpenJarvis's generic OpenAI-compatible engine accepting FCC.
 
@@ -223,7 +252,7 @@ This makes OpenJarvis answer using whatever provider FCC routes to. **Unverified
 
 If this fails, run a local model with Ollama instead. The hub does not depend on this step.
 
-### Step 8: Verify
+### Step 9: Verify
 
 | # | Check | Command | Pass looks like |
 |---|---|---|---|
@@ -235,6 +264,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 | 6 | Launch plan | `jarvis-hub plan --platform claude_code_fcc "say hello"` | Command shown, nothing run |
 | 7 | Claude Code via FCC | `fcc-claude -p "say hello"` | A text reply |
 | 8 | Freebuff | `freebuff doctor` | OK |
+| 9 | Whole stack | `jarvis-hub up --doit-dir ...` then `jarvis-hub status` | Each service `[ ok ]` |
 
 ---
 
@@ -345,8 +375,11 @@ The hub cannot tell whether a task is truly sensitive. It only reacts to keyword
 | `JARVIS_HUB_OVERRIDES` | environment | Path to a JSON file of profile overrides |
 | `JARVIS_HUB_ALLOW_RUN` | environment, set where `jarvis serve` starts | `1` allows `platform_run` over MCP |
 | `CODEBUFF_API_KEY` | environment | Used only for the Freebuff SDK runner |
+| `JARVIS_HUB_HOME` | environment | Folder for state and logs (default `~/.jarvis-hub`) |
+| `JARVIS_HUB_DOIT_DIR` | environment | DesktopAssistant folder, so `up` can start DO.IT without `--doit-dir` |
+| `~/.jarvis-hub/stack.json` | file | Per-service overrides for `up` (see `config/stack.json.example`) |
 
-CLI: `jarvis-hub recommend|plan|run|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
+CLI: `jarvis-hub recommend|plan|run|up|status|down|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
 
 Example files in `config/`:
 
@@ -354,6 +387,7 @@ Example files in `config/`:
 - `freebuff-mcp.json.example`
 - `overrides.json.example`
 - `openjarvis-engine-fcc.toml.example`
+- `stack.json.example`
 
 ---
 
@@ -372,6 +406,11 @@ Example files in `config/`:
 | Runner says cannot find `@codebuff/sdk` | Deps not installed | `cd src/jarvis_hub/runners/freebuff && npm install` |
 | `not found on PATH` on launch | Binary missing in that shell | Start the hub from a shell where the tool works |
 | DO.IT says backend unreachable | Used `localhost` | Use `http://127.0.0.1:8000/v1` |
+| `up` says `fcc-server not found` | FCC is a tray app on your OS, or not installed | Open the FCC app, then `jarvis-hub up --only jarvis,doit ...` |
+| `up` shows `HTTP 503` for jarvis | OpenJarvis is running but its model engine is unreachable | Start FCC or your Ollama, check `[engine]` in `config.toml`, then `jarvis-hub status` |
+| `up` times out for a service | It is slow to start or crashed | Read the log path printed in the message; raise `--wait` |
+| `down` says nothing is running | Those services were already running before `up` (never stopped by design) or were started elsewhere | Stop them where you started them |
+| DO.IT will not start from `up` | Folder wrong or `npm install` not run | Check `--doit-dir`, run `npm install` there |
 | Freebuff ignores `.agents/mcp.json` | Schema or trust prompt | See Freebuff's `docs/agents-and-tools.md`; its repo trust flow may withhold `mcp.json` until you approve |
 
 ---
@@ -404,6 +443,7 @@ src/jarvis_hub/
   router.py       task analysis, availability probes, scoring, rendering
   dispatch.py     launch plans and the subprocess runner
   mcp_server.py   stdio MCP server (stdlib only)
+  stack.py        up / status / down for FCC, OpenJarvis and DO.IT
   doctor.py       environment checks
   cli.py          jarvis-hub command
   runners/freebuff/   Node bridge to @codebuff/sdk
@@ -421,7 +461,7 @@ To add a platform: add a profile in `profiles.py`, a probe in `router.default_pr
 2. Give DO.IT a small loopback-only inbound endpoint so Jarvis can drive it.
 3. Replace keyword analysis with an LLM classifier.
 4. Record which platform you actually chose and nudge the weights.
-5. One launcher script that starts FCC, Jarvis and DO.IT with health checks.
+5. ~~One launcher script~~ Done: `jarvis-hub up`. Next: verify it against the real services.
 
 ---
 

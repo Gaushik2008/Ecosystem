@@ -48,6 +48,18 @@ def main(argv=None) -> int:
             p.add_argument("--yes", action="store_true", help="skip the interactive confirmation")
             p.add_argument("--timeout", type=int, default=600)
 
+    for name, h in (("up", "start FCC, OpenJarvis and DO.IT with health checks"),
+                    ("down", "stop only what `up` started"),
+                    ("status", "health of FCC, OpenJarvis and DO.IT")):
+        sp = sub.add_parser(name, help=h)
+        sp.add_argument("--only", help="comma list: fcc,jarvis,doit")
+        if name != "down":
+            sp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR)")
+        if name == "up":
+            sp.add_argument("--allow-run", action="store_true",
+                            help="start OpenJarvis with JARVIS_HUB_ALLOW_RUN=1 so platform_run works in chat")
+            sp.add_argument("--wait", type=float, default=60.0, help="seconds to wait for each health check")
+
     sub.add_parser("doctor", help="check installed tools and services")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     c = sub.add_parser("config", help="print a config snippet")
@@ -74,6 +86,25 @@ def main(argv=None) -> int:
         if not res.ok:
             print(res.note, file=sys.stderr)
         return 0 if res.ok else 1
+    if a.cmd in ("up", "down", "status"):
+        from jarvis_hub import stack
+        only = [x.strip() for x in a.only.split(",")] if a.only else None
+        if only and any(x not in ("fcc", "jarvis", "doit") for x in only):
+            print("--only accepts: fcc, jarvis, doit", file=sys.stderr)
+            return 2
+        if a.cmd == "down":
+            res = stack.down(only=only)
+            print(stack.render(res) if res else "Nothing started by jarvis-hub is running.")
+            return 1 if any(not o.ok and o.status != "stopped" for o in res) else 0
+        svcs = stack.default_services(a.doit_dir, allow_run=getattr(a, "allow_run", False))
+        if only:
+            svcs = [s for s in svcs if s.name in only]
+        if only and "doit" in only and not any(s.name == "doit" for s in svcs):
+            print("doit needs --doit-dir (or JARVIS_HUB_DOIT_DIR)", file=sys.stderr)
+            return 2
+        res = stack.up(svcs, wait=a.wait) if a.cmd == "up" else stack.status(svcs)
+        print(stack.render(res))
+        return 0 if all(o.ok for o in res) else 1
     if a.cmd == "doctor":
         checks = run_checks()
         print(render(checks))
