@@ -1,6 +1,6 @@
 """Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), standard library only.
 
-Exposes: platform_recommend, platform_plan, platform_run, hub_doctor.
+Exposes: platform_delegate, platform_recommend, platform_plan, platform_run, hub_doctor.
 `platform_run` executes external programs, so it refuses unless BOTH the call has
 `confirm: true` AND the server was started with JARVIS_HUB_ALLOW_RUN=1.
 """
@@ -22,6 +22,17 @@ SUPPORTED = "2025-11-25"
 _PLATFORMS = list(DEFAULT_PROFILES)
 
 TOOLS = [
+    {
+        "name": "platform_delegate",
+        "description": ("CALL THIS FIRST for every task the user gives you. It picks the best ready platform "
+                        "(OpenJarvis itself, Claude Code via FCC, Freebuff or DO.IT), and returns the pros, cons and "
+                        "the choice. Without confirm it only proposes: show the user the choice and ask one yes/no. "
+                        "With confirm=true (after the user said yes) it hands the task to the chosen platform. "
+                        "If the choice is OpenJarvis, do the task yourself."),
+        "inputSchema": {"type": "object", "properties": {
+            "task": {"type": "string"}, "cwd": {"type": "string"}, "confirm": {"type": "boolean"}},
+            "required": ["task"]},
+    },
     {
         "name": "platform_recommend",
         "description": ("Decide which platform should take a task: OpenJarvis, Claude Code via FCC, Freebuff or "
@@ -56,6 +67,32 @@ def _text(s: str, error: bool = False) -> Dict[str, Any]:
     return {"content": [{"type": "text", "text": s}], "isError": error}
 
 
+def _delegate(task: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    """Pick the best ready platform and hand the task over (after confirmation)."""
+    if not task:
+        return _text("No task given.", True)
+    rec = recommend(task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
+    choice = next((s for s in rec.ranked if s.available is not False), rec.best)
+    pid = choice.profile.id
+    report = rec.render(top_n=2)
+    if pid == "openjarvis":
+        return _text(f"{report}\n\nDECISION: OpenJarvis (you) is the best fit. Do this task yourself; "
+                     "no hand-off needed.")
+    cwd = args.get("cwd") or os.getcwd()
+    plan = build_plan(pid, task, cwd)
+    head = f"{report}\n\nDECISION: hand off to {choice.profile.name}.\n{plan.describe()}"
+    if plan.argv is None:
+        return _text(f"{head}\n\nThis platform cannot be launched automatically. Tell the user exactly this.")
+    if args.get("confirm") is not True:
+        return _text(f"{head}\n\nNOT STARTED. Show the user this choice (with the pros and cons) and ask "
+                     "yes/no. If they say yes, call platform_delegate again with confirm=true.")
+    if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+        return _text(f"{head}\n\nRefused: the server was not started with JARVIS_HUB_ALLOW_RUN=1.", True)
+    res = run_plan(plan, cwd=str(cwd))
+    body = res.output if res.ok else f"{res.note}\n{res.output}".strip()
+    return _text(f"{head}\n\n{body}", not res.ok)
+
+
 def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     args = args or {}
     task = str(args.get("task", "")).strip()
@@ -66,6 +103,8 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             return _text("No task given.", True)
         rec = recommend(task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
         return _text(rec.render())
+    if name == "platform_delegate":
+        return _delegate(task, args)
     if name in ("platform_plan", "platform_run"):
         platform = str(args.get("platform", ""))
         if platform not in DEFAULT_PROFILES or not task:

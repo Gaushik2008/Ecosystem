@@ -23,7 +23,7 @@ def test_handshake_list_and_notification_silence():
     assert [o["id"] for o in out] == [1, 2]            # notification got no reply
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
-    assert names == {"platform_recommend", "platform_plan", "platform_run", "hub_doctor"}
+    assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor"}
 
 
 def test_recommend_over_mcp():
@@ -55,3 +55,21 @@ def test_plan_is_read_only_and_unknown_tool_errors():
     r = srv.call_tool("platform_plan", {"platform": "desktop_assistant", "task": "open gmail"})
     assert not r["isError"] and "DO.IT" in r["content"][0]["text"]
     assert srv.call_tool("nope", {})["isError"]
+
+
+def test_delegate_proposes_first_then_refuses_without_env(monkeypatch):
+    monkeypatch.delenv("JARVIS_HUB_ALLOW_RUN", raising=False)
+    import jarvis_hub.router as router
+    monkeypatch.setattr(router, "default_probes", lambda: {"claude_code_fcc": lambda: True, "freebuff": lambda: True,
+                                                          "openjarvis": lambda: True, "desktop_assistant": lambda: True})
+    t = "refactor the whole auth module across the codebase and fix the failing tests"
+    r = srv.call_tool("platform_delegate", {"task": t})
+    txt = r["content"][0]["text"]
+    assert not r["isError"] and "DECISION" in txt and "NOT STARTED" in txt
+    r2 = srv.call_tool("platform_delegate", {"task": t, "confirm": True})
+    assert r2["isError"] and "JARVIS_HUB_ALLOW_RUN" in r2["content"][0]["text"]
+
+
+def test_delegate_handoff_platform_never_runs():
+    r = srv.call_tool("platform_delegate", {"task": "open gmail and play some music", "confirm": True})
+    assert "DECISION" in r["content"][0]["text"]

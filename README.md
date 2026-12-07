@@ -18,6 +18,26 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 ---
 
+## Assign everything to Jarvis (auto-redirect)
+
+You only talk to Jarvis. For each task he calls `platform_delegate`, which scores the platforms, picks the best **ready** one, shows you the pros and cons, and asks one yes/no. On "yes" he hands the task over and reports back.
+
+1. Copy `config/jarvis-system-prompt.md.example` to `~/.openjarvis/jarvis-router-prompt.md`.
+2. In `~/.openjarvis/config.toml`:
+   ```toml
+   [agent]
+   system_prompt_path = "~/.openjarvis/jarvis-router-prompt.md"
+   ```
+   (Use the full path if `~` is not expanded.) Keep the MCP entry from `config/openjarvis-mcp.toml.example`.
+3. Start Jarvis with `JARVIS_HUB_ALLOW_RUN=1` in its environment so launches are allowed at all.
+4. Say: *"Refactor the auth module and fix the failing tests."*
+
+What happens: OpenJarvis picks itself -> he just does it. Claude Code or Freebuff wins -> he asks you, then launches. DO.IT wins -> he tells you what to say to it (it has no inbound API).
+
+**Not verified:** whether your model reliably follows the prompt and calls `platform_delegate` first; weaker models may skip it. If so, say "use platform_delegate". The hand-off itself has the same unverified launch commands listed in section 1.
+
+---
+
 ## Table of contents
 
 1. [Status: what is verified and what is not](#1-status-what-is-verified-and-what-is-not)
@@ -42,7 +62,7 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 | Item | State |
 |---|---|
-| Task analysis, scoring, pros/cons report | **Tested** (49 automated tests pass) |
+| Task analysis, scoring, pros/cons report | **Tested** (51 automated tests pass) |
 | Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). **Not run** against a real OpenJarvis or FCC endpoint |
 | MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed all four tools and called one successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
