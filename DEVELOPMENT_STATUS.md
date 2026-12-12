@@ -101,3 +101,13 @@ Added plan and delegate JSON, structured MCP results, and offline classification
 Python 3.10 passed 114 tests. All six new cases failed before implementation. A fresh wheel smoke test passed and the installed OpenJarvis client consumed the structured in-process decision. Its CLI, service lifecycle and loopback classification also passed. Plans can contain task text. The next phase addresses configuration validation and service startup consistency.
 
 Changed files include `README.md`, `scripts/verify_openjarvis.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/router.py`, `tests/test_handoffs.py`, `tests/test_mcp.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 11 completed — validate stack configuration and preview startup offline
+
+[Implementation c64f8e2](https://github.com/Gaushik2008/Ecosystem/commit/c64f8e2d300532470d46cef2f0f4910e79eacce0)
+
+Added up --dry-run with optional JSON, consistent resolution of relative executables and validation for stack.json. Invalid selected entries now stop up or status with exit code 2. Doctor reports invalid field names without echoing values. Independent valid entries remain usable with --only and down still reads saved state. Empty --only no longer selects every service.
+
+Python 3.10 passed 127 tests including 13 new cases. A local dry run resolved FCC, the sibling OpenJarvis environment and DesktopAssistant without starting them. Preview checks local paths only. It displays command arguments, so keep secrets out of argv. Next up is an isolated installed FCC service check and cross-service verification.
+
+Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
