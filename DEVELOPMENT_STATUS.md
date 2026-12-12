@@ -71,3 +71,13 @@ Pinned @codebuff/sdk 0.10.7 and added a lockfile. The bridge uses final SDK resu
 Python 3.10 passed 94 tests and Node 22 passed six offline adapter tests. A clean, offline npm ci --ignore-scripts installed 41 packages from the cache and the real SDK import and run method checks passed. A fresh wheel installed successfully. No live account or billing was used. SDK output behavior was exercised with fixtures. Next up is consistent readiness detection and service diagnostics.
 
 Changed files include `README.md`, `pyproject.toml`, `scripts/check_install.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/runners/freebuff/index.mjs`, `src/jarvis_hub/runners/freebuff/run.mjs`, `src/jarvis_hub/runners/freebuff/package.json`, `src/jarvis_hub/runners/freebuff/package-lock.json`, `tests/freebuff.test.mjs`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 8 completed — unify local service probes and expose structured diagnostics
+
+[Implementation ce6477e](https://github.com/Gaushik2008/Ecosystem/commit/ce6477e8e71df0dc734e4fcaddc44398d325c1b0)
+
+Doctor, routing and stack lifecycle now share loopback probes honoring stack.json. The FCC probe matches its installed launcher's /health check and falls back to the previous endpoint on a default-path 404. The router also checks for Claude itself. Health checks ignore redirects and proxy configuration. Only loopback health URLs without credentials, queries or fragments are accepted. Added doctor/up/status/down --json, status --strict, feedback diagnostics and DO.IT status from saved state.
+
+Python 3.10 passed 103 tests. Nine added checks cover overrides, service readiness, credential-free diagnostics and JSON. Reachability alone does not verify model quality or user accounts. Next up is routing accuracy and hand-off consistency.
+
+Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/http_client.py`, `src/jarvis_hub/router.py`, `src/jarvis_hub/stack.py`, `tests/test_diagnostics.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
