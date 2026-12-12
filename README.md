@@ -618,3 +618,8 @@ This repo: **MIT**.
 | Freebuff | Apache-2.0 |
 
 jarvis-hub runs FCC only as a **separate local process** and contains none of its code, so AGPL obligations do not attach to this repo. Keep it that way: do not copy FCC code in.
+
+For an optional no-provider FCC integration check on Linux, add the Ecosystem
+and FCC launchers to PATH and run `python scripts/verify_fcc.py`. It uses a
+temporary home, selects a free loopback port and runs only the Claude version
+command. No task is sent to a model. FCC account configuration is isolated.

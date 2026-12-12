@@ -71,8 +71,10 @@ def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> Launch
             instructions="Runs the task through OpenJarvis's own agent (documented `jarvis ask`).",
         )
     if platform_id == "claude_code_fcc":
+        from jarvis_hub.stack import fcc_connection
         return LaunchPlan(
             platform_id, "headless", argv=["fcc-claude", "-p", *prompt], cwd=cwd, verified=False,
+            env_extra=fcc_connection(),
             instructions=("Runs Claude Code headless through FCC. Assumes `fcc-claude` forwards `-p`; "
                           "if it does not, run `fcc-claude` interactively and paste the task."),
         )

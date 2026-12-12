@@ -24,6 +24,7 @@ import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
+from urllib.parse import urlsplit
 
 from jarvis_hub.http_client import LOOPBACK, build_opener, endpoint_host
 from jarvis_hub.storage import default_state_dir, save_json, writer_lock
@@ -105,6 +106,18 @@ def _overrides(path: Path, issues: List[Outcome]) -> dict:
     return result
 
 
+def _address(url: Optional[str], default_port: int) -> tuple[str, str]:
+    target = urlsplit(url or "")
+    host = "::1" if target.hostname == "::1" else "127.0.0.1"
+    return host, str(target.port or default_port)
+
+
+def fcc_connection() -> Dict[str, str]:
+    """Use the same local endpoint for the launcher and the controller."""
+    fcc = next(s for s in default_services() if s.name == "fcc")
+    return dict(fcc.env_extra)
+
+
 def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
                      overrides: Optional[Path] = None, *, issues: Optional[List[Outcome]] = None) -> List[Service]:
     data = _overrides(overrides or default_state_dir() / "stack.json", issues if issues is not None else [])
@@ -112,7 +125,7 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
     svcs = [
         Service("fcc", ["fcc-server"], FCC_HEALTH,
                 hint="On Windows/macOS FCC is a tray app: open it manually, or use --only jarvis,doit."),
-        Service("jarvis", ["jarvis", "serve", "--port", "8000"], "http://127.0.0.1:8000/health",
+        Service("jarvis", ["jarvis", "serve"], "http://127.0.0.1:8000/health",
                 hint="Install OpenJarvis and make sure `jarvis` is on PATH.", env_extra=jarvis_env),
     ]
     doit_dir = doit_dir or os.environ.get("JARVIS_HUB_DOIT_DIR") or data.get("doit", {}).get("cwd")
@@ -123,6 +136,12 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
         patch = data.get(svc.name, {})
         svc.argv = patch.get("argv", svc.argv)
         svc.health_url = patch.get("health_url", svc.health_url)
+        if svc.name == "fcc" and Path(svc.argv[0]).name in ("fcc-server", "fcc-server.exe"):
+            host, port = _address(svc.health_url, 8082)
+            svc.env_extra.update(HOST=host, PORT=port)
+        if svc.name == "jarvis" and "argv" not in patch:
+            host, port = _address(svc.health_url, 8000)
+            svc.argv.extend(["--host", host, "--port", port])
         if svc.name != "doit" and "cwd" in patch:
             svc.cwd = os.path.expanduser(patch["cwd"])
     return svcs
@@ -147,7 +166,8 @@ def preview(svc: Service) -> dict:
         issues.append("executable not found")
     enabled = svc.env_extra.get("JARVIS_HUB_ALLOW_RUN", os.environ.get("JARVIS_HUB_ALLOW_RUN"))
     return {"name": svc.name, "argv": svc.argv, "cwd": cwd, "executable": exe, "health_url": svc.health_url,
-            "allow_run": enabled == "1", "issues": issues}
+            "allow_run": enabled == "1", "bind_host": svc.env_extra.get("HOST"),
+            "bind_port": svc.env_extra.get("PORT"), "issues": issues}
 
 
 def render_preview(rows: List[dict]) -> str:
@@ -156,6 +176,8 @@ def render_preview(rows: List[dict]) -> str:
         argv = row["argv"]
         command = subprocess.list2cmdline(argv) if IS_WINDOWS else shlex.join(argv)
         lines.append(f"[plan] {row['name']}  {command}")
+        if row["bind_host"]:
+            lines.append(f"  Bind       {row['bind_host']} port {row['bind_port']}")
         lines.append(f"  Directory  {row['cwd']}")
         lines.append(f"  Health     {row['health_url'] or 'process only'}")
         lines.append(f"  MCP runs   {'enabled' if row['allow_run'] else 'disabled'}")

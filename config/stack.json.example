@@ -4,7 +4,7 @@
     "health_url": "http://127.0.0.1:8082/health"
   },
   "jarvis": {
-    "argv": ["jarvis", "serve", "--port", "8000"],
+    "argv": ["jarvis", "serve", "--host", "127.0.0.1", "--port", "8000"],
     "health_url": "http://127.0.0.1:8000/health"
   },
   "doit": {
