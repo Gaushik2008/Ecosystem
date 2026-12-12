@@ -1,4 +1,4 @@
-"""Command line: jarvis-hub recommend | plan | run | doctor | mcp | config"""
+"""Command line: jarvis-hub recommend | delegate | plan | run | doctor | mcp | config"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def _snippet(kind: str) -> str:
                 f"servers = '{servers}'\n")
     if kind == "freebuff":
         return json.dumps({"mcpServers": {"hub": {"command": cmd, "args": args}}},
-                          indent=2) + "\n# save as <project>/.agents/mcp.json (check Freebuff's docs for the exact schema)\n"
+                          indent=2)
     raise SystemExit(f"unknown config target: {kind}")
 
 
@@ -41,6 +41,10 @@ def main(argv=None) -> int:
     g = r.add_mutually_exclusive_group()
     g.add_argument("--llm", action="store_true", help="read the task with the LLM classifier (needs JARVIS_HUB_LLM_URL)")
     g.add_argument("--no-llm", action="store_true", help="keyword rules only, even if the classifier is configured")
+
+    d = sub.add_parser("delegate", help="propose a hand-off without launching anything")
+    d.add_argument("task")
+    d.add_argument("--cwd", default=os.getcwd())
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -73,6 +77,10 @@ def main(argv=None) -> int:
         rec = recommend(a.task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
                         use_llm=True if a.llm else (False if a.no_llm else None))
         print(json.dumps(rec.to_dict(), indent=2) if a.json else rec.render(top_n=a.top))
+        return 0
+    if a.cmd == "delegate":
+        from jarvis_hub.delegate import propose
+        print(propose(a.task, a.cwd))
         return 0
     if a.cmd == "plan":
         print(build_plan(a.platform, a.task, a.cwd).describe())

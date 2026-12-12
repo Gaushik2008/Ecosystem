@@ -18,6 +18,21 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 ---
 
+## Delegate a task
+
+Run `jarvis-hub delegate --cwd . "refactor the parser"` or ask Jarvis to use
+`platform_delegate`. Both show the trade-offs and a proposed next step.
+In Jarvis chat, OpenJarvis can handle a task directly. DO.IT receives a manual
+hand-off. Freebuff automation requires Node, its SDK and a configured key.
+
+For an external launch, approve the specific platform, task and directory.
+The agent then calls `platform_run` with those values. This keeps the choice
+fixed if availability changes between calls. The hub relies on the agent
+to ask for approval. Leave launches disabled for untrusted clients.
+See [the example agent instructions](config/jarvis-system-prompt.md.example).
+
+---
+
 ## Table of contents
 
 1. [Status: what is verified and what is not](#1-status-what-is-verified-and-what-is-not)
@@ -42,9 +57,9 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 | Item | State |
 |---|---|
-| Task analysis, scoring, pros/cons report | **Tested** (49 automated tests pass) |
+| Task analysis, scoring, pros/cons report | **Tested** |
 | Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). **Not run** against a real OpenJarvis or FCC endpoint |
-| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed all four tools and called one successfully |
+| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed the original four tools and called one successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. **Not run** against the real `fcc-server`, `jarvis serve` and `npm start` |
 | `jarvis ask "<task>"` launch of OpenJarvis | Taken from OpenJarvis's quickstart docs; **not run** |
@@ -169,7 +184,7 @@ enabled = true
 servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
 ```
 
-Restart `jarvis serve`. OpenJarvis now sees four tools: `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`.
+Restart `jarvis serve`. OpenJarvis now sees five tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`.
 
 Ask in chat:
 
@@ -177,7 +192,7 @@ Ask in chat:
 Which platform should do this: refactor the auth module and add tests?
 ```
 
-> **Verified:** OpenJarvis's own MCP client connected to this server, listed the four tools, and called `platform_plan` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
+> **Verified:** OpenJarvis's own MCP client connected to this server, listed the original four tools, and called `platform_plan` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
 
 ### Step 5: Connect it to Freebuff (optional)
 
@@ -260,7 +275,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 | 1 | Hub installed | `jarvis-hub --version` | `0.1.0` |
 | 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
 | 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
-| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 4 tools |
+| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 5 tools |
 | 5 | OpenJarvis sees it | Ask Jarvis: "use platform_recommend for: open spotify" | Ranked table in the reply |
 | 6 | Launch plan | `jarvis-hub plan --platform claude_code_fcc "say hello"` | Command shown, nothing run |
 | 7 | Claude Code via FCC | `fcc-claude -p "say hello"` | A text reply |
@@ -355,6 +370,7 @@ Unknown platform ids and capability names are ignored; a malformed file is ignor
 
 | Tool | Arguments | Effect |
 |---|---|---|
+| `platform_delegate` | `task`, `cwd?` | Propose a hand-off. Read-only. |
 | `platform_recommend` | `task` | Ranked comparison with pros, cons, warnings. Read-only. |
 | `platform_plan` | `platform`, `task`, `cwd?` | Shows the exact command and notes. Runs nothing. |
 | `platform_run` | `platform`, `task`, `cwd?`, `confirm` | Launches it. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`. |
@@ -407,7 +423,7 @@ The hub cannot tell whether a task is truly sensitive. It only reacts to keyword
 | `JARVIS_HUB_DOIT_DIR` | environment | DesktopAssistant folder, so `up` can start DO.IT without `--doit-dir` |
 | `~/.jarvis-hub/stack.json` | file | Per-service overrides for `up` (see `config/stack.json.example`) |
 
-CLI: `jarvis-hub recommend|plan|run|up|status|down|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
+CLI: `jarvis-hub recommend|delegate|plan|run|up|status|down|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
 
 Example files in `config/`:
 
@@ -472,6 +488,7 @@ src/jarvis_hub/
   profiles.py     platform profiles: capabilities, pros, cons, overrides
   router.py       task analysis, availability probes, scoring, rendering
   classifier.py   optional LLM task classifier with keyword fallback
+  delegate.py     read-only hand-off selection
   dispatch.py     launch plans and the subprocess runner
   mcp_server.py   stdio MCP server (stdlib only)
   stack.py        up / status / down for FCC, OpenJarvis and DO.IT

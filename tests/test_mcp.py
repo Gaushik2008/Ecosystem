@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 import jarvis_hub.mcp_server as srv
 
 
@@ -23,7 +25,7 @@ def test_handshake_list_and_notification_silence():
     assert [o["id"] for o in out] == [1, 2]            # notification got no reply
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
-    assert names == {"platform_recommend", "platform_plan", "platform_run", "hub_doctor"}
+    assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor"}
 
 
 def test_recommend_over_mcp():
@@ -55,3 +57,39 @@ def test_plan_is_read_only_and_unknown_tool_errors():
     r = srv.call_tool("platform_plan", {"platform": "desktop_assistant", "task": "open gmail"})
     assert not r["isError"] and "DO.IT" in r["content"][0]["text"]
     assert srv.call_tool("nope", {})["isError"]
+
+
+def test_delegate_only_proposes_a_specific_launch(monkeypatch, tmp_path):
+    import jarvis_hub.router as router
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr(router, "default_probes", lambda: {"claude_code_fcc": lambda: True})
+    args = {"task": "refactor the auth module and fix the tests", "cwd": str(tmp_path)}
+    monkeypatch.setattr(srv, "run_plan", lambda *a, **k: pytest.fail("unexpected launch"))
+    result = srv.call_tool("platform_delegate", args)
+    text = result["content"][0]["text"]
+    assert not result["isError"] and "platform_run" in text
+    assert "claude_code_fcc" in text and str(tmp_path) in text
+    assert srv.call_tool("platform_delegate", dict(args, confirm=True))["isError"]
+
+
+def test_delegate_handoff_and_local_fallback(monkeypatch):
+    import jarvis_hub.router as router
+    monkeypatch.setattr(router, "default_probes", lambda: {"freebuff": lambda: False})
+    for task, expected in [("open gmail and play some music", "Say or type"),
+                           ("fix a bug", "OpenJarvis"),
+                           ("refactor confidential files", "local model")]:
+        result = srv.call_tool("platform_delegate", {"task": task})
+        decision = result["content"][0]["text"].split("DECISION:")[-1]
+        assert not result["isError"] and expected in decision and "platform_run" not in decision
+
+
+def test_cli_delegate_is_a_dry_run(capsys):
+    from jarvis_hub.cli import main
+    assert main(["delegate", "open Spotify"]) == 0
+    assert "Say or type" in capsys.readouterr().out
+
+
+def test_freebuff_config_is_valid_json(capsys):
+    from jarvis_hub.cli import main
+    assert main(["config", "freebuff"]) == 0
+    assert json.loads(capsys.readouterr().out)["mcpServers"]["hub"]["args"] == ["mcp"]

@@ -1,6 +1,6 @@
 """Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), standard library only.
 
-Exposes: platform_recommend, platform_plan, platform_run, hub_doctor.
+Exposes: platform_delegate, platform_recommend, platform_plan, platform_run, hub_doctor.
 `platform_run` executes external programs, so it refuses unless BOTH the call has
 `confirm: true` AND the server was started with JARVIS_HUB_ALLOW_RUN=1.
 """
@@ -13,6 +13,7 @@ import sys
 from typing import Any, Dict, Optional
 
 from jarvis_hub import __version__
+from jarvis_hub.delegate import propose
 from jarvis_hub.dispatch import build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
@@ -22,6 +23,14 @@ SUPPORTED = "2025-11-25"
 _PLATFORMS = list(DEFAULT_PROFILES)
 
 TOOLS = [
+    {
+        "name": "platform_delegate",
+        "description": ("Propose a platform, trade-offs and hand-off for a task. Read-only. "
+                        "Ask before using platform_run with the proposed platform, task and directory."),
+        "inputSchema": {"type": "object", "properties": {
+            "task": {"type": "string"}, "cwd": {"type": "string"}},
+            "required": ["task"], "additionalProperties": False},
+    },
     {
         "name": "platform_recommend",
         "description": ("Decide which platform should take a task: OpenJarvis, Claude Code via FCC, Freebuff or "
@@ -66,6 +75,10 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             return _text("No task given.", True)
         rec = recommend(task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
         return _text(rec.render())
+    if name == "platform_delegate":
+        if not task or set(args) - {"task", "cwd"}:
+            return _text("Read-only proposal requires a task and optional cwd.", True)
+        return _text(propose(task, args.get("cwd") or os.getcwd(), chat=True))
     if name in ("platform_plan", "platform_run"):
         platform = str(args.get("platform", ""))
         if platform not in DEFAULT_PROFILES or not task:
