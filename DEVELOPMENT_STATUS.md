@@ -81,3 +81,13 @@ Doctor, routing and stack lifecycle now share loopback probes honoring stack.jso
 Python 3.10 passed 103 tests. Nine added checks cover overrides, service readiness, credential-free diagnostics and JSON. Reachability alone does not verify model quality or user accounts. Next up is routing accuracy and hand-off consistency.
 
 Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/http_client.py`, `src/jarvis_hub/router.py`, `src/jarvis_hub/stack.py`, `tests/test_diagnostics.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 9 completed — distinguish app development from desktop actions in offline routing
+
+[Implementation 82ec227](https://github.com/Gaushik2008/Ecosystem/commit/82ec2278a99031670d0faeabf6802123bf964b3d)
+
+Refined keyword matching for app creation, desktop controls, questions, code reviews and timers. Mixed requests retain both coding and desktop signals. Explicit privacy phrases now include plural terms, common punctuation and .env references. The optional model test now exercises a genuinely ambiguous app request.
+
+Python 3.10 passed 108 tests. Four of the new cases failed before the change. A separate 13-prompt comparison confirmed the intended winners with equal availability. These heuristics still depend on wording and cannot guarantee privacy. Next up is structured hand-offs and accurate handling of different MCP clients.
+
+Changed files include `README.md`, `src/jarvis_hub/router.py`, `tests/test_classifier.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
