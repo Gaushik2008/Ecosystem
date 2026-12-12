@@ -320,6 +320,30 @@ Scores shift when a platform is not detected, so results on a machine with every
 
 ---
 
+### Teach the router your preferences
+
+After trying a platform, rate its result explicitly.
+
+```bash
+jarvis-hub feedback record --platform freebuff --outcome helpful "write tests"
+jarvis-hub feedback record --platform openjarvis --outcome unhelpful "refactor code"
+jarvis-hub feedback show
+jarvis-hub recommend --no-feedback "write tests"
+jarvis-hub feedback clear --yes
+```
+
+The record command uses keywords offline. It saves counts by platform, capability
+and outcome in `$JARVIS_HUB_HOME/feedback.json` (default `~/.jarvis-hub/feedback.json`).
+It skips flagged sensitive tasks and stores no task text, paths or timestamps.
+The command itself can remain in shell history. Use a generic description.
+
+CLI and MCP rankings apply these preferences to matching tasks. Each capability
+contributes its weight times the difference between helpful and unhelpful votes,
+divided by the vote count plus two. The weighted average can change a score by
+up to ten points. The reasons show any adjustment. Sensitive tasks and platforms
+detected as unavailable receive no adjustment. Use `feedback show` to diagnose a
+damaged file. Routing ignores invalid feedback and recording preserves the file.
+
 ## 7. How the scoring works
 
 1. **Analyse the task.** Keyword rules (or the [optional LLM classifier](#smarter-task-analysis-optional)) produce needs: `coding`, `refactor`, `desktop`, `voice`, `research`, `long_running`, `quick_chat`, `tool_use`, plus `private` (secrets, confidential, keys, NDA) and `free`.
@@ -398,7 +422,7 @@ Where your data goes:
 
 What the hub does to stay safe:
 
-- Everything is read-only except `platform_run` and `jarvis-hub run`.
+- Only `platform_run` can launch an agent over MCP. The CLI can also run tasks, manage stack services and update feedback.
 - Launching needs explicit confirmation, plus an environment opt-in for the MCP path.
 - Commands are **argv lists, never shell strings**, so characters like `;` or `$(...)` in a task are inert.
 - The child process gets a **minimal environment** (PATH, HOME and similar) plus only `CODEBUFF_API_KEY` for Freebuff.
@@ -428,7 +452,7 @@ The hub cannot tell whether a task is truly sensitive. It only reacts to keyword
 | `JARVIS_HUB_DOIT_DIR` | environment | DesktopAssistant folder, so `up` can start DO.IT without `--doit-dir` |
 | `~/.jarvis-hub/stack.json` | file | Per-service overrides for `up` (see `config/stack.json.example`) |
 
-CLI: `jarvis-hub recommend|delegate|plan|run|up|status|down|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
+CLI: `jarvis-hub recommend|feedback|delegate|plan|run|up|status|down|doctor|mcp|config`, plus `--version`. Use `jarvis-hub <command> --help` for flags.
 
 Example files in `config/`:
 
@@ -493,6 +517,8 @@ src/jarvis_hub/
   profiles.py     platform profiles: capabilities, pros, cons, overrides
   router.py       task analysis, availability probes, scoring, rendering
   classifier.py   optional LLM task classifier with keyword fallback
+  feedback.py     aggregate ratings and bounded score changes
+  storage.py      atomic local state and file locking
   delegate.py     read-only hand-off selection
   dispatch.py     launch plans and the subprocess runner
   mcp_server.py   stdio MCP server (stdlib only)
@@ -513,7 +539,7 @@ To add a platform: add a profile in `profiles.py`, a probe in `router.default_pr
 1. Verify and, if needed, fix the `fcc-claude` and Freebuff launches on a real machine.
 2. Give DO.IT a small loopback-only inbound endpoint so Jarvis can drive it.
 3. ~~LLM task classifier~~ Done (optional). Next: verify it against a real endpoint and tune the prompt for small local models.
-4. Record which platform you actually chose and nudge the weights.
+4. ~~Record platform choices and nudge the weights.~~ Done via explicit local feedback.
 5. ~~One launcher script~~ Done: `jarvis-hub up`. Next: verify it against the real services.
 
 ---

@@ -1,4 +1,4 @@
-"""Command line: jarvis-hub recommend | delegate | plan | run | doctor | mcp | config"""
+"""Command line: jarvis-hub recommend | feedback | delegate | plan | run | doctor | mcp | config"""
 
 from __future__ import annotations
 
@@ -6,15 +6,12 @@ import argparse
 import json
 import os
 import sys
-from pathlib import Path
 
-from jarvis_hub import __version__
+from jarvis_hub import __version__, feedback
 from jarvis_hub.dispatch import build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
-from jarvis_hub.router import recommend
-
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+from jarvis_hub.router import analyze_task, recommend
 
 
 def _snippet(kind: str) -> str:
@@ -38,9 +35,20 @@ def main(argv=None) -> int:
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
     r.add_argument("--json", action="store_true")
+    r.add_argument("--no-feedback", action="store_true", help="ignore local routing feedback")
     g = r.add_mutually_exclusive_group()
     g.add_argument("--llm", action="store_true", help="read the task with the LLM classifier (needs JARVIS_HUB_LLM_URL)")
     g.add_argument("--no-llm", action="store_true", help="keyword rules only, even if the classifier is configured")
+
+    f = sub.add_parser("feedback", help="manage aggregate local routing preferences")
+    actions = f.add_subparsers(dest="action", required=True)
+    record = actions.add_parser("record", help="rate a platform for a task using keywords only")
+    record.add_argument("--platform", required=True, choices=list(DEFAULT_PROFILES))
+    record.add_argument("--outcome", required=True, choices=feedback.OUTCOMES)
+    record.add_argument("task")
+    actions.add_parser("show", help="display local counts as JSON")
+    clear = actions.add_parser("clear", help="delete all saved counts")
+    clear.add_argument("--yes", action="store_true", help="confirm deletion")
 
     d = sub.add_parser("delegate", help="propose a hand-off without launching anything")
     d.add_argument("task")
@@ -73,9 +81,30 @@ def main(argv=None) -> int:
     c.add_argument("target", choices=["openjarvis", "freebuff"])
 
     a = ap.parse_args(argv)
+    if hasattr(a, "task") and not a.task.strip():
+        print("Provide a non-empty task.", file=sys.stderr)
+        return 2
+    if a.cmd == "feedback":
+        try:
+            if a.action == "record":
+                feedback.record(a.platform, a.outcome, analyze_task(a.task).needs)
+                print("Local feedback recorded.")
+            elif a.action == "show":
+                print(json.dumps(feedback.load(), indent=2, sort_keys=True))
+            elif a.yes:
+                feedback.clear()
+                print("Local feedback cleared.")
+            else:
+                print("Use feedback clear --yes to confirm deletion.", file=sys.stderr)
+                return 2
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
     if a.cmd == "recommend":
         rec = recommend(a.task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
-                        use_llm=True if a.llm else (False if a.no_llm else None))
+                        use_llm=True if a.llm else (False if a.no_llm else None),
+                        use_feedback=not a.no_feedback)
         print(json.dumps(rec.to_dict(), indent=2) if a.json else rec.render(top_n=a.top))
         return 0
     if a.cmd == "delegate":

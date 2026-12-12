@@ -9,6 +9,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
+from jarvis_hub import feedback
 from jarvis_hub.profiles import (
     PlatformProfile,
     load_profiles,
@@ -234,10 +235,17 @@ def recommend(
     probes: Optional[Dict[str, Callable[[], Optional[bool]]]] = None,
     overrides_path: Optional[str] = None,
     use_llm: Optional[bool] = None,
+    use_feedback: bool = True,
 ) -> Recommendation:
     profiles = profiles or load_profiles(overrides_path)
     probes = probes if probes is not None else default_probes()
     analysis = analyze(task, use_llm)
+    counts = {}
+    if use_feedback and not analysis.sensitive:
+        try:
+            counts = feedback.load()
+        except (ValueError, OSError):
+            pass  # A damaged local preference file must not prevent routing.
     scores: List[PlatformScore] = []
     for pid, profile in profiles.items():
         probe = probes.get(pid)
@@ -245,6 +253,13 @@ def recommend(
             available = probe() if probe else None
         except Exception:
             available = None
-        scores.append(score_platform(profile, analysis, available))
+        score = score_platform(profile, analysis, available)
+        if available is not False and pid in counts:
+            delta = feedback.adjustment(counts, pid, analysis.needs)
+            updated = round(max(0.0, min(100.0, score.score + delta)), 1)
+            if updated != score.score:
+                score.reasons.append(f"local feedback {updated - score.score:+.1f} points")
+                score.score = updated
+        scores.append(score)
     scores.sort(key=lambda s: s.score, reverse=True)
     return Recommendation(task=task, analysis=analysis, ranked=scores)
