@@ -23,7 +23,10 @@ def run_checks() -> List[Check]:
     has("claude", "Claude Code CLI", "warn", "Install Claude Code first.")
     has("fcc-claude", "fcc-claude (FCC launcher)", "warn", "Install Free Claude Code.")
     has("jarvis", "OpenJarvis CLI (jarvis)", "warn", "Install OpenJarvis (uv sync).")
-    for svc in stack.default_services():
+    issues = []
+    services = stack.default_services(issues=issues)
+    c.extend(("Stack configuration", "fail", issue.detail) for issue in issues)
+    for svc in services:
         if not svc.health_url:
             continue
         code = stack.probe(svc.health_url)

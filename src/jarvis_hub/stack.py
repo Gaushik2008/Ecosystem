@@ -14,6 +14,7 @@ import http.client
 import json
 import math
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -57,8 +58,56 @@ class Outcome:
         return self.status in ("healthy", "started", "already-up")
 
 
+def _valid_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and "\0" not in value
+
+
+def _overrides(path: Path, issues: List[Outcome]) -> dict:
+    """Keep valid fields for diagnostics. Never include config values in errors."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError):
+        issues.append(Outcome("stack", "failed", "Cannot read stack.json as UTF-8 JSON."))
+        return {}
+    if not isinstance(data, dict):
+        issues.append(Outcome("stack", "failed", "stack.json must contain a JSON object."))
+        return {}
+    result = {}
+    for name, patch in data.items():
+        if name not in ("fcc", "jarvis", "doit"):
+            issues.append(Outcome("stack", "failed", "Unknown service in stack.json. Use fcc, jarvis or doit."))
+            continue
+        if not isinstance(patch, dict):
+            issues.append(Outcome(name, "failed", f"stack.json entry for {name} must be an object."))
+            continue
+        fields = {}
+        for key, value in patch.items():
+            if key == "argv":
+                valid = (isinstance(value, list) and value and _valid_text(value[0])
+                         and all(isinstance(a, str) and "\0" not in a for a in value))
+                hint = "expected a program and optional arguments in a JSON array"
+            elif key == "health_url":
+                valid = value is None or endpoint_host(value) in LOOPBACK
+                hint = "expected a loopback HTTP(S) URL or null"
+            elif key == "cwd":
+                valid = _valid_text(value)
+                hint = "expected a directory path"
+            else:
+                issues.append(Outcome(name, "failed", f"Unknown stack.json field for {name}. Use argv, cwd or health_url."))
+                continue
+            if valid:
+                fields[key] = value
+            else:
+                issues.append(Outcome(name, "failed", f"Invalid stack.json field {name}.{key}, {hint}."))
+        result[name] = fields
+    return result
+
+
 def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
-                     overrides: Optional[Path] = None) -> List[Service]:
+                     overrides: Optional[Path] = None, *, issues: Optional[List[Outcome]] = None) -> List[Service]:
+    data = _overrides(overrides or default_state_dir() / "stack.json", issues if issues is not None else [])
     jarvis_env = {"JARVIS_HUB_ALLOW_RUN": "1"} if allow_run else {}
     svcs = [
         Service("fcc", ["fcc-server"], FCC_HEALTH,
@@ -66,34 +115,52 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
         Service("jarvis", ["jarvis", "serve", "--port", "8000"], "http://127.0.0.1:8000/health",
                 hint="Install OpenJarvis and make sure `jarvis` is on PATH.", env_extra=jarvis_env),
     ]
-    path = overrides or default_state_dir() / "stack.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
-    doit = data.get("doit")
-    folder = doit.get("cwd") if isinstance(doit, dict) else None
-    doit_dir = doit_dir or os.environ.get("JARVIS_HUB_DOIT_DIR") or folder
-    if isinstance(doit_dir, str) and doit_dir and "\0" not in doit_dir:
+    doit_dir = doit_dir or os.environ.get("JARVIS_HUB_DOIT_DIR") or data.get("doit", {}).get("cwd")
+    if _valid_text(doit_dir):
         svcs.append(Service("doit", ["npm", "start"], None, cwd=os.path.expanduser(doit_dir),
                             hint="Run npm install in the DesktopAssistant folder first."))
     for svc in svcs:
-        patch = data.get(svc.name)
-        if not isinstance(patch, dict):
-            continue
-        argv = patch.get("argv")
-        if (isinstance(argv, list) and argv and all(isinstance(a, str) and "\0" not in a for a in argv)
-                and argv[0].strip()):
-            svc.argv = argv
-        url = patch.get("health_url", svc.health_url)
-        if url is None or endpoint_host(url) in LOOPBACK:
-            svc.health_url = url
-        cwd = patch.get("cwd")
-        if svc.name != "doit" and isinstance(cwd, str) and cwd and "\0" not in cwd:
-            svc.cwd = os.path.expanduser(cwd)
+        patch = data.get(svc.name, {})
+        svc.argv = patch.get("argv", svc.argv)
+        svc.health_url = patch.get("health_url", svc.health_url)
+        if svc.name != "doit" and "cwd" in patch:
+            svc.cwd = os.path.expanduser(patch["cwd"])
     return svcs
+
+
+def _executable(svc: Service) -> Optional[str]:
+    program = svc.argv[0]
+    if os.path.dirname(program) and not os.path.isabs(program):
+        program = os.path.abspath(os.path.join(svc.cwd or os.getcwd(), program))
+    resolved = shutil.which(program)
+    return os.path.abspath(resolved) if resolved else None
+
+
+def preview(svc: Service) -> dict:
+    """Resolve the same paths used by up without network requests, locks or writes."""
+    cwd = os.path.abspath(svc.cwd or os.getcwd())
+    exe = _executable(svc)
+    issues = []
+    if not os.path.isdir(cwd):
+        issues.append("working directory not found")
+    if not exe:
+        issues.append("executable not found")
+    enabled = svc.env_extra.get("JARVIS_HUB_ALLOW_RUN", os.environ.get("JARVIS_HUB_ALLOW_RUN"))
+    return {"name": svc.name, "argv": svc.argv, "cwd": cwd, "executable": exe, "health_url": svc.health_url,
+            "allow_run": enabled == "1", "issues": issues}
+
+
+def render_preview(rows: List[dict]) -> str:
+    lines = []
+    for row in rows:
+        argv = row["argv"]
+        command = subprocess.list2cmdline(argv) if IS_WINDOWS else shlex.join(argv)
+        lines.append(f"[plan] {row['name']}  {command}")
+        lines.append(f"  Directory  {row['cwd']}")
+        lines.append(f"  Health     {row['health_url'] or 'process only'}")
+        lines.append(f"  MCP runs   {'enabled' if row['allow_run'] else 'disabled'}")
+        lines.extend(f"  [warn] {issue}" for issue in row["issues"])
+    return "\n".join(lines)
 
 
 def _http_status(url: str, timeout: float) -> Optional[int]:
@@ -218,7 +285,7 @@ def _tail(path: Path, n: int = 8) -> str:
 
 
 def _spawn(svc: Service, log: Path) -> subprocess.Popen:
-    exe = shutil.which(svc.argv[0])
+    exe = _executable(svc)
     if exe is None:
         raise FileNotFoundError(svc.argv[0])
     log.parent.mkdir(parents=True, exist_ok=True)

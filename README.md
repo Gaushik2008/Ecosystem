@@ -241,6 +241,7 @@ The optional Freebuff runner uses a locked dependency tree and limits each run t
 ### Step 7: Start the whole stack with one command
 
 ```bash
+jarvis-hub up --dry-run --doit-dir ~/path/to/DesktopAssistant
 jarvis-hub up --doit-dir ~/path/to/DesktopAssistant
 jarvis-hub status
 jarvis-hub down
@@ -264,7 +265,21 @@ Rules it follows:
 
 **Windows and macOS:** FCC is normally a tray app, so `fcc-server` may not exist there. Open the FCC app yourself and run `jarvis-hub up --only jarvis,doit ...`. `up` will report `fcc-server not found` with this hint rather than hanging.
 
-To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Health URLs must use HTTP or HTTPS with `127.0.0.1`, `::1` or `localhost` and omit credentials, query and fragment. Health checks ignore proxies and redirects. Invalid entries are ignored. Only configure trusted commands. Stack services inherit your shell environment.
+To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Health URLs must use HTTP or HTTPS with `127.0.0.1`, `::1` or `localhost` and omit credentials, query and fragment. Health checks ignore proxies and redirects. Only configure trusted commands. Stack services inherit your shell environment.
+
+Preview the resolved commands and folders with `jarvis-hub up --dry-run`.
+Add `--json` for executable paths, health URLs, the launch setting and any
+missing folders or programs. A preview runs offline and writes no state.
+It returns 1 if local prerequisites are missing. It cannot tell whether a
+service is already running. Use `status` for that check.
+
+`doctor` reports invalid stack entries without printing their values.
+`up` and `status` return 2 for malformed configuration instead of silently
+substituting a different command or URL. Use `--only` to select a valid
+service while repairing another entry. `down` uses saved state and remains
+available. Relative executable paths such as `./launcher` resolve inside
+the service's working directory. Keep keys out of command arguments because
+the preview displays them.
 
 For scripts, `doctor`, `up`, `status` and `down` support `--json`.
 `jarvis-hub status --strict --json` exits with a failure when any selected

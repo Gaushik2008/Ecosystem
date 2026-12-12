@@ -79,6 +79,7 @@ def main(argv=None) -> int:
         if name != "down":
             sp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR)")
         if name == "up":
+            sp.add_argument("--dry-run", action="store_true", help="preview commands offline without starting services")
             sp.add_argument("--allow-run", action="store_true",
                             help="start OpenJarvis with JARVIS_HUB_ALLOW_RUN=1 so platform_run works in chat")
             sp.add_argument("--wait", type=float, default=60.0, help="seconds to wait for each health check")
@@ -144,7 +145,7 @@ def main(argv=None) -> int:
         return 0 if res.ok else 1
     if a.cmd in ("up", "down", "status"):
         from jarvis_hub import stack
-        only = [x.strip() for x in a.only.split(",")] if a.only else None
+        only = [x.strip() for x in a.only.split(",")] if a.only is not None else None
         if only and any(x not in ("fcc", "jarvis", "doit") for x in only):
             print("--only accepts: fcc, jarvis, doit", file=sys.stderr)
             return 2
@@ -158,7 +159,12 @@ def main(argv=None) -> int:
             res = stack.down(only=only)
             report(res)
             return 1 if any(not o.ok and o.status != "stopped" for o in res) else 0
-        svcs = stack.default_services(a.doit_dir, allow_run=getattr(a, "allow_run", False))
+        issues = []
+        svcs = stack.default_services(a.doit_dir, allow_run=getattr(a, "allow_run", False), issues=issues)
+        problems = [item for item in issues if not only or item.name == "stack" or item.name in only]
+        if problems:
+            report(problems)
+            return 2
         if a.cmd == "status":
             svcs = stack.status_services(svcs)
         if only:
@@ -166,6 +172,10 @@ def main(argv=None) -> int:
         if only and "doit" in only and not any(s.name == "doit" for s in svcs):
             print("doit needs --doit-dir (or JARVIS_HUB_DOIT_DIR)", file=sys.stderr)
             return 2
+        if a.cmd == "up" and a.dry_run:
+            rows = [stack.preview(svc) for svc in svcs]
+            print(json.dumps(rows, indent=2) if a.json else stack.render_preview(rows))
+            return 1 if any(row["issues"] for row in rows) else 0
         res = stack.up(svcs, wait=a.wait) if a.cmd == "up" else stack.status(svcs)
         report(res)
         strict = getattr(a, "strict", False)
