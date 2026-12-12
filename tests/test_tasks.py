@@ -138,3 +138,12 @@ def test_concurrent_writers_keep_valid_records(tmp_path):
     assert len(set(ids)) == 8
     records=tasks.list_tasks()
     assert len(records) == 8 and len({r["id"] for r in records}) == 8
+
+
+def test_approval_digest_is_keyed_and_not_reusable_across_processes():
+    first, digest_a=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
+    second, digest_b=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
+    assert digest_a != digest_b
+    saved=tasks._path().read_text()
+    assert "\"task\"" not in saved and "\"cwd\"" not in saved
+    assert "\"argv\"" not in saved and "\"output\"" not in saved

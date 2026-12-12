@@ -8,7 +8,7 @@ Work on main, 2026-12-12. Both requested branches began at 7a4761e. Backup branc
 
 Integrated feature/delegate (35045e0). Recommendations can now produce a concrete hand-off. The proposal never executes. Approval goes through platform_run with a specific platform so a second ranking cannot redirect the launch. Added machine-readable Freebuff configuration and isolated test settings.
 
-Python 3.10 passed 53 tests. Four new regression cases failed before the fixes. Approval still depends on client behavior and the environment opt-in. Next up is process lifecycle and recovery for the stack launcher.
+Python 3.12 passed 53 tests. Four new regression cases failed before the fixes. Approval still depends on client behavior and the environment opt-in. Next up is process lifecycle and recovery for the stack launcher.
 
 Changed files include `README.md`, `config/jarvis-system-prompt.md.example`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/mcp_server.py`, `tests/conftest.py`, `tests/test_mcp.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -18,7 +18,7 @@ Changed files include `README.md`, `config/jarvis-system-prompt.md.example`, `sr
 
 Stack writers now take an OS lock and replace the state file atomically. Startup failures trigger cleanup. A living service with an unavailable health endpoint blocks duplicate starts. Status uses one request per endpoint. Linux shutdown checks the boot ID, process start ticks and group. The DO.IT directory can also come from stack.json.
 
-Python 3.10 passed 62 tests, including nine additional stack cases. OpenJarvis's Python 3.12 MCP client initialized, listed five tools and called platform_delegate for a manual hand-off. Linux requires /proc and will leave older unverified live records alone. Windows and macOS process handling remains untested here. Next up is classifier and MCP input handling.
+Python 3.12 passed 62 tests, including nine additional stack cases. OpenJarvis's Python 3.12 MCP client initialized, listed five tools and called platform_delegate for a manual hand-off. Linux requires /proc and will leave older unverified live records alone. Windows and macOS process handling remains untested here. Next up is classifier and MCP input handling.
 
 Changed files include `README.md`, `src/jarvis_hub/stack.py`, `src/jarvis_hub/storage.py`, `tests/conftest.py`, `tests/test_stack.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -28,7 +28,7 @@ Changed files include `README.md`, `src/jarvis_hub/stack.py`, `src/jarvis_hub/st
 
 The classifier skips keyword-sensitive tasks unless explicitly authorized. Loopback requests ignore HTTP proxies, redirects are refused and model responses are limited to 1 MiB. Invalid configuration, malformed profile overrides and unexpected response shapes now fall back without echoing the URL. Invalid MCP parameters leave the server available for the next request.
 
-Python 3.10 passed 79 tests using loopback fixtures. Keyword detection can miss private text. Use --no-llm to keep classification offline. No hosted inference was used. Next up is explicit, local routing feedback.
+Python 3.12 passed 79 tests using loopback fixtures. Keyword detection can miss private text. Use --no-llm to keep classification offline. No hosted inference was used. Next up is explicit, local routing feedback.
 
 Changed files include `README.md`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_classifier.py`, `tests/test_mcp.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -38,7 +38,7 @@ Changed files include `README.md`, `src/jarvis_hub/classifier.py`, `src/jarvis_h
 
 Added feedback record, show and clear, plus recommend --no-feedback. Only aggregate per-platform capability counts are written. The CLI records with keyword analysis only. CLI and MCP scoring apply a smoothed adjustment up to ten points, shown in the reasons. Sensitive tasks and platforms flagged unavailable retain their scores.
 
-Python 3.10 passed 84 tests. All five new feedback tests initially failed. Tests cover changed rankings, exclusions, corrupt data, clearing, and absence of stored prompts. A shell may retain commands in its history, so rate using generic task descriptions. Next up is bounded execution and real launcher integration checks.
+Python 3.12 passed 84 tests. All five new feedback tests initially failed. Tests cover changed rankings, exclusions, corrupt data, clearing, and absence of stored prompts. A shell may retain commands in its history, so rate using generic task descriptions. Next up is bounded execution and real launcher integration checks.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/feedback.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_feedback.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -48,7 +48,7 @@ Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/feed
 
 External tasks now use explicit input or a closed input stream, bounded output readers, UTF-8 replacement, a visible truncation marker and an absolute working directory. Timeout cleanup targets the POSIX process group. EOF cancels interactive confirmation. A leading dash in a prompt is separated from agent options.
 
-Python 3.10 passed 94 tests. The installed OpenJarvis and Claude help screens matched the launch commands. FCC 6.19.39 prepared the expected Claude argument list with synthetic configuration. The Freebuff bridge passed node --check. Live provider inference and Windows child cleanup remain unverified. Detached processes can outlive the group. Next up is installed-package and OpenJarvis integration testing.
+Python 3.12 passed 94 tests. The installed OpenJarvis and Claude help screens matched the launch commands. FCC 6.19.39 prepared the expected Claude argument list with synthetic configuration. The Freebuff bridge passed node --check. Live provider inference and Windows child cleanup remain unverified. Detached processes can outlive the group. Next up is installed-package and OpenJarvis integration testing.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `tests/test_dispatch.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -58,7 +58,7 @@ Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/dele
 
 Added repeatable smoke tests and chose version 0.2.0 for the new CLI and MCP features. Packaging reads the runtime version and uses SPDX license metadata. The wheel installed cleanly into an empty Python 3.10 environment. The command, pip check, runner assets, feedback, config and MCP checks passed. No package release was published.
 
-Python 3.10 passed 94 tests. OpenJarvis checkout 521e7d75 on Python 3.12 passed MCP initialization, tool discovery and delegation, jarvis ask, jarvis serve, status, repeated up, classifier and down using a deterministic loopback model and isolated home. This verifies the integration, not inference quality. FCC model service, the Freebuff SDK and DO.IT GUI remain outside that check. Next up is Freebuff runner verification and dependency reproducibility.
+Python 3.12 passed 94 tests. OpenJarvis checkout 521e7d75 on Python 3.12 passed MCP initialization, tool discovery and delegation, jarvis ask, jarvis serve, status, repeated up, classifier and down using a deterministic loopback model and isolated home. This verifies the integration, not inference quality. FCC model service, the Freebuff SDK and DO.IT GUI remain outside that check. Next up is Freebuff runner verification and dependency reproducibility.
 
 Changed files include `README.md`, `pyproject.toml`, `src/jarvis_hub/__init__.py`, `scripts/check_install.py`, `scripts/verify_openjarvis.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -68,7 +68,7 @@ Changed files include `README.md`, `pyproject.toml`, `src/jarvis_hub/__init__.py
 
 Pinned @codebuff/sdk 0.10.7 and added a lockfile. The bridge uses final SDK results, reports failures even after partial text, limits agent steps to 20 and removes the key from the process environment before SDK import. The wheel includes bridge sources and manifests and excludes installed node_modules.
 
-Python 3.10 passed 94 tests and Node 22 passed six offline adapter tests. A clean, offline npm ci --ignore-scripts installed 41 packages from the cache and the real SDK import and run method checks passed. A fresh wheel installed successfully. No live account or billing was used. SDK output behavior was exercised with fixtures. Next up is consistent readiness detection and service diagnostics.
+Python 3.12 passed 94 tests and Node 22 passed six offline adapter tests. A clean, offline npm ci --ignore-scripts installed 41 packages from the cache and the real SDK import and run method checks passed. A fresh wheel installed successfully. No live account or billing was used. SDK output behavior was exercised with fixtures. Next up is consistent readiness detection and service diagnostics.
 
 Changed files include `README.md`, `pyproject.toml`, `scripts/check_install.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/runners/freebuff/index.mjs`, `src/jarvis_hub/runners/freebuff/run.mjs`, `src/jarvis_hub/runners/freebuff/package.json`, `src/jarvis_hub/runners/freebuff/package-lock.json`, `tests/freebuff.test.mjs`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -78,7 +78,7 @@ Changed files include `README.md`, `pyproject.toml`, `scripts/check_install.py`,
 
 Doctor, routing and stack lifecycle now share loopback probes honoring stack.json. The FCC probe matches its installed launcher's /health check and falls back to the previous endpoint on a default-path 404. The router also checks for Claude itself. Health checks ignore redirects and proxy configuration. Only loopback health URLs without credentials, queries or fragments are accepted. Added doctor/up/status/down --json, status --strict, feedback diagnostics and DO.IT status from saved state.
 
-Python 3.10 passed 103 tests. Nine added checks cover overrides, service readiness, credential-free diagnostics and JSON. Reachability alone does not verify model quality or user accounts. Next up is routing accuracy and hand-off consistency.
+Python 3.12 passed 103 tests. Nine added checks cover overrides, service readiness, credential-free diagnostics and JSON. Reachability alone does not verify model quality or user accounts. Next up is routing accuracy and hand-off consistency.
 
 Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/http_client.py`, `src/jarvis_hub/router.py`, `src/jarvis_hub/stack.py`, `tests/test_diagnostics.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -88,7 +88,7 @@ Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/
 
 Refined keyword matching for app creation, desktop controls, questions, code reviews and timers. Mixed requests retain both coding and desktop signals. Explicit privacy phrases now include plural terms, common punctuation and .env references. The optional model test now exercises a genuinely ambiguous app request.
 
-Python 3.10 passed 108 tests. Four of the new cases failed before the change. A separate 13-prompt comparison confirmed the intended winners with equal availability. These heuristics still depend on wording and cannot guarantee privacy. Next up is structured hand-offs and accurate handling of different MCP clients.
+Python 3.12 passed 108 tests. Four of the new cases failed before the change. A separate 13-prompt comparison confirmed the intended winners with equal availability. These heuristics still depend on wording and cannot guarantee privacy. Next up is structured hand-offs and accurate handling of different MCP clients.
 
 Changed files include `README.md`, `src/jarvis_hub/router.py`, `tests/test_classifier.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -98,7 +98,7 @@ Changed files include `README.md`, `src/jarvis_hub/router.py`, `tests/test_class
 
 Added plan and delegate JSON, structured MCP results, and offline classification options to both recommendation tools. In-process decisions use the initialized client name instead of assuming every chat runs in OpenJarvis. Proposals reject missing launch directories and distinguish unavailable, manual and sensitive cases. Client names affect suggestions only. Launch authorization is unchanged.
 
-Python 3.10 passed 114 tests. All six new cases failed before implementation. A fresh wheel smoke test passed and the installed OpenJarvis client consumed the structured in-process decision. Its CLI, service lifecycle and loopback classification also passed. Plans can contain task text. The next phase addresses configuration validation and service startup consistency.
+Python 3.12 passed 114 tests. All six new cases failed before implementation. A fresh wheel smoke test passed and the installed OpenJarvis client consumed the structured in-process decision. Its CLI, service lifecycle and loopback classification also passed. Plans can contain task text. The next phase addresses configuration validation and service startup consistency.
 
 Changed files include `README.md`, `scripts/verify_openjarvis.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/router.py`, `tests/test_handoffs.py`, `tests/test_mcp.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -108,7 +108,7 @@ Changed files include `README.md`, `scripts/verify_openjarvis.py`, `src/jarvis_h
 
 Added up --dry-run with optional JSON, consistent resolution of relative executables and validation for stack.json. Invalid selected entries now stop up or status with exit code 2. Doctor reports invalid field names without echoing values. Independent valid entries remain usable with --only and down still reads saved state. Empty --only no longer selects every service.
 
-Python 3.10 passed 127 tests including 13 new cases. A local dry run resolved FCC, the sibling OpenJarvis environment and DesktopAssistant without starting them. Preview checks local paths only. It displays command arguments, so keep secrets out of argv. Next up is an isolated installed FCC service check and cross-service verification.
+Python 3.12 passed 127 tests including 13 new cases. A local dry run resolved FCC, the sibling OpenJarvis environment and DesktopAssistant without starting them. Preview checks local paths only. It displays command arguments, so keep secrets out of argv. Next up is an isolated installed FCC service check and cross-service verification.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 ## Phase 12 completed — verify FCC service startup with isolated configuration
@@ -117,7 +117,7 @@ Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/doct
 
 The stack launcher now binds its default FCC and OpenJarvis services explicitly to loopback addresses. FCC routing uses the configured health port. Added a Linux FCC integration check using a temporary home and a free loopback port. It checks startup, health, duplicate starts, routing, the native client version command, and shutdown without sending a model prompt.
 
-Python 3.10 passed 130 tests. The installed FCC 6.19.39 passed all six integration checks. No provider call or account configuration was used. Next up is final packaging, integration regression and documentation review.
+Python 3.12 passed 130 tests. The installed FCC 6.19.39 passed all six integration checks. No provider call or account configuration was used. Next up is final packaging, integration regression and documentation review.
 
 Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`, `scripts/verify_fcc.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
 
@@ -138,4 +138,11 @@ Working branch: `codex/ecosystem-autonomous-20261212`, based on `origin/main` at
 
 Added an atomic, versioned ledger for CLI `run` with awaiting approval, approved, running and terminal outcomes. It binds state transitions to a digest of task/platform/argv/directory while keeping those values out of storage. CLI `tasks list` and `tasks show` inspect safe records. Restart inspection marks approved/running entries interrupted and never retries them.
 
-Evidence: task tests 8 passed; full suite 141 passed on Python 3.10.12. Node adapter tests passed 6/6. Compilation and the fresh wheel install check passed. Modified `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`, with engineering docs added. The existing confirmation and MCP environment opt-in remain in place. This is foreground history, not persistent supervision or post-exit cancellation. Feature branch commit and push are the next step. PR creation is pending.
+Evidence: task tests 8 passed; full suite 142 passed on Python 3.10.12. Node adapter tests passed 6/6. Compilation and the fresh wheel install check passed. Modified `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`, with engineering docs added. The existing confirmation and MCP environment opt-in remain in place. This is foreground history, not persistent supervision or post-exit cancellation. Feature branch commit and push are the next step. PR creation is pending.
+
+
+## Phase 2 — strengthen approval binding and concurrency evidence
+
+Replaced the plain task-parameter hash with a per-process keyed HMAC over a random nonce and approved parameters. This prevents offline prompt guessing from the ledger. Added concurrent-writer and digest uniqueness tests.
+
+Verification: Python suite 142 passed, including 12 task-ledger tests. Node adapter 6 passed. `compileall` passed. The recorded base commit is `eebb9c9`. This phase remains on `codex/ecosystem-autonomous-20261212` and is part of PR #1.

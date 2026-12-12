@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import secrets
 import json
 import uuid
 from datetime import datetime, timezone
@@ -10,6 +12,7 @@ from jarvis_hub.storage import default_state_dir, save_json, writer_lock
 
 VERSION = 1
 MAX_TASKS = 200
+_APPROVAL_KEY = secrets.token_bytes(32)
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
 TRANSITIONS = {
     "created": {"awaiting_approval", "cancelled"},
@@ -65,8 +68,8 @@ def _mutate(fn):
 
 
 def create(platform, argv, cwd, task):
-    digest=hashlib.sha256(json.dumps([platform, argv, cwd, task], ensure_ascii=False,
-                                     separators=(",", ":")).encode()).hexdigest()
+    digest=hmac.new(_APPROVAL_KEY, json.dumps([secrets.token_hex(16), platform, argv, cwd, task], ensure_ascii=False,
+                                     separators=(",", ":")).encode(), hashlib.sha256).hexdigest()
     now=_now()
     item={"id": str(uuid.uuid4()), "state":"created", "platform":platform,
           "created_at":now,"updated_at":now,"approval_digest":digest,"exit_code":None}

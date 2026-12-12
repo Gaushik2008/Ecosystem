@@ -15,3 +15,12 @@
 - Verification: ledger tests 8 passed; full pytest 138 passed.
 - Remaining: not a supervisor. Cancellation while running stops through the existing subprocess timeout/interruption handling and records interrupted. No `tasks cancel` operation claims control of another process.
 - Commit: see the feature branch history after commit.
+
+
+## Phase 2 — approval binding and concurrent ledger review
+
+- Goal: reduce offline guessing against persisted approval metadata and verify concurrent writers.
+- Change: replace the plain digest with a per-process keyed HMAC over a per-record nonce and approved parameters. It cannot be checked after restart, which matches the policy that interrupted work is never resumed.
+- Evidence: full suite 142 passed; Node 6 passed; compileall passed. Ledger-specific tests 12 passed, including 8 simultaneous writers.
+- Limitations: storage locks fail fast and callers may retry. Windows/macOS implementations were not run on this Linux host.
+- Commit: follow-up commit on this branch.

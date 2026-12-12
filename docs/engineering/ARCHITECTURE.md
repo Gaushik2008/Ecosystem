@@ -4,4 +4,4 @@
 
 The new `tasks.py` ledger wraps only the synchronous CLI `run` flow. The CLI creates an awaiting-approval record, requires the existing confirmation, transitions through approved/running, then stores a terminal state and exit status. On inspection after restart, approved or running records become interrupted. Nothing is resumed automatically. MCP execution continues to use its existing confirmation plus environment opt-in.
 
-The ledger records platform, timestamps, state, exit code, UUID and a SHA-256 approval binding. It does not retain task text, paths, argv, output, or secrets.
+The ledger records platform, timestamps, state, exit code, UUID and a process-keyed HMAC approval binding. It does not retain task text, paths, argv, output, or secrets.
