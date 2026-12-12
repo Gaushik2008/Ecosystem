@@ -10,6 +10,7 @@ Safety rules:
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -19,14 +20,15 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from jarvis_hub.http_client import LOOPBACK, build_opener, endpoint_host
 from jarvis_hub.storage import default_state_dir, save_json, writer_lock
 
 IS_WINDOWS = os.name == "nt"
+FCC_HEALTH = "http://127.0.0.1:8082/health"
 
 
 @dataclass
@@ -44,6 +46,11 @@ class Outcome:
     name: str
     status: str          # healthy | started | already-up | skipped | failed
     detail: str = ""
+    http_status: Optional[int] = None
+
+    @property
+    def ready(self) -> bool:
+        return self.ok and (self.http_status is None or 200 <= self.http_status < 300)
 
     @property
     def ok(self) -> bool:
@@ -54,7 +61,7 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
                      overrides: Optional[Path] = None) -> List[Service]:
     jarvis_env = {"JARVIS_HUB_ALLOW_RUN": "1"} if allow_run else {}
     svcs = [
-        Service("fcc", ["fcc-server"], "http://127.0.0.1:8082/v1/models",
+        Service("fcc", ["fcc-server"], FCC_HEALTH,
                 hint="On Windows/macOS FCC is a tray app: open it manually, or use --only jarvis,doit."),
         Service("jarvis", ["jarvis", "serve", "--port", "8000"], "http://127.0.0.1:8000/health",
                 hint="Install OpenJarvis and make sure `jarvis` is on PATH.", env_extra=jarvis_env),
@@ -81,7 +88,7 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
                 and argv[0].strip()):
             svc.argv = argv
         url = patch.get("health_url", svc.health_url)
-        if url is None or (isinstance(url, str) and url.startswith(("http://", "https://"))):
+        if url is None or endpoint_host(url) in LOOPBACK:
             svc.health_url = url
         cwd = patch.get("cwd")
         if svc.name != "doit" and isinstance(cwd, str) and cwd and "\0" not in cwd:
@@ -89,22 +96,34 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
     return svcs
 
 
-def probe(url: Optional[str], timeout: float = 1.5) -> Optional[int]:
-    """HTTP status code the URL answers with, or None if nothing answers."""
-    if not url:
-        return None
+def _http_status(url: str, timeout: float) -> Optional[int]:
+    opener = build_opener(url)
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 - loopback only
-            return r.status
+        with opener.open(url, timeout=timeout) as response:
+            return response.status
     except urllib.error.HTTPError as exc:
-        return exc.code                      # the server is there, it just said no
-    except Exception:
+        exc.close()
+        return exc.code
+    except (OSError, ValueError, http.client.HTTPException):
         return None
+
+
+def probe(url: Optional[str], timeout: float = 1.5) -> Optional[int]:
+    """Read status without forwarding local probes through proxies or redirects."""
+    if not url or endpoint_host(url) not in LOOPBACK:
+        return None
+    started = time.monotonic()
+    code = _http_status(url, timeout)
+    if url == FCC_HEALTH and code == 404:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining > 0:
+            return _http_status("http://127.0.0.1:8082/v1/models", remaining) or code
+    return code
 
 
 def healthy(url: Optional[str], timeout: float = 1.5) -> bool:
     code = probe(url, timeout)
-    return code is not None and code < 500
+    return code is not None and 200 <= code < 300
 
 
 def answering(url: Optional[str], timeout: float = 1.5) -> bool:
@@ -116,6 +135,8 @@ def _degraded(code: Optional[int]) -> str:
     if code is not None and code >= 500:
         return (f" [HTTP {code}: server is up but reports a problem, e.g. OpenJarvis returns 503 "
                 "when its model engine is not reachable. Check FCC / your engine config]")
+    if code is not None and not 200 <= code < 300:
+        return f" [HTTP {code}: server is reachable but not ready]"
     return ""
 
 
@@ -234,7 +255,7 @@ def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: flo
     for svc in services:
         code = probe(svc.health_url) if svc.health_url else None
         if code is not None:
-            out.append(Outcome(svc.name, "already-up", f"{svc.health_url} answers, left alone{_degraded(code)}"))
+            out.append(Outcome(svc.name, "already-up", f"{svc.health_url} answers, left alone{_degraded(code)}", code))
             continue
         rec = state.get(svc.name)
         if rec and _alive(rec["pid"]):
@@ -282,7 +303,7 @@ def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: flo
             code = probe(svc.health_url, min(1.5, remaining)) if svc.health_url else None
             if code is not None:
                 result = Outcome(svc.name, "started",
-                                 f"answering at {svc.health_url} (pid {proc.pid}, log {log}){_degraded(code)}")
+                                 f"answering at {svc.health_url} (pid {proc.pid}, log {log}){_degraded(code)}", code)
                 break
             time.sleep(max(0, min(0.4, deadline - time.monotonic())))
         if result is None:
@@ -302,6 +323,17 @@ def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: flo
     return out
 
 
+def status_services(services: List[Service]) -> List[Service]:
+    """Include a previously launched GUI even when --doit-dir was passed only to up."""
+    if not any(s.name == "doit" for s in services):
+        try:
+            if "doit" in _load_state(default_state_dir()):
+                return [*services, Service("doit", ["npm", "start"])]
+        except OSError:
+            pass  # status() will report invalid state.
+    return services
+
+
 def status(services: List[Service], state_dir: Optional[Path] = None) -> List[Outcome]:
     try:
         state = _load_state(state_dir or default_state_dir())
@@ -316,7 +348,7 @@ def status(services: List[Service], state_dir: Optional[Path] = None) -> List[Ou
             up_ = code is not None
             out.append(Outcome(svc.name, "healthy" if up_ else "failed",
                                f"{svc.health_url}{mine}{_degraded(code)}" if up_
-                               else f"{svc.health_url} not answering{mine}"))
+                               else f"{svc.health_url} not answering{mine}", code))
         else:
             out.append(Outcome(svc.name, "healthy" if mine else "skipped",
                                mine.lstrip(", ") if mine else "no health check; not started by jarvis-hub"))

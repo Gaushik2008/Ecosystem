@@ -4,15 +4,9 @@ from __future__ import annotations
 
 import os
 import shlex
-import shutil
 
-from jarvis_hub.dispatch import RUNNER, build_plan
+from jarvis_hub.dispatch import build_plan, sdk_ready
 from jarvis_hub import router
-
-
-def sdk_ready() -> bool:
-    return bool(shutil.which("node") and os.environ.get("CODEBUFF_API_KEY")
-                and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file())
 
 
 def propose(task: str, cwd: str, *, chat: bool = False) -> str:

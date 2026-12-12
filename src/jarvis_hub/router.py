@@ -5,11 +5,10 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
-from jarvis_hub import feedback
+from jarvis_hub import feedback, stack
 from jarvis_hub.profiles import (
     PlatformProfile,
     load_profiles,
@@ -182,19 +181,13 @@ def _which(name: str) -> bool:
     return shutil.which(name) is not None
 
 
-def _http_ok(url: str, timeout: float = 1.0) -> bool:
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 - loopback only
-            return 200 <= resp.status < 500
-    except Exception:
-        return False
-
-
 def default_probes() -> Dict[str, Callable[[], Optional[bool]]]:
+    from jarvis_hub.dispatch import sdk_ready
+    fcc_url = next(s.health_url for s in stack.default_services() if s.name == "fcc")
     return {
         "openjarvis": lambda: _which("jarvis"),
-        "claude_code_fcc": lambda: _which("fcc-claude") and _http_ok("http://127.0.0.1:8082/v1/models"),
-        "freebuff": lambda: _which("freebuff"),
+        "claude_code_fcc": lambda: _which("fcc-claude") and _which("claude") and stack.healthy(fcc_url, 1.0),
+        "freebuff": lambda: _which("freebuff") or sdk_ready(),
         "desktop_assistant": lambda: None,  # no reliable external signal
     }
 

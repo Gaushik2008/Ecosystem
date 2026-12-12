@@ -25,6 +25,11 @@ _ENV_KEYS = ("PATH", "HOME", "USER", "LANG", "TERM", "SystemRoot", "USERPROFILE"
 RUNNER = Path(__file__).resolve().parent / "runners" / "freebuff" / "index.mjs"
 
 
+def sdk_ready() -> bool:
+    return bool(shutil.which("node") and os.environ.get("CODEBUFF_API_KEY")
+                and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file())
+
+
 @dataclass
 class LaunchPlan:
     platform_id: str

@@ -242,7 +242,7 @@ jarvis-hub down
 
 What `up` does, in order:
 
-1. **FCC:** runs `fcc-server` and waits for `http://127.0.0.1:8082/v1/models`.
+1. **FCC:** runs `fcc-server` and waits for `http://127.0.0.1:8082/health`. A 404 on this default URL triggers a legacy `/v1/models` check.
 2. **OpenJarvis:** runs `jarvis serve --port 8000` and waits for `http://127.0.0.1:8000/health`.
 3. **DO.IT:** runs `npm start` in the folder you gave (skipped if you give none). It is a desktop app with no health check, so it is only checked for staying alive for 3 seconds.
 
@@ -258,7 +258,13 @@ Rules it follows:
 
 **Windows and macOS:** FCC is normally a tray app, so `fcc-server` may not exist there. Open the FCC app yourself and run `jarvis-hub up --only jarvis,doit ...`. `up` will report `fcc-server not found` with this hint rather than hanging.
 
-To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Invalid entries are ignored.
+To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Health URLs must use HTTP or HTTPS with `127.0.0.1`, `::1` or `localhost` and omit credentials, query and fragment. Health checks ignore proxies and redirects. Invalid entries are ignored. Only configure trusted commands. Stack services inherit your shell environment.
+
+For scripts, `doctor`, `up`, `status` and `down` support `--json`.
+`jarvis-hub status --strict --json` exits with a failure when any selected
+service is unavailable or its health endpoint returns a non-2xx status.
+Check `ready` and `http_status` in each result. The default status exit code
+still accepts an answering server even if it reports an error.
 
 > **Verified:** the start, health wait, second-`up`, `status`, `down` and failure paths, using stand-in servers in separate processes. The installed `jarvis serve` also passed these lifecycle checks with a fixture model. Real FCC and DO.IT startup remain untested.
 
@@ -356,7 +362,7 @@ damaged file. Routing ignores invalid feedback and recording preserves the file.
    - x0.7 if the platform is not detected on this machine.
 4. **Render** the ranking with reasons, pros, cons, warnings and setup hints.
 
-Detection: `jarvis` on PATH; `fcc-claude` on PATH **and** `127.0.0.1:8082` answering; `freebuff` on PATH. DO.IT is always "unknown" because it has no external signal.
+Detection uses `jarvis` on PATH, both `fcc-claude` and `claude` with a successful configured FCC health check, and either `freebuff` on PATH or its configured SDK runner. DO.IT is always "unknown" because it has no external signal.
 
 ### Smarter task analysis (optional)
 

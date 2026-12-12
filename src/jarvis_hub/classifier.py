@@ -22,10 +22,10 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Dict, Optional
-from urllib.parse import urlparse
+
+from jarvis_hub.http_client import LOOPBACK, build_opener, endpoint_host
 
 LLM_DIMS = ("coding", "refactor", "desktop", "voice", "research", "long_running", "quick_chat", "tool_use")
-_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _MAX_TASK_CHARS = 2000
 _MAX_RESPONSE = 1024 * 1024
 
@@ -61,17 +61,11 @@ def config_from_env(env: Optional[Dict[str, str]] = None) -> Optional[LLMConfig]
     url = (env.get("JARVIS_HUB_LLM_URL") or "").strip()
     if not url:
         return None
-    try:
-        parsed = urlparse(url)
-        valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
-                 and parsed.username is None and not parsed.query and not parsed.fragment
-                 and not any(ord(c) <= 32 for c in url))
-    except ValueError:
-        valid = False
-    if not valid:
+    host = endpoint_host(url)
+    if not host:
         raise ClassifierError("JARVIS_HUB_LLM_URL is not a valid http(s) URL. "
                               "Use a base URL without credentials, query or fragment.")
-    if parsed.hostname not in _LOOPBACK and env.get("JARVIS_HUB_LLM_ALLOW_REMOTE") != "1":
+    if host not in LOOPBACK and env.get("JARVIS_HUB_LLM_ALLOW_REMOTE") != "1":
         raise ClassifierError(
             "Endpoint is not a loopback address. Your task text would leave this machine. "
             "Set JARVIS_HUB_LLM_ALLOW_REMOTE=1 if that is intended.")
@@ -83,23 +77,15 @@ def config_from_env(env: Optional[Dict[str, str]] = None) -> Optional[LLMConfig]
                      env.get("JARVIS_HUB_LLM_KEY") or "", max(1.0, min(timeout, 60.0)))
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def _request(cfg: LLMConfig, path: str, body: Optional[dict] = None) -> dict:
     headers = {"Content-Type": "application/json"}
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
     data = json.dumps(body).encode() if body is not None else None
-    handlers = [_NoRedirect()]
-    if urlparse(cfg.base_url).hostname in _LOOPBACK:
-        handlers.append(urllib.request.ProxyHandler({}))
     try:
         req = urllib.request.Request(cfg.base_url + path, data=data, headers=headers,
                                      method="POST" if body is not None else "GET")
-        with urllib.request.build_opener(*handlers).open(req, timeout=cfg.timeout) as response:
+        with build_opener(cfg.base_url).open(req, timeout=cfg.timeout) as response:
             payload = response.read(_MAX_RESPONSE + 1)
             if len(payload) > _MAX_RESPONSE:
                 raise ClassifierError("endpoint reply too large")

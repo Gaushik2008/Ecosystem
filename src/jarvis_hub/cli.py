@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from dataclasses import asdict
 
 from jarvis_hub import __version__, feedback
 from jarvis_hub.dispatch import build_plan, run_plan
@@ -67,6 +68,9 @@ def main(argv=None) -> int:
                     ("down", "stop only what `up` started"),
                     ("status", "health of FCC, OpenJarvis and DO.IT")):
         sp = sub.add_parser(name, help=h)
+        sp.add_argument("--json", action="store_true", help="emit service outcomes as JSON")
+        if name == "status":
+            sp.add_argument("--strict", action="store_true", help="fail on non-2xx health responses")
         sp.add_argument("--only", help="comma list: fcc,jarvis,doit")
         if name != "down":
             sp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR)")
@@ -75,7 +79,8 @@ def main(argv=None) -> int:
                             help="start OpenJarvis with JARVIS_HUB_ALLOW_RUN=1 so platform_run works in chat")
             sp.add_argument("--wait", type=float, default=60.0, help="seconds to wait for each health check")
 
-    sub.add_parser("doctor", help="check installed tools and services")
+    doctor = sub.add_parser("doctor", help="check installed tools and services")
+    doctor.add_argument("--json", action="store_true", help="emit checks as JSON")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     c = sub.add_parser("config", help="print a config snippet")
     c.add_argument("target", choices=["openjarvis", "freebuff"])
@@ -137,22 +142,34 @@ def main(argv=None) -> int:
         if only and any(x not in ("fcc", "jarvis", "doit") for x in only):
             print("--only accepts: fcc, jarvis, doit", file=sys.stderr)
             return 2
+        def report(results):
+            if a.json:
+                print(json.dumps([{**asdict(o), "ready": o.ready} for o in results], indent=2))
+            else:
+                print(stack.render(results) if results else "Nothing started by jarvis-hub is running.")
+
         if a.cmd == "down":
             res = stack.down(only=only)
-            print(stack.render(res) if res else "Nothing started by jarvis-hub is running.")
+            report(res)
             return 1 if any(not o.ok and o.status != "stopped" for o in res) else 0
         svcs = stack.default_services(a.doit_dir, allow_run=getattr(a, "allow_run", False))
+        if a.cmd == "status":
+            svcs = stack.status_services(svcs)
         if only:
             svcs = [s for s in svcs if s.name in only]
         if only and "doit" in only and not any(s.name == "doit" for s in svcs):
             print("doit needs --doit-dir (or JARVIS_HUB_DOIT_DIR)", file=sys.stderr)
             return 2
         res = stack.up(svcs, wait=a.wait) if a.cmd == "up" else stack.status(svcs)
-        print(stack.render(res))
-        return 0 if all(o.ok for o in res) else 1
+        report(res)
+        strict = getattr(a, "strict", False)
+        return 0 if all(o.ready if strict else o.ok for o in res) else 1
     if a.cmd == "doctor":
         checks = run_checks()
-        print(render(checks))
+        if a.json:
+            print(json.dumps([{"name": n, "status": s, "detail": d} for n, s, d in checks], indent=2))
+        else:
+            print(render(checks))
         return 1 if any(s == "fail" for _, s, _ in checks) else 0
     if a.cmd == "mcp":
         from jarvis_hub.mcp_server import serve

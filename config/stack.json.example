@@ -1,7 +1,7 @@
 {
   "fcc": {
     "argv": ["fcc-server"],
-    "health_url": "http://127.0.0.1:8082/v1/models"
+    "health_url": "http://127.0.0.1:8082/health"
   },
   "jarvis": {
     "argv": ["jarvis", "serve", "--port", "8000"],
