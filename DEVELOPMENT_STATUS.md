@@ -51,3 +51,13 @@ External tasks now use explicit input or a closed input stream, bounded output r
 Python 3.10 passed 94 tests. The installed OpenJarvis and Claude help screens matched the launch commands. FCC 6.19.39 prepared the expected Claude argument list with synthetic configuration. The Freebuff bridge passed node --check. Live provider inference and Windows child cleanup remain unverified. Detached processes can outlive the group. Next up is installed-package and OpenJarvis integration testing.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `tests/test_dispatch.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 6 completed — verify the installed wheel and OpenJarvis end to end
+
+[Implementation 2e7233f](https://github.com/Gaushik2008/Ecosystem/commit/2e7233f00e5232033da7efc9c35af336829862fe)
+
+Added repeatable smoke tests and chose version 0.2.0 for the new CLI and MCP features. Packaging reads the runtime version and uses SPDX license metadata. The wheel installed cleanly into an empty Python 3.10 environment. The command, pip check, runner assets, feedback, config and MCP checks passed. No package release was published.
+
+Python 3.10 passed 94 tests. OpenJarvis checkout 521e7d75 on Python 3.12 passed MCP initialization, tool discovery and delegation, jarvis ask, jarvis serve, status, repeated up, classifier and down using a deterministic loopback model and isolated home. This verifies the integration, not inference quality. FCC model service, the Freebuff SDK and DO.IT GUI remain outside that check. Next up is Freebuff runner verification and dependency reproducibility.
+
+Changed files include `README.md`, `pyproject.toml`, `src/jarvis_hub/__init__.py`, `scripts/check_install.py`, `scripts/verify_openjarvis.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
