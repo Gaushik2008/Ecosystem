@@ -30,7 +30,7 @@ def check(wheel: Path, home: Path):
     version = run(hub, "--version")
     assert run(python, "-c", "from importlib.metadata import version; print(version('jarvis-hub'))") == version
     assert run(python, "-c", "from jarvis_hub.dispatch import RUNNER; "
-               "print(RUNNER.is_file() and RUNNER.with_name('package.json').is_file())") == "True"
+               "print(RUNNER.is_file() and all(RUNNER.with_name(n).is_file() for n in ('package.json', 'package-lock.json', 'run.mjs')))") == "True"
     assert json.loads(run(hub, "config", "freebuff"))["mcpServers"]["hub"]["args"] == ["mcp"]
     assert "DECISION" in run(hub, "delegate", "open Spotify")
     run(hub, "feedback", "record", "--platform", "openjarvis", "--outcome", "helpful", "compare tools")

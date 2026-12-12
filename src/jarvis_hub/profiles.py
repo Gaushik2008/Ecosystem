@@ -105,7 +105,7 @@ DEFAULT_PROFILES: Dict[str, PlatformProfile] = {
             "Ad-funded, so availability and terms can change",
         ],
         best_for=["free coding help", "parallel agents", "browser-tested app builds"],
-        setup_hint="Interactive: `freebuff` or the desktop app. Automated: `npm i @codebuff/sdk` + CODEBUFF_API_KEY.",
+        setup_hint="Interactive: `freebuff` or the desktop app. Automated: `npm ci --ignore-scripts` in the runner folder + CODEBUFF_API_KEY.",
         dispatch_mode="sdk",
     ),
     "desktop_assistant": PlatformProfile(

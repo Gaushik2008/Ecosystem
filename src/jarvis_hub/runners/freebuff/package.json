@@ -4,6 +4,6 @@
   "type": "module",
   "version": "0.1.0",
   "dependencies": {
-    "@codebuff/sdk": "*"
+    "@codebuff/sdk": "0.10.7"
   }
 }

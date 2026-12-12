@@ -42,7 +42,7 @@ def run_checks() -> List[Check]:
               "set" if os.environ.get("CODEBUFF_API_KEY") else "not set (only needed for automated Freebuff)"))
     sdk = RUNNER.parent / "node_modules" / "@codebuff" / "sdk"
     c.append(("Freebuff SDK runner deps", "ok" if sdk.is_dir() else "warn",
-              "installed" if sdk.is_dir() else f"run `npm install` in {RUNNER.parent}"))
+              "installed" if sdk.is_dir() else f"run `npm ci --ignore-scripts` in {RUNNER.parent}"))
     from jarvis_hub import classifier
     try:
         cfg = classifier.config_from_env()

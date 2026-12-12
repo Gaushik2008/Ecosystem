@@ -64,7 +64,7 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. Also verified `jarvis serve` with a fixture model. Live FCC and DO.IT startup remain untested |
 | `jarvis ask "<task>"` launch of OpenJarvis | Tested with the installed CLI and a fixture model. Live inference remains untested |
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
-| Freebuff launch through `@codebuff/sdk` | **Unverified.** Written from the SDK README, never run against a live account |
+| Freebuff launch through `@codebuff/sdk` | SDK 0.10.7 imported locally. Result handling tested offline. No live account run |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
 | FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
 | DO.IT | **Hand-off only.** DO.IT has no inbound API, so the hub can only tell you what to say to it |
@@ -227,8 +227,10 @@ jarvis serve
 |---|---|---|
 | `openjarvis` | `jarvis ask "<task>"` | OpenJarvis installed |
 | `claude_code_fcc` | `fcc-claude -p "<task>"` | FCC running (`fcc-server`), `fcc-claude` on PATH. **Test once:** `fcc-claude -p "say hello"` |
-| `freebuff` | `node runners/freebuff/index.mjs` (Freebuff SDK) | `cd src/jarvis_hub/runners/freebuff && npm install`, then `export CODEBUFF_API_KEY=...` |
+| `freebuff` | `node runners/freebuff/index.mjs` (Freebuff SDK) | `cd src/jarvis_hub/runners/freebuff && npm ci --ignore-scripts`, then `export CODEBUFF_API_KEY=...` |
 | `desktop_assistant` | nothing (hand-off) | Say or type the shown phrase to DO.IT |
+
+The optional Freebuff runner uses a locked dependency tree and limits each run to 20 agent steps. SDK usage may incur charges. Confirm your account terms before running it. The SDK can read project context and edit files. The hub reports final text or structured output and treats SDK error results as failures.
 
 ### Step 7: Start the whole stack with one command
 
@@ -476,7 +478,7 @@ Example files in `config/`:
 | Router shows FCC "not detected" | `fcc-claude` missing or FCC not running | Start FCC; open a new terminal |
 | `fcc-claude -p` opens an interactive session or errors | FCC does not forward `-p` | Run `fcc-claude` interactively; open an issue and the launch command can change |
 | Freebuff runner exits with code 2 | `CODEBUFF_API_KEY` not set | Export it in the shell that runs the hub |
-| Runner says cannot find `@codebuff/sdk` | Deps not installed | `cd src/jarvis_hub/runners/freebuff && npm install` |
+| Runner says cannot find `@codebuff/sdk` | Deps not installed | `cd src/jarvis_hub/runners/freebuff && npm ci --ignore-scripts` |
 | `not found on PATH` on launch | Binary missing in that shell | Start the hub from a shell where the tool works |
 | DO.IT says backend unreachable | Used `localhost` | Use `http://127.0.0.1:8000/v1` |
 | `up` says `fcc-server not found` | FCC is a tray app on your OS, or not installed | Open the FCC app, then `jarvis-hub up --only jarvis,doit ...` |
@@ -492,7 +494,7 @@ Example files in `config/`:
 
 ## 12. Known limitations
 
-- **Unverified launches:** `fcc-claude -p` and the Freebuff SDK runner have not been run against real installs.
+- **Live inference:** `fcc-claude -p` and the Freebuff SDK runner still need end-to-end verification with configured accounts.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
 - **Scores are heuristics**, not measurements.
 - **DO.IT is hand-off only** until it gets an inbound endpoint.
@@ -508,6 +510,7 @@ Example files in `config/`:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
+node --test tests/freebuff.test.mjs   # optional offline bridge tests with Node 18+
 ```
 
 ### Installation and integration checks

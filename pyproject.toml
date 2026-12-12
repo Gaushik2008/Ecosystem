@@ -22,9 +22,10 @@ version = {attr = "jarvis_hub.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+exclude = ["jarvis_hub.runners.freebuff.node_modules*"]
 
 [tool.setuptools.package-data]
-jarvis_hub = ["runners/freebuff/*"]
+jarvis_hub = ["runners/freebuff/*.mjs", "runners/freebuff/package*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

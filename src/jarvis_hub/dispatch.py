@@ -71,7 +71,7 @@ def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> Launch
         return LaunchPlan(
             platform_id, "sdk", argv=["node", str(RUNNER)], env_extra=env, verified=False, cwd=cwd,
             stdin=json.dumps({"prompt": task, "cwd": cwd}),
-            instructions=("The Freebuff CLI has no headless mode, so this uses @codebuff/sdk: run `npm install` "
+            instructions=("The Freebuff CLI has no headless mode, so this uses @codebuff/sdk: run `npm ci --ignore-scripts` "
                           "in the runner folder and set CODEBUFF_API_KEY. Otherwise open `freebuff` and paste the task."),
         )
     if platform_id == "desktop_assistant":
