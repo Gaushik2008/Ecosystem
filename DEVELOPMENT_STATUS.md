@@ -41,3 +41,13 @@ Added feedback record, show and clear, plus recommend --no-feedback. Only aggreg
 Python 3.10 passed 84 tests. All five new feedback tests initially failed. Tests cover changed rankings, exclusions, corrupt data, clearing, and absence of stored prompts. A shell may retain commands in its history, so rate using generic task descriptions. Next up is bounded execution and real launcher integration checks.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/feedback.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_feedback.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 5 completed — isolate agent input and bound subprocess output during execution
+
+[Implementation cc69d14](https://github.com/Gaushik2008/Ecosystem/commit/cc69d14c191c205f877eefb02dd2e6862a60e5e6)
+
+External tasks now use explicit input or a closed input stream, bounded output readers, UTF-8 replacement, a visible truncation marker and an absolute working directory. Timeout cleanup targets the POSIX process group. EOF cancels interactive confirmation. A leading dash in a prompt is separated from agent options.
+
+Python 3.10 passed 94 tests. The installed OpenJarvis and Claude help screens matched the launch commands. FCC 6.19.39 prepared the expected Claude argument list with synthetic configuration. The Freebuff bridge passed node --check. Live provider inference and Windows child cleanup remain unverified. Detached processes can outlive the group. Next up is installed-package and OpenJarvis integration testing.
+
+Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `tests/test_dispatch.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
