@@ -45,5 +45,5 @@ def propose(task: str, cwd: str, *, chat: bool = False) -> str:
         else:
             followup = shlex.join(["jarvis-hub", "run", "--platform", pid, "--cwd", cwd, "--", task])
         return (f"{report}Propose {score.profile.name}. Nothing started.\n"
-                f"Directory: {cwd}\n{plan.describe()}\n{followup}")
+                f"{plan.describe()}\n{followup}")
     return report + "No suitable launch detected. Check jarvis-hub doctor for setup instructions."

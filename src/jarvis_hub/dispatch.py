@@ -7,9 +7,14 @@ string), the task is a single argument, and the child gets a minimal environment
 from __future__ import annotations
 
 import json
+import math
 import os
+import shlex
+import signal
 import shutil
 import subprocess
+import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -25,15 +30,19 @@ class LaunchPlan:
     platform_id: str
     mode: str                        # headless | sdk | handoff
     argv: Optional[List[str]] = None
-    env_extra: Dict[str, str] = field(default_factory=dict)
-    stdin: Optional[str] = None
+    env_extra: Dict[str, str] = field(default_factory=dict, repr=False)
+    stdin: Optional[str] = field(default=None, repr=False)
     instructions: str = ""
     verified: bool = True            # False = flags assumed, not confirmed on the real tool
 
+    cwd: Optional[str] = None
+
     def describe(self) -> str:
         tag = "" if self.verified else " (flags NOT verified on a real install)"
-        cmd = " ".join(self.argv) if self.argv else "(no command)"
-        return f"[{self.platform_id}] mode={self.mode}{tag}\ncommand: {cmd}\n{self.instructions}"
+        cmd = "(no command)"
+        if self.argv:
+            cmd = subprocess.list2cmdline(self.argv) if os.name == "nt" else shlex.join(self.argv)
+        return f"[{self.platform_id}] mode={self.mode}{tag}\ndirectory: {self.cwd or os.getcwd()}\ncommand: {cmd}\n{self.instructions}"
 
 
 @dataclass
@@ -44,22 +53,23 @@ class RunResult:
 
 
 def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> LaunchPlan:
-    cwd = cwd or os.getcwd()
+    cwd = os.path.abspath(cwd or os.getcwd())
+    prompt = ["--", task] if task.startswith("-") else [task]
     if platform_id == "openjarvis":
         return LaunchPlan(
-            platform_id, "headless", argv=["jarvis", "ask", task],
+            platform_id, "headless", argv=["jarvis", "ask", *prompt], cwd=cwd,
             instructions="Runs the task through OpenJarvis's own agent (documented `jarvis ask`).",
         )
     if platform_id == "claude_code_fcc":
         return LaunchPlan(
-            platform_id, "headless", argv=["fcc-claude", "-p", task], verified=False,
+            platform_id, "headless", argv=["fcc-claude", "-p", *prompt], cwd=cwd, verified=False,
             instructions=("Runs Claude Code headless through FCC. Assumes `fcc-claude` forwards `-p`; "
                           "if it does not, run `fcc-claude` interactively and paste the task."),
         )
     if platform_id == "freebuff":
         env = {k: os.environ[k] for k in ("CODEBUFF_API_KEY",) if k in os.environ}
         return LaunchPlan(
-            platform_id, "sdk", argv=["node", str(RUNNER)], env_extra=env, verified=False,
+            platform_id, "sdk", argv=["node", str(RUNNER)], env_extra=env, verified=False, cwd=cwd,
             stdin=json.dumps({"prompt": task, "cwd": cwd}),
             instructions=("The Freebuff CLI has no headless mode, so this uses @codebuff/sdk: run `npm install` "
                           "in the runner folder and set CODEBUFF_API_KEY. Otherwise open `freebuff` and paste the task."),
@@ -79,25 +89,82 @@ def _clean_env(extra: Dict[str, str]) -> Dict[str, str]:
     return env
 
 
-def run_plan(plan: LaunchPlan, cwd: Optional[str] = None, timeout: int = 600) -> RunResult:
-    if plan.argv is None:
+def _drain(stream, limit: int, output: list[str]) -> None:
+    """Consume the whole pipe so the child cannot block, retaining only a bounded prefix."""
+    remaining = limit
+    with stream:
+        while chunk := stream.read(8192):
+            if remaining > 0:
+                output.append(chunk[:remaining])
+            if len(chunk) > remaining >= 0:
+                marker = "\n[truncated]"
+                output[:] = ["".join(output)[:limit - len(marker)] + marker]
+            remaining -= len(chunk)
+
+
+def _write_input(stream, data: str) -> None:
+    try:
+        with stream:
+            stream.write(data)
+    except BrokenPipeError:
+        pass  # The child can fail before reading the prompt.
+
+
+def _communicate(proc: subprocess.Popen, prompt: Optional[str], timeout: float) -> tuple[str, str]:
+    out, err = [], []
+    workers = [threading.Thread(target=_drain, args=(proc.stdout, MAX_OUTPUT, out), daemon=True),
+               threading.Thread(target=_drain, args=(proc.stderr, 2000, err), daemon=True)]
+    if prompt is not None:
+        workers.append(threading.Thread(target=_write_input, args=(proc.stdin, prompt), daemon=True))
+    deadline = time.monotonic() + timeout
+    try:
+        for worker in workers:
+            worker.start()
+        proc.wait(timeout=timeout)
+        for worker in workers:
+            worker.join(max(0, deadline - time.monotonic()))
+            if worker.is_alive():
+                raise subprocess.TimeoutExpired(proc.args, timeout)
+    except BaseException:
+        # The agent may have launched tools which still hold the pipes open.
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        for worker in workers:
+            if worker.is_alive():
+                worker.join(0.5)
+        raise
+    return "".join(out), "".join(err)
+
+
+def run_plan(plan: LaunchPlan, cwd: Optional[str] = None, timeout: float = 600) -> RunResult:
+    if not plan.argv:
         return RunResult(False, "", plan.instructions)
+    if not math.isfinite(timeout) or timeout <= 0:
+        return RunResult(False, "", "Timeout must be positive and finite.")
     exe = shutil.which(plan.argv[0])
     if exe is None:
         return RunResult(False, "", f"`{plan.argv[0]}` not found on PATH. {plan.instructions}")
-    workdir = cwd or os.getcwd()
+    workdir = os.path.abspath(cwd or plan.cwd or os.getcwd())
     if not os.path.isdir(workdir):
         return RunResult(False, "", f"Working directory does not exist: {workdir}")
     try:
-        proc = subprocess.run(  # noqa: S603 - argv list, no shell
-            [exe, *plan.argv[1:]], input=plan.stdin, capture_output=True, text=True,
-            cwd=workdir, env=_clean_env(plan.env_extra), timeout=timeout,
+        proc = subprocess.Popen(
+            [os.path.abspath(exe), *plan.argv[1:]],
+            stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+            cwd=workdir, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
         )
+        out, err = _communicate(proc, plan.stdin, timeout)
     except subprocess.TimeoutExpired:
         return RunResult(False, "", f"Timed out after {timeout}s.")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         return RunResult(False, "", f"Could not start: {exc}")
-    out = (proc.stdout or "")[:MAX_OUTPUT]
     if proc.returncode != 0:
-        return RunResult(False, out, (proc.stderr or "")[:2000] or f"Exit code {proc.returncode}")
+        return RunResult(False, out, err or f"Exit code {proc.returncode}")
     return RunResult(True, out)

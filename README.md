@@ -62,8 +62,8 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed the original four tools and called one successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. **Not run** against the real `fcc-server`, `jarvis serve` and `npm start` |
-| `jarvis ask "<task>"` launch of OpenJarvis | Taken from OpenJarvis's quickstart docs; **not run** |
-| `fcc-claude -p "<task>"` launch of Claude Code | **Unverified.** Assumes `fcc-claude` forwards `-p` to Claude Code |
+| `jarvis ask "<task>"` launch of OpenJarvis | Installed CLI help checked. Live inference remains untested |
+| `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | **Unverified.** Written from the SDK README, never run against a live account |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
 | FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
@@ -426,7 +426,7 @@ What the hub does to stay safe:
 - Launching needs explicit confirmation, plus an environment opt-in for the MCP path.
 - Commands are **argv lists, never shell strings**, so characters like `;` or `$(...)` in a task are inert.
 - The child process gets a **minimal environment** (PATH, HOME and similar) plus only `CODEBUFF_API_KEY` for Freebuff.
-- The working directory must exist; output is capped at 100,000 characters; runs time out after 600 seconds.
+- The working directory must exist. The runner drains stdout and stderr while retaining up to 100,000 and 2,000 characters respectively. On timeout (600 seconds by default), the hub stops the POSIX process group or the direct Windows child. Detached descendants may continue.
 - `doctor` never prints secret values.
 
 Your own rules of thumb: keep secrets, client data and NDA material on the local path; do not commit `.env` or config files with keys; bind servers to `127.0.0.1`.

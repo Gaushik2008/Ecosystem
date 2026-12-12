@@ -119,7 +119,11 @@ def main(argv=None) -> int:
         print(plan.describe())
         if plan.argv is None:
             return 1
-        if not a.yes and input("Run this now? [y/N] ").strip().lower() != "y":
+        try:
+            confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
+        except (EOFError, KeyboardInterrupt):
+            confirmed = False
+        if not confirmed:
             print("Cancelled.")
             return 1
         res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
