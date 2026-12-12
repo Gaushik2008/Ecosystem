@@ -32,6 +32,7 @@ def test_explicit_local_feedback_changes_only_matching_tasks(tmp_path, monkeypat
     capsys.readouterr()
     assert main(["feedback", "show"]) == 0
     assert json.loads(capsys.readouterr().out)["freebuff"]["coding"]["helpful"] == 1
+    monkeypatch.setattr("jarvis_hub.router.default_probes", lambda: READY)
     assert "local feedback" in call_tool("platform_recommend", {"task": "write code"})["content"][0]["text"]
 
 
