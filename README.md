@@ -349,6 +349,15 @@ Scores shift when a platform is not detected, so results on a machine with every
 
 ---
 
+### Inspect previous runs
+
+The foreground `run` command asks before it starts work and records a safe local
+status. Inspect it with `jarvis-hub tasks list` or `jarvis-hub tasks show <id>`.
+The ledger records state, platform, timestamps and exit status. It does not store
+the prompt, working directory or output. After a process restart, approved or
+running records are marked interrupted for review. They are never re-run
+automatically. This is history for foreground runs, not a background worker.
+
 ### Teach the router your preferences
 
 After trying a platform, rate its result explicitly.
@@ -556,6 +565,8 @@ Build the wheel, then install it into a disposable environment for smoke tests.
 ```bash
 python -m pip wheel . --no-deps --wheel-dir dist
 python scripts/check_install.py dist/jarvis_hub-0.2.0-py3-none-any.whl
+python -m pytest -q
+node --test tests/freebuff.test.mjs
 ```
 
 For the optional OpenJarvis check, use an OpenJarvis checkout with its Python
@@ -570,7 +581,7 @@ PATH="$PWD/.venv/bin:$PWD/../OpenJarvis/.venv/bin:$PATH" \
 The script starts a deterministic model fixture and an isolated OpenJarvis
 server. It checks MCP discovery, delegation, `jarvis ask`, repeated startup,
 classification and shutdown. It needs no model download, key or paid service.
-For per-phase results see [the development log](DEVELOPMENT_STATUS.md).
+For phase results see [the development log](DEVELOPMENT_STATUS.md) and [engineering worklog](docs/engineering/WORKLOG.md). CI runs Python 3.10 through 3.12, packaging checks and the offline Node adapter suite.
 
 Layout:
 

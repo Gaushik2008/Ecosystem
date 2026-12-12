@@ -128,3 +128,14 @@ No implementation change was needed after phase 12. A fresh wheel installed and 
 The final startup preview resolved FCC and DesktopAssistant. It reported the OpenJarvis executable missing because this preview shell did not include the sibling OpenJarvis virtual environment on PATH. The phase 12 integration check included that environment and passed. No real model inference, paid service, API key or GUI action was used. FCC passed its isolated service check in phase 12. Freebuff account execution and DO.IT GUI startup remain unverified.
 
 Current installation instructions and repeatable checks are in README.md. Suggested future work is testing the Freebuff app's MCP configuration, a live account result if an account is available, and cross-platform Windows/macOS process handling. The working tree was clean at final review.
+
+
+## Autonomous PR mission — Phase 0 baseline
+
+Working branch: `codex/ecosystem-autonomous-20261212`, based on `origin/main` at `eebb9c9`. Main is unchanged. The initial Python 3.10.12 baseline passed 130 tests. No CI workflow or engineering audit docs existed in the base checkout.
+
+## Phase 1 — foreground task ledger (implementation on feature branch)
+
+Added an atomic, versioned ledger for CLI `run` with awaiting approval, approved, running and terminal outcomes. It binds state transitions to a digest of task/platform/argv/directory while keeping those values out of storage. CLI `tasks list` and `tasks show` inspect safe records. Restart inspection marks approved/running entries interrupted and never retries them.
+
+Evidence: task tests 8 passed; full suite 141 passed on Python 3.10.12. Node adapter tests passed 6/6. Compilation and the fresh wheel install check passed. Modified `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`, with engineering docs added. The existing confirmation and MCP environment opt-in remain in place. This is foreground history, not persistent supervision or post-exit cancellation. Feature branch commit and push are the next step. PR creation is pending.

@@ -8,7 +8,7 @@ import os
 import sys
 from dataclasses import asdict
 
-from jarvis_hub import __version__, feedback
+from jarvis_hub import __version__, feedback, tasks
 from jarvis_hub.dispatch import build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
@@ -50,6 +50,15 @@ def main(argv=None) -> int:
     actions.add_parser("show", help="display local counts as JSON")
     clear = actions.add_parser("clear", help="delete all saved counts")
     clear.add_argument("--yes", action="store_true", help="confirm deletion")
+
+    t = sub.add_parser("tasks", help="inspect safe local execution history")
+    t.add_argument("--json", action="store_true")
+    ta=t.add_subparsers(dest="task_action", required=True)
+    listing=ta.add_parser("list", help="list recent tasks")
+    listing.add_argument("--json", action="store_true")
+    show=ta.add_parser("show", help="show a task record")
+    show.add_argument("id")
+    show.add_argument("--json", action="store_true")
 
     d = sub.add_parser("delegate", help="propose a hand-off without launching anything")
     d.add_argument("task")
@@ -126,19 +135,52 @@ def main(argv=None) -> int:
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
+    if a.cmd == "tasks":
+        try:
+            record = tasks.list_tasks() if a.task_action == "list" else tasks.get(a.id)
+            if a.task_action == "show" and record is None:
+                print("Task not found.", file=sys.stderr)
+                return 1
+            print(json.dumps(record, indent=2) if a.json else (
+                "\n".join(f"{x['id']}  {x['state']}  {x['platform']}  {x['updated_at']}" for x in record)
+                if a.task_action == "list" else
+                f"{record['id']}\nState: {record['state']}\nPlatform: {record['platform']}\n"
+                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record['exit_code']}\n"
+                "Task text, working directory and output are not stored."))
+            return 0
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
     if a.cmd == "run":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(plan.describe())
         if plan.argv is None:
             return 1
         try:
+            task_id, digest = tasks.create(a.platform, plan.argv, a.cwd, a.task)
+            tasks.transition(task_id, "awaiting_approval")
+        except (OSError, ValueError) as exc:
+            print(f"Could not record task: {exc}", file=sys.stderr)
+            return 1
+        try:
             confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):
             confirmed = False
         if not confirmed:
-            print("Cancelled.")
+            tasks.transition(task_id, "cancelled")
+            print(f"Cancelled. Task ID: {task_id}")
             return 1
-        res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+        try:
+            res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
+        except KeyboardInterrupt:
+            tasks.transition(task_id, "interrupted", digest=digest)
+            print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
+            return 130
+        state = "succeeded" if res.ok else "failed"
+        tasks.transition(task_id, state, digest=digest, exit_code=0 if res.ok else 1)
+        print(f"Task {task_id} {state}.")
         print(res.output)
         if not res.ok:
             print(res.note, file=sys.stderr)
