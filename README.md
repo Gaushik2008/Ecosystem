@@ -58,11 +58,11 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | Item | State |
 |---|---|
 | Task analysis, scoring, pros/cons report | **Tested** |
-| Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). **Not run** against a real OpenJarvis or FCC endpoint |
-| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed the original four tools and called one successfully |
+| Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). Also tested through the installed OpenJarvis server backed by a local model fixture. Live models remain untested |
+| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed five tools and called platform_delegate successfully |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
-| Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. **Not run** against the real `fcc-server`, `jarvis serve` and `npm start` |
-| `jarvis ask "<task>"` launch of OpenJarvis | Installed CLI help checked. Live inference remains untested |
+| Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. Also verified `jarvis serve` with a fixture model. Live FCC and DO.IT startup remain untested |
+| `jarvis ask "<task>"` launch of OpenJarvis | Tested with the installed CLI and a fixture model. Live inference remains untested |
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | **Unverified.** Written from the SDK README, never run against a live account |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
@@ -192,7 +192,7 @@ Ask in chat:
 Which platform should do this: refactor the auth module and add tests?
 ```
 
-> **Verified:** OpenJarvis's own MCP client connected to this server, listed the original four tools, and called `platform_plan` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
+> **Verified:** OpenJarvis's own MCP client connected to this server, listed five tools, and called `platform_delegate` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
 
 ### Step 5: Connect it to Freebuff (optional)
 
@@ -258,7 +258,7 @@ Rules it follows:
 
 To change a command, health URL or folder, copy `config/stack.json.example` to `~/.jarvis-hub/stack.json` and edit it. Invalid entries are ignored.
 
-> **Verified:** the start, health wait, second-`up`, `status`, `down` and failure paths, using stand-in servers in separate processes. **Not verified:** the real `fcc-server`, `jarvis serve` and `npm start`, including the `/health` and `/v1/models` URLs on a live install.
+> **Verified:** the start, health wait, second-`up`, `status`, `down` and failure paths, using stand-in servers in separate processes. The installed `jarvis serve` also passed these lifecycle checks with a fixture model. Real FCC and DO.IT startup remain untested.
 
 ### Step 8: Optional, use FCC as Jarvis's model source
 
@@ -274,7 +274,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 
 | # | Check | Command | Pass looks like |
 |---|---|---|---|
-| 1 | Hub installed | `jarvis-hub --version` | `0.1.0` |
+| 1 | Hub installed | `jarvis-hub --version` | `0.2.0` |
 | 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
 | 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
 | 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 5 tools |
@@ -378,7 +378,7 @@ How it stays safe and reliable:
 - **Your task text goes to that endpoint.** If it is FCC, it reaches whichever provider FCC routes to. Use the OpenJarvis endpoint with a local model for private work. A non-loopback URL is refused unless `JARVIS_HUB_LLM_ALLOW_REMOTE=1`.
 - Task text is cut to 2,000 characters; the call times out after 8 seconds (`JARVIS_HUB_LLM_TIMEOUT`, 1 to 60).
 
-> **Unverified:** tested only against a fake server. OpenJarvis's `/v1/chat/completions` returns 503 when its own model engine is unreachable, which the hub treats as a failure and falls back from. Small local models may return malformed JSON more often; that also falls back.
+> Tested with a model fixture both directly and through OpenJarvis. OpenJarvis's `/v1/chat/completions` returns 503 when its own model engine is unreachable, which the hub treats as a failure and falls back from. Small local models may return malformed JSON more often; that also falls back.
 
 **The weights are my judgment, not benchmarks.** Tune them with a JSON file (`config/overrides.json.example`):
 
@@ -509,6 +509,29 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
 ```
+
+### Installation and integration checks
+
+Build the wheel, then install it into a disposable environment for smoke tests.
+
+```bash
+python -m pip wheel . --no-deps --wheel-dir dist
+python scripts/check_install.py dist/jarvis_hub-0.2.0-py3-none-any.whl
+```
+
+For the optional OpenJarvis check, use an OpenJarvis checkout with its Python
+environment installed. The example assumes sibling repositories and a hub
+virtual environment at `.venv`. It runs on Linux with two free loopback ports.
+
+```bash
+PATH="$PWD/.venv/bin:$PWD/../OpenJarvis/.venv/bin:$PATH" \
+  ../OpenJarvis/.venv/bin/python scripts/verify_openjarvis.py
+```
+
+The script starts a deterministic model fixture and an isolated OpenJarvis
+server. It checks MCP discovery, delegation, `jarvis ask`, repeated startup,
+classification and shutdown. It needs no model download, key or paid service.
+For per-phase results see [the development log](DEVELOPMENT_STATUS.md).
 
 Layout:
 
