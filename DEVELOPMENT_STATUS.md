@@ -11,3 +11,13 @@ Integrated feature/delegate (35045e0). Recommendations can now produce a concret
 Python 3.10 passed 53 tests. Four new regression cases failed before the fixes. Approval still depends on client behavior and the environment opt-in. Next up is process lifecycle and recovery for the stack launcher.
 
 Changed files include `README.md`, `config/jarvis-system-prompt.md.example`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/mcp_server.py`, `tests/conftest.py`, `tests/test_mcp.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 2 completed — track stack ownership and recover failed launches
+
+[Implementation 27fbefb](https://github.com/Gaushik2008/Ecosystem/commit/27fbefbfb1aa6d65621f65f457544848d29d7611)
+
+Stack writers now take an OS lock and replace the state file atomically. Startup failures trigger cleanup. A living service with an unavailable health endpoint blocks duplicate starts. Status uses one request per endpoint. Linux shutdown checks the boot ID, process start ticks and group. The DO.IT directory can also come from stack.json.
+
+Python 3.10 passed 62 tests, including nine additional stack cases. OpenJarvis's Python 3.12 MCP client initialized, listed five tools and called platform_delegate for a manual hand-off. Linux requires /proc and will leave older unverified live records alone. Windows and macOS process handling remains untested here. Next up is classifier and MCP input handling.
+
+Changed files include `README.md`, `src/jarvis_hub/stack.py`, `src/jarvis_hub/storage.py`, `tests/conftest.py`, `tests/test_stack.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
