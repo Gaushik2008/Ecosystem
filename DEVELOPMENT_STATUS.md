@@ -120,3 +120,11 @@ The stack launcher now binds its default FCC and OpenJarvis services explicitly 
 Python 3.10 passed 130 tests. The installed FCC 6.19.39 passed all six integration checks. No provider call or account configuration was used. Next up is final packaging, integration regression and documentation review.
 
 Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`, `scripts/verify_fcc.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 13 completed — final integration and installation review
+
+No implementation change was needed after phase 12. A fresh wheel installed and passed the disposable installation, dependency, asset, CLI, feedback and MCP smoke checks. The installed OpenJarvis client, CLI, server lifecycle and classifier passed again with an isolated local model fixture. All six offline Node adapter tests passed. The full Python suite remains green at 130 tests.
+
+The final startup preview resolved FCC and DesktopAssistant. It reported the OpenJarvis executable missing because this preview shell did not include the sibling OpenJarvis virtual environment on PATH. The phase 12 integration check included that environment and passed. No real model inference, paid service, API key or GUI action was used. FCC passed its isolated service check in phase 12. Freebuff account execution and DO.IT GUI startup remain unverified.
+
+Current installation instructions and repeatable checks are in README.md. Suggested future work is testing the Freebuff app's MCP configuration, a live account result if an account is available, and cross-platform Windows/macOS process handling. The working tree was clean at final review.
