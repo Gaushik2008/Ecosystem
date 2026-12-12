@@ -16,9 +16,9 @@ from jarvis_hub.profiles import (
 
 # Keyword -> (dimension, weight). A task's "needs" are the max weight per dimension.
 _RULES: List[tuple[str, str, float]] = [
-    (r"\b(code|bug|fix|implement|function|class|script|compile|build|test|tests|unit test|api|endpoint|lint|debug|stack trace|exception)\b", "coding", 1.0),
+    (r"\b(code(?! editor)|bugs?|fix|implement|function|class|script|compile|build|tests?|api|endpoint|lint|debug|stack trace|exception|pull request|merge conflict|code review)\b", "coding", 1.0),
     (r"\b(refactor|rename|migrate|migration|across (the )?(repo|codebase|files)|multi-?file|whole (repo|codebase)|restructure|upgrade (the )?(deps|dependencies))\b", "refactor", 1.0),
-    (r"\b(open|launch|start|close|switch to|click|type into|play|pause|volume|screenshot|window|tab|app|browser|desktop|spotify|youtube)\b", "desktop", 0.8),
+    (r"\b(create|write|develop|make|design)\b.{0,55}\b(app|application|software|website|extension|package|plugin|component|library)\b", "coding", 1.0),
     (r"\b(say|speak|voice|hands-?free|read (it )?aloud|dictate|listen|wake word)\b", "voice", 1.0),
     (r"\b(research|compare|summari[sz]e|find out|look up|investigate|sources?|literature|market|competitors?|pros and cons|news)\b", "research", 1.0),
     (r"\b(every (day|morning|night|week)|daily|weekly|schedule|recurring|overnight|in the background|monitor|watch for|long[- ]running)\b", "long_running", 1.0),
@@ -26,9 +26,21 @@ _RULES: List[tuple[str, str, float]] = [
     (r"\b(memory|remember|my notes|knowledge base|my files|calendar|email|inbox)\b", "tool_use", 0.8),
 ]
 
+# An app name alone is a weak signal. Use action verbs to distinguish requests
+# to control an app from writing software or asking about it.
+_DESKTOP_ACTION = re.compile(
+    r"\b(open(?![- ]source\b)|launch|start|close|switch to|click|type into|play|pause|"
+    r"(?:set|adjust|raise|lower|turn up|turn down) (?:the )?volume|(?:take|capture) (?:a )?screenshot)\b",
+    re.IGNORECASE,
+)
+_DESKTOP_SUBJECT = re.compile(
+    r"\b(volume|screenshot|window|tab|app|browser|desktop|spotify|youtube|timer|alarm)\b", re.IGNORECASE
+)
+_EXPLANATION = re.compile(r"^\s*(how (do|can|would) i|how to|what is|what's|explain)\b", re.IGNORECASE)
 _PRIVATE_RE = re.compile(
-    r"\b(private|confidential|secret|proprietary|nda|internal only|do not share|"
-    r"api[- ]?key|password|credentials?|token|medical|patient|client data|personal data|offline|local only)\b",
+    r"\b(private|confidential|secrets?|proprietary|nda|internal[- ]only|do not share|"
+    r"api[-_ ]?keys?|passwords?|credentials?|tokens?|medical|patients?|client[- ]data|"
+    r"personal[- ]data|offline|local[- ]only)\b|(?<!\w)\.env\b",
     re.IGNORECASE,
 )
 _FREE_RE = re.compile(r"\b(free|no cost|cheap|budget|without paying)\b", re.IGNORECASE)
@@ -120,12 +132,18 @@ class Recommendation:
 
 def analyze_task(task: str) -> TaskAnalysis:
     needs: Dict[str, float] = {}
-    matched: List[str] = []
+    # "VS Code" is a product name, even in a mixed request such as
+    # "open VS Code and fix a bug". Preserve any other coding signals.
+    text = re.sub(r"\b(?:vs|visual studio) code\b", "editor", task, flags=re.IGNORECASE)
     for pattern, dim, weight in _RULES:
-        if re.search(pattern, task, re.IGNORECASE):
+        if re.search(pattern, text, re.IGNORECASE):
             if weight > needs.get(dim, 0.0):
                 needs[dim] = weight
-            matched.append(dim)
+    if not _EXPLANATION.search(text) and (
+        _DESKTOP_ACTION.search(text) or (not needs and _DESKTOP_SUBJECT.search(text))
+    ):
+        needs["desktop"] = 0.8
+    matched = sorted(needs)
     sensitive = bool(_PRIVATE_RE.search(task))
     if sensitive:
         needs["private"] = 1.0
@@ -137,7 +155,7 @@ def analyze_task(task: str) -> TaskAnalysis:
     # A refactor is also a coding task.
     if "refactor" in needs:
         needs["coding"] = max(needs.get("coding", 0.0), 0.8)
-    return TaskAnalysis(needs=needs, sensitive=sensitive, matched=sorted(set(matched)))
+    return TaskAnalysis(needs=needs, sensitive=sensitive, matched=matched)
 
 
 def analyze(task: str, use_llm: Optional[bool] = None) -> TaskAnalysis:

@@ -366,7 +366,10 @@ Detection uses `jarvis` on PATH, both `fcc-claude` and `claude` with a successfu
 
 ### Smarter task analysis (optional)
 
-Keyword rules are fast and private but blunt. For example, "build me a small app" matches the word *app* and leans toward the desktop assistant. Point the hub at an OpenAI-compatible endpoint and a model reads the task instead:
+Keyword rules distinguish “build a desktop app” from “open the app” and
+“what is a desktop app?”. For an ambiguous request like “I need a tiny app
+for tracking expenses”, an optional OpenAI-compatible classifier can use
+more context.
 
 ```bash
 export JARVIS_HUB_LLM_URL="http://127.0.0.1:8000/v1"    # your OpenJarvis server, or FCC: http://127.0.0.1:8082/v1

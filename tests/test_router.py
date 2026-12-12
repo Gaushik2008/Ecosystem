@@ -97,3 +97,35 @@ def test_invalid_profile_fields_are_ignored(tmp_path):
     for doc in [b'[]', b'[1]', b'{"freebuff":{"caps":[],"pros":3}}', b'{"freebuff":{"caps":{"coding":true}}}', b'\xff']:
         path.write_bytes(doc)
         assert load_profiles(path) == load_profiles()
+
+
+def test_building_software_is_not_desktop_control():
+    for task in ("build me a small app", "create a desktop app", "fix the browser extension",
+                 "implement a Spotify clone", "review my pull request", "write a Python package",
+                 "refactor the desktop app", "build a tiny app, free"):
+        result = recommend(task, probes=UP, use_llm=False)
+        assert "desktop" not in result.analysis.needs, task
+        assert result.best.profile.id in {"claude_code_fcc", "freebuff"}, task
+
+
+def test_controlling_an_app_is_not_a_coding_task():
+    for task in ("open the code editor", "open VS Code", "launch the browser", "open GitHub",
+                 "set a timer for five minutes", "pause the music", "take a screenshot"):
+        assert best(task) == "desktop_assistant", task
+
+
+def test_discussing_an_app_does_not_request_a_desktop_action():
+    for task in ("what is a desktop app", "research open source databases",
+                 "how do I open Spotify", "compare browser extensions"):
+        assert "desktop" not in analyze_task(task).needs, task
+        assert best(task) == "openjarvis", task
+
+
+def test_mixed_intents_remain_visible():
+    assert {"coding", "desktop"} <= analyze_task("build the app and launch it").needs.keys()
+
+
+def test_typical_private_labels_survive_punctuation_and_plurals():
+    for task in ["check the .env file", "these API_KEYS", "my passwords", "client-data", "local-only",
+                 "review my tokens", "use this api-key", "read the secrets"]:
+        assert analyze_task(task).sensitive, task

@@ -79,12 +79,12 @@ def test_llm_analysis_is_used_and_labelled(fake):
 
 
 def test_llm_fixes_a_keyword_mistake(fake):
-    # keywords read "app" as desktop control; the model knows this is a coding job
+    # A vague app request still needs context to distinguish writing from using it.
     fake(content='{"needs": {"coding": 1}}')
-    kw = analyze("build me a small app", use_llm=False)
+    kw = analyze("I need a tiny app for tracking expenses", use_llm=False)
     assert "desktop" in kw.needs
-    assert analyze("build me a small app").needs.keys() == {"coding"}
-    best = recommend("build me a small app", probes=UP).best.profile.id
+    assert analyze("I need a tiny app for tracking expenses").needs.keys() == {"coding"}
+    best = recommend("I need a tiny app for tracking expenses", probes=UP).best.profile.id
     assert best in ("claude_code_fcc", "freebuff")
 
 
