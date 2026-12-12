@@ -21,3 +21,13 @@ Stack writers now take an OS lock and replace the state file atomically. Startup
 Python 3.10 passed 62 tests, including nine additional stack cases. OpenJarvis's Python 3.12 MCP client initialized, listed five tools and called platform_delegate for a manual hand-off. Linux requires /proc and will leave older unverified live records alone. Windows and macOS process handling remains untested here. Next up is classifier and MCP input handling.
 
 Changed files include `README.md`, `src/jarvis_hub/stack.py`, `src/jarvis_hub/storage.py`, `tests/conftest.py`, `tests/test_stack.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 3 completed — keep sensitive classification opt-in and recover from invalid inputs
+
+[Implementation 3513e03](https://github.com/Gaushik2008/Ecosystem/commit/3513e035855f5b0882bb34dc09fb6b83b0cb3188)
+
+The classifier skips keyword-sensitive tasks unless explicitly authorized. Loopback requests ignore HTTP proxies, redirects are refused and model responses are limited to 1 MiB. Invalid configuration, malformed profile overrides and unexpected response shapes now fall back without echoing the URL. Invalid MCP parameters leave the server available for the next request.
+
+Python 3.10 passed 79 tests using loopback fixtures. Keyword detection can miss private text. Use --no-llm to keep classification offline. No hosted inference was used. Next up is explicit, local routing feedback.
+
+Changed files include `README.md`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_classifier.py`, `tests/test_mcp.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
