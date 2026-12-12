@@ -146,3 +146,7 @@ Evidence: task tests 8 passed; full suite 142 passed on Python 3.10.12. Node ada
 Replaced the plain task-parameter hash with a per-process keyed HMAC over a random nonce and approved parameters. This prevents offline prompt guessing from the ledger. Added concurrent-writer and digest uniqueness tests.
 
 Verification: Python suite 142 passed, including 12 task-ledger tests. Node adapter 6 passed. `compileall` passed. The recorded base commit is `eebb9c9`. This phase remains on `codex/ecosystem-autonomous-20261212` and is part of PR #1.
+
+## Phase 3 — stabilize CI feedback coverage
+
+The initial remote matrix exposed a test that implicitly depended on the CI host detecting Freebuff. The recommendation correctly excludes unavailable platforms from feedback scoring; the test now injects deterministic availability for its MCP assertion. Focused feedback tests passed 5/5 and the complete Python suite passed 142/142; Node passed 6/6. Commit `fe5e335` is pushed. Remote CI for this head is pending/not yet reported. No product behavior changed.

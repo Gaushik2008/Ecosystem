@@ -6,6 +6,7 @@
 - [x] Add deterministic task transition, corruption, privacy, and interruption tests.
 - [x] Review cancellation ownership, lifecycle edge cases, package smoke tests, and compatibility.
 - [x] Add concise architecture/security/operations notes and final test report.
-- [ ] Push feature branch and open a PR targeting main if GitHub permits.
+- [x] Push feature branch and open a PR targeting main.
+- [ ] Observe green remote CI for the latest feature branch commit.
 
 The ledger is intentionally not a background worker. A future supervisor requires separate process ownership and cancellation design before claiming persistent execution.

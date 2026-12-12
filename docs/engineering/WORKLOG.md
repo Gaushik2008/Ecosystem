@@ -23,4 +23,15 @@
 - Change: replace the plain digest with a per-process keyed HMAC over a per-record nonce and approved parameters. It cannot be checked after restart, which matches the policy that interrupted work is never resumed.
 - Evidence: full suite 142 passed; Node 6 passed; compileall passed. Ledger-specific tests 12 passed, including 8 simultaneous writers.
 - Limitations: storage locks fail fast and callers may retry. Windows/macOS implementations were not run on this Linux host.
-- Commit: follow-up commit on this branch.
+- Commit: `a020e8692acd5b24038f4aa032bd2dc2083d3d05`.
+
+## Phase 3 — stabilize host-independent feedback coverage
+
+- Goal: diagnose the failing Python matrix in the first PR CI run.
+- Finding: `platform_recommend` intentionally omits feedback score adjustments for unavailable platforms. The test relied on Freebuff being available on the CI host, although local recommendation tests already inject availability.
+- Change: make the MCP assertion inject the same deterministic availability probes. Product behavior and MCP contracts are unchanged.
+- Files: `tests/test_feedback.py`.
+- Evidence: focused feedback suite 5 passed; full suite 142 passed (Python 3.10.12, local loopback enabled); Node adapter suite 6 passed; `compileall` and `git diff --check` passed. The first Python CI run had 1 failure and 141 passes; a new run for the fix has not yet been observed.
+- Commit: `fe5e335` (pushed to `codex/ecosystem-autonomous-20261212`).
+- Remaining: observe the new PR CI run; Windows/macOS behavior and live providers remain unverified.
+- Next: verify remote checks and ensure docs and PR reflect the final state.
