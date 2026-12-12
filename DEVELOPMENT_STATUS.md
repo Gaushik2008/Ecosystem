@@ -91,3 +91,13 @@ Refined keyword matching for app creation, desktop controls, questions, code rev
 Python 3.10 passed 108 tests. Four of the new cases failed before the change. A separate 13-prompt comparison confirmed the intended winners with equal availability. These heuristics still depend on wording and cannot guarantee privacy. Next up is structured hand-offs and accurate handling of different MCP clients.
 
 Changed files include `README.md`, `src/jarvis_hub/router.py`, `tests/test_classifier.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 10 completed — provide structured hand-offs and recognize the active MCP client
+
+[Implementation 3dfcf05](https://github.com/Gaushik2008/Ecosystem/commit/3dfcf05cf7dcb98dd96cb018c3a3c6671192112b)
+
+Added plan and delegate JSON, structured MCP results, and offline classification options to both recommendation tools. In-process decisions use the initialized client name instead of assuming every chat runs in OpenJarvis. Proposals reject missing launch directories and distinguish unavailable, manual and sensitive cases. Client names affect suggestions only. Launch authorization is unchanged.
+
+Python 3.10 passed 114 tests. All six new cases failed before implementation. A fresh wheel smoke test passed and the installed OpenJarvis client consumed the structured in-process decision. Its CLI, service lifecycle and loopback classification also passed. Plans can contain task text. The next phase addresses configuration validation and service startup consistency.
+
+Changed files include `README.md`, `scripts/verify_openjarvis.py`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/delegate.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/router.py`, `tests/test_handoffs.py`, `tests/test_mcp.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
