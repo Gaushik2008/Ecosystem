@@ -61,3 +61,13 @@ Added repeatable smoke tests and chose version 0.2.0 for the new CLI and MCP fea
 Python 3.10 passed 94 tests. OpenJarvis checkout 521e7d75 on Python 3.12 passed MCP initialization, tool discovery and delegation, jarvis ask, jarvis serve, status, repeated up, classifier and down using a deterministic loopback model and isolated home. This verifies the integration, not inference quality. FCC model service, the Freebuff SDK and DO.IT GUI remain outside that check. Next up is Freebuff runner verification and dependency reproducibility.
 
 Changed files include `README.md`, `pyproject.toml`, `src/jarvis_hub/__init__.py`, `scripts/check_install.py`, `scripts/verify_openjarvis.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 7 completed — handle Freebuff SDK results and lock optional dependencies
+
+[Implementation 96b60ba](https://github.com/Gaushik2008/Ecosystem/commit/96b60bae1994fc480db4fc7829f570ebdd02be98)
+
+Pinned @codebuff/sdk 0.10.7 and added a lockfile. The bridge uses final SDK results, reports failures even after partial text, limits agent steps to 20 and removes the key from the process environment before SDK import. The wheel includes bridge sources and manifests and excludes installed node_modules.
+
+Python 3.10 passed 94 tests and Node 22 passed six offline adapter tests. A clean, offline npm ci --ignore-scripts installed 41 packages from the cache and the real SDK import and run method checks passed. A fresh wheel installed successfully. No live account or billing was used. SDK output behavior was exercised with fixtures. Next up is consistent readiness detection and service diagnostics.
+
+Changed files include `README.md`, `pyproject.toml`, `scripts/check_install.py`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/runners/freebuff/index.mjs`, `src/jarvis_hub/runners/freebuff/run.mjs`, `src/jarvis_hub/runners/freebuff/package.json`, `src/jarvis_hub/runners/freebuff/package-lock.json`, `tests/freebuff.test.mjs`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
