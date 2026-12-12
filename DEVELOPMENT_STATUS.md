@@ -111,3 +111,12 @@ Added up --dry-run with optional JSON, consistent resolution of relative executa
 Python 3.10 passed 127 tests including 13 new cases. A local dry run resolved FCC, the sibling OpenJarvis environment and DesktopAssistant without starting them. Preview checks local paths only. It displays command arguments, so keep secrets out of argv. Next up is an isolated installed FCC service check and cross-service verification.
 
 Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+## Phase 12 completed — verify FCC service startup with isolated configuration
+
+[Implementation 0f3c308](https://github.com/Gaushik2008/Ecosystem/commit/0f3c30867cd7dc3e83f061cc1b00826339297096)
+
+The stack launcher now binds its default FCC and OpenJarvis services explicitly to loopback addresses. FCC routing uses the configured health port. Added a Linux FCC integration check using a temporary home and a free loopback port. It checks startup, health, duplicate starts, routing, the native client version command, and shutdown without sending a model prompt.
+
+Python 3.10 passed 130 tests. The installed FCC 6.19.39 passed all six integration checks. No provider call or account configuration was used. Next up is final packaging, integration regression and documentation review.
+
+Changed files include `README.md`, `config/stack.json.example`, `src/jarvis_hub/dispatch.py`, `src/jarvis_hub/stack.py`, `tests/test_startup.py`, `scripts/verify_fcc.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
