@@ -1,3 +1,4 @@
+import pytest
 import socket
 import sys
 import time
@@ -113,3 +114,98 @@ def test_server_answering_503_counts_as_up_with_a_warning(tmp_path):
 
 def test_nothing_listening_is_not_answering():
     assert stack.probe(f"http://127.0.0.1:{free_port()}/", timeout=0.5) is None
+
+
+def test_timeout_cleans_up_child(tmp_path, monkeypatch):
+    children = []
+    spawn = stack._spawn
+
+    def track(*args):
+        proc = spawn(*args)
+        children.append(proc)
+        return proc
+
+    monkeypatch.setattr(stack, "_spawn", track)
+    monkeypatch.setattr(stack, "probe", lambda *a, **kw: None)
+    svc = Service("slow", [sys.executable, "-c", "import time; time.sleep(10)"], "http://127.0.0.1:9/")
+    try:
+        assert stack.up([svc], tmp_path, wait=0.1)[0].status == "failed"
+        assert children[0].poll() is not None
+        assert stack.down(tmp_path) == []
+    finally:
+        if children and children[0].poll() is None:
+            children[0].terminate()
+            children[0].wait(5)
+
+
+def test_do_not_launch_duplicate_when_health_goes_down(tmp_path, monkeypatch):
+    svc = Service("app", [sys.executable, "-c", "import time; time.sleep(10)"])
+    assert stack.up([svc], tmp_path, gui_grace=0.1)[0].ok
+    try:
+        svc.health_url = "http://127.0.0.1:9/"
+        monkeypatch.setattr(stack, "_spawn", lambda *a: pytest.fail("duplicate launch"))
+        r = stack.up([svc], tmp_path, wait=0.1)[0]
+        assert not r.ok and "already running" in r.detail
+    finally:
+        stack.down(tmp_path)
+
+
+def test_invalid_state_cannot_select_a_process(tmp_path, monkeypatch):
+    monkeypatch.setattr(stack, "_alive", lambda *a: pytest.fail("invalid pid"))
+    (tmp_path / "state.json").write_text('{"fcc":{"pid":-1}}')
+    assert stack.down(tmp_path)[0].status == "failed"
+    assert "-1" in (tmp_path / "state.json").read_text()
+
+
+def test_identity_mismatch_never_stops_a_process(tmp_path, monkeypatch):
+    import os
+    stack._save_state(tmp_path, {"app": {"pid": os.getpid(), "identity": "expired"}})
+    monkeypatch.setattr(stack, "_stop", lambda *a: pytest.fail("wrong process"))
+    assert stack.down(tmp_path)[0].status == "failed"
+
+
+def test_empty_argv_is_ignored_and_config_can_supply_doit_dir(tmp_path):
+    path = tmp_path / "stack.json"
+    path.write_text('{"fcc":{"argv":[]},"doit":{"cwd":"my-app"}}')
+    services = stack.default_services(overrides=path)
+    assert services[0].argv == ["fcc-server"]
+    assert services[-1].cwd == "my-app"
+
+
+def test_status_makes_one_request_per_service(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(stack, "probe", lambda url, *args: calls.append(url) or 200)
+    assert stack.status([http_service("web", 1234)], tmp_path)[0].ok
+    assert len(calls) == 1
+
+
+def test_concurrent_writer_does_not_mutate_state(tmp_path):
+    from jarvis_hub.storage import writer_lock
+    with writer_lock(tmp_path / "stack.lock"):
+        assert "lock" in stack.up([], tmp_path)[0].detail
+        assert "lock" in stack.down(tmp_path)[0].detail
+        assert not (tmp_path / "state.json").exists()
+    assert stack.down(tmp_path) == []
+
+
+def test_failed_state_write_shuts_down_new_child(tmp_path, monkeypatch):
+    children = []
+    spawn = stack._spawn
+
+    def track(*args):
+        children.append(spawn(*args))
+        return children[0]
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(stack, "_spawn", track)
+    monkeypatch.setattr(stack, "_save_state", fail)
+    svc = Service("app", [sys.executable, "-c", "import time; time.sleep(5)"])
+    assert "disk full" in stack.up([svc], tmp_path)[0].detail
+    assert children[0].poll() is not None
+
+
+def test_invalid_wait_does_not_launch(tmp_path):
+    assert not stack.up([], tmp_path, wait=float("nan"))[0].ok
+    assert not stack.up([], tmp_path, wait=-1)[0].ok

@@ -248,6 +248,8 @@ Rules it follows:
 
 - **Already running means left alone.** A service that already answers is never restarted, and is not recorded, so `down` can never stop something `jarvis-hub` did not start.
 - **`down` only stops what `up` started**, in reverse order, using the PIDs it saved in `~/.jarvis-hub/state.json`.
+- On Linux the hub checks the boot ID, process start time and process group. Older live records without an identity require manual review. Stop the old stack before upgrading. If the state file is invalid, the hub leaves it untouched and reports its path.
+- A timed-out start triggers cleanup. A live unresponsive service blocks duplicate starts. Concurrent start and stop operations share a lock. The DO.IT folder can come from `--doit-dir`, then `JARVIS_HUB_DOIT_DIR`, then `stack.json`.
 - **Logs** go to `~/.jarvis-hub/logs/<service>.log`. A service that dies early is reported with the last lines of its log.
 - **A server that answers with an error still counts as up**, with a warning. Example: OpenJarvis's `/health` returns 503 when its model engine is not reachable, so you will see `[HTTP 503: server is up but reports a problem...]` instead of a timeout.
 - Pick services with `--only fcc,jarvis,doit`. Add `--allow-run` to start OpenJarvis with `JARVIS_HUB_ALLOW_RUN=1` (see [step 6](#step-6-let-the-hub-launch-platforms-optional-off-by-default)). `--wait 120` lengthens the per-service health wait.

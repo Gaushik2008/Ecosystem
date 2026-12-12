@@ -11,6 +11,7 @@ Safety rules:
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import signal
@@ -22,6 +23,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
+
+from jarvis_hub.storage import default_state_dir, save_json, writer_lock
 
 IS_WINDOWS = os.name == "nt"
 
@@ -47,10 +50,6 @@ class Outcome:
         return self.status in ("healthy", "started", "already-up")
 
 
-def default_state_dir() -> Path:
-    return Path(os.environ.get("JARVIS_HUB_HOME") or Path.home() / ".jarvis-hub")
-
-
 def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
                      overrides: Optional[Path] = None) -> List[Service]:
     jarvis_env = {"JARVIS_HUB_ALLOW_RUN": "1"} if allow_run else {}
@@ -60,25 +59,33 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
         Service("jarvis", ["jarvis", "serve", "--port", "8000"], "http://127.0.0.1:8000/health",
                 hint="Install OpenJarvis and make sure `jarvis` is on PATH.", env_extra=jarvis_env),
     ]
-    doit_dir = doit_dir or os.environ.get("JARVIS_HUB_DOIT_DIR")
-    if doit_dir:
-        svcs.append(Service("doit", ["npm", "start"], None, cwd=str(Path(doit_dir).expanduser()),
-                            hint="Run `npm install` in the DesktopAssistant folder first."))
     path = overrides or default_state_dir() / "stack.json"
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        for s in svcs:
-            patch = data.get(s.name) if isinstance(data, dict) else None
-            if isinstance(patch, dict):
-                if isinstance(patch.get("argv"), list) and all(isinstance(a, str) for a in patch["argv"]):
-                    s.argv = patch["argv"]
-                if "health_url" in patch and (patch["health_url"] is None or isinstance(patch["health_url"], str)):
-                    s.health_url = patch["health_url"]
-                if isinstance(patch.get("cwd"), str):
-                    s.cwd = patch["cwd"]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    doit = data.get("doit")
+    folder = doit.get("cwd") if isinstance(doit, dict) else None
+    doit_dir = doit_dir or os.environ.get("JARVIS_HUB_DOIT_DIR") or folder
+    if isinstance(doit_dir, str) and doit_dir and "\0" not in doit_dir:
+        svcs.append(Service("doit", ["npm", "start"], None, cwd=os.path.expanduser(doit_dir),
+                            hint="Run npm install in the DesktopAssistant folder first."))
+    for svc in svcs:
+        patch = data.get(svc.name)
+        if not isinstance(patch, dict):
+            continue
+        argv = patch.get("argv")
+        if (isinstance(argv, list) and argv and all(isinstance(a, str) and "\0" not in a for a in argv)
+                and argv[0].strip()):
+            svc.argv = argv
+        url = patch.get("health_url", svc.health_url)
+        if url is None or (isinstance(url, str) and url.startswith(("http://", "https://"))):
+            svc.health_url = url
+        cwd = patch.get("cwd")
+        if svc.name != "doit" and isinstance(cwd, str) and cwd and "\0" not in cwd:
+            svc.cwd = os.path.expanduser(cwd)
     return svcs
 
 
@@ -105,8 +112,7 @@ def answering(url: Optional[str], timeout: float = 1.5) -> bool:
     return probe(url, timeout) is not None
 
 
-def _degraded(url: Optional[str]) -> str:
-    code = probe(url)
+def _degraded(code: Optional[int]) -> str:
     if code is not None and code >= 500:
         return (f" [HTTP {code}: server is up but reports a problem, e.g. OpenJarvis returns 503 "
                 "when its model engine is not reachable. Check FCC / your engine config]")
@@ -136,21 +142,56 @@ def _alive(pid: int) -> bool:
         return True
 
 
-def _load_state(state_dir: Path) -> Dict[str, dict]:
+def _identity(pid: int) -> Optional[str]:
+    """Distinguish reused PIDs by boot ID and process start ticks on Linux."""
+    if not sys.platform.startswith("linux"):
+        return None
     try:
-        return json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        stat = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[1].split()
+        return f"{boot}/{int(stat[19])}"  # field 22, counting from field 3
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _matches(rec: dict) -> bool:
+    pid = rec["pid"]
+    if not IS_WINDOWS:
+        try:
+            if os.getpgid(pid) != pid:
+                return False
+        except OSError:
+            return False
+    if sys.platform.startswith("linux") or rec.get("identity"):
+        return bool(rec.get("identity")) and _identity(pid) == rec["identity"]
+    return True
+
+
+def _load_state(state_dir: Path) -> Dict[str, dict]:
+    path = state_dir / "state.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(state, dict) and all(
+            isinstance(rec, dict) and type(rec.get("pid")) is int and 1 < rec["pid"] <= 2**31 - 1
+            for rec in state.values()
+        ):
+            return state
+    except FileNotFoundError:
         return {}
+    except (ValueError, RecursionError):
+        pass
+    raise OSError(f"Invalid state in {path}. Check running services before repairing this file.")
 
 
 def _save_state(state_dir: Path, state: Dict[str, dict]) -> None:
-    state_dir.mkdir(parents=True, exist_ok=True)
-    (state_dir / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+    save_json(state_dir / "state.json", state)
 
 
 def _tail(path: Path, n: int = 8) -> str:
     try:
-        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
+        with path.open("rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - 8192))
+            return "\n".join(log.read().decode("utf-8", "replace").splitlines()[-n:])
     except OSError:
         return ""
 
@@ -178,16 +219,31 @@ def _spawn(svc: Service, log: Path) -> subprocess.Popen:
 def up(services: List[Service], state_dir: Optional[Path] = None, wait: float = 60.0,
        gui_grace: float = 3.0) -> List[Outcome]:
     state_dir = state_dir or default_state_dir()
+    if not math.isfinite(wait) or wait <= 0:
+        return [Outcome("stack", "failed", "wait must be positive and finite")]
+    try:
+        with writer_lock(state_dir / "stack.lock"):
+            return _start(services, state_dir, wait, gui_grace)
+    except OSError as exc:
+        return [Outcome("stack", "failed", str(exc))]
+
+
+def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: float) -> List[Outcome]:
     state = _load_state(state_dir)
     out: List[Outcome] = []
     for svc in services:
-        if svc.health_url and answering(svc.health_url):
-            out.append(Outcome(svc.name, "already-up",
-                               f"{svc.health_url} answers; left alone{_degraded(svc.health_url)}"))
+        code = probe(svc.health_url) if svc.health_url else None
+        if code is not None:
+            out.append(Outcome(svc.name, "already-up", f"{svc.health_url} answers, left alone{_degraded(code)}"))
             continue
         rec = state.get(svc.name)
-        if rec and _alive(int(rec["pid"])) and not svc.health_url:
-            out.append(Outcome(svc.name, "already-up", f"pid {rec['pid']} still running"))
+        if rec and _alive(rec["pid"]):
+            if not _matches(rec):
+                out.append(Outcome(svc.name, "failed", f"Cannot verify ownership of pid {rec['pid']}"))
+            elif svc.health_url:
+                out.append(Outcome(svc.name, "failed", f"pid {rec['pid']} already running but not responding"))
+            else:
+                out.append(Outcome(svc.name, "already-up", f"pid {rec['pid']} still running"))
             continue
         if svc.cwd and not os.path.isdir(svc.cwd):
             out.append(Outcome(svc.name, "failed", f"folder not found: {svc.cwd}"))
@@ -201,42 +257,66 @@ def up(services: List[Service], state_dir: Optional[Path] = None, wait: float = 
         except OSError as exc:
             out.append(Outcome(svc.name, "failed", f"could not start: {exc}"))
             continue
-        state[svc.name] = {"pid": proc.pid, "started": time.time(), "log": str(log)}
-        _save_state(state_dir, state)
-        deadline = time.time() + (wait if svc.health_url else gui_grace)
+        state.pop(svc.name, None)
+        identity = _identity(proc.pid)
+        if sys.platform.startswith("linux") and not identity and proc.poll() is None:
+            _stop(proc.pid)
+            out.append(Outcome(svc.name, "failed", "Cannot track process identity via /proc"))
+            continue
+        state[svc.name] = {"pid": proc.pid, "identity": identity, "started": time.time(), "log": str(log)}
+        try:
+            _save_state(state_dir, state)
+        except OSError:
+            if proc.poll() is None:
+                _stop(proc.pid)
+            raise
+        deadline = time.monotonic() + (wait if svc.health_url else gui_grace)
         result: Optional[Outcome] = None
-        while time.time() < deadline:
+        while True:
             if proc.poll() is not None:
                 result = Outcome(svc.name, "failed", f"exited with code {proc.returncode}. Log {log}:\n{_tail(log)}")
                 break
-            if svc.health_url and answering(svc.health_url):
-                result = Outcome(svc.name, "started",
-                                 f"answering at {svc.health_url} (pid {proc.pid}, log {log}){_degraded(svc.health_url)}")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 break
-            time.sleep(0.4)
+            code = probe(svc.health_url, min(1.5, remaining)) if svc.health_url else None
+            if code is not None:
+                result = Outcome(svc.name, "started",
+                                 f"answering at {svc.health_url} (pid {proc.pid}, log {log}){_degraded(code)}")
+                break
+            time.sleep(max(0, min(0.4, deadline - time.monotonic())))
         if result is None:
             if svc.health_url:
-                result = Outcome(svc.name, "failed", f"no health response within {wait:.0f}s. Log {log}:\n{_tail(log)}")
+                result = Outcome(svc.name, "failed", f"no health response within {wait:g}s. Log {log}:\n{_tail(log)}")
             else:
                 result = Outcome(svc.name, "started", f"running (pid {proc.pid}, log {log})")
         if not result.ok:
-            state.pop(svc.name, None)
-            _save_state(state_dir, state)
+            if proc.poll() is None:
+                _stop(proc.pid)
+            if _alive(proc.pid):
+                result.detail += f"\nPid {proc.pid} still running, retained for down."
+            else:
+                state.pop(svc.name, None)
+                _save_state(state_dir, state)
         out.append(result)
     return out
 
 
 def status(services: List[Service], state_dir: Optional[Path] = None) -> List[Outcome]:
-    state = _load_state(state_dir or default_state_dir())
+    try:
+        state = _load_state(state_dir or default_state_dir())
+    except OSError as exc:
+        return [Outcome("stack", "failed", str(exc))]
     out = []
     for svc in services:
         rec = state.get(svc.name)
-        mine = f", started by jarvis-hub (pid {rec['pid']})" if rec and _alive(int(rec["pid"])) else ""
+        mine = f", started by jarvis-hub (pid {rec['pid']})" if rec and _alive(rec["pid"]) and _matches(rec) else ""
         if svc.health_url:
-            up_ = answering(svc.health_url)
+            code = probe(svc.health_url)
+            up_ = code is not None
             out.append(Outcome(svc.name, "healthy" if up_ else "failed",
-                               f"{svc.health_url}{mine}{_degraded(svc.health_url)}" if up_
-                               else f"{svc.health_url} not answering"))
+                               f"{svc.health_url}{mine}{_degraded(code)}" if up_
+                               else f"{svc.health_url} not answering{mine}"))
         else:
             out.append(Outcome(svc.name, "healthy" if mine else "skipped",
                                mine.lstrip(", ") if mine else "no health check; not started by jarvis-hub"))
@@ -251,8 +331,8 @@ def _stop(pid: int, grace: float = 5.0) -> None:
         os.killpg(pid, signal.SIGTERM)       # child is its own session leader
     except (ProcessLookupError, PermissionError):
         return
-    end = time.time() + grace
-    while time.time() < end and _alive(pid):
+    end = time.monotonic() + grace
+    while time.monotonic() < end and _alive(pid):
         time.sleep(0.2)
     if _alive(pid):
         try:
@@ -263,6 +343,14 @@ def _stop(pid: int, grace: float = 5.0) -> None:
 
 def down(state_dir: Optional[Path] = None, only: Optional[List[str]] = None) -> List[Outcome]:
     state_dir = state_dir or default_state_dir()
+    try:
+        with writer_lock(state_dir / "stack.lock"):
+            return _shutdown(state_dir, only)
+    except OSError as exc:
+        return [Outcome("stack", "failed", str(exc))]
+
+
+def _shutdown(state_dir: Path, only: Optional[List[str]]) -> List[Outcome]:
     state = _load_state(state_dir)
     out = []
     for name in list(reversed(list(state))):          # stop in reverse start order
@@ -270,6 +358,9 @@ def down(state_dir: Optional[Path] = None, only: Optional[List[str]] = None) -> 
             continue
         pid = int(state[name]["pid"])
         if _alive(pid):
+            if not _matches(state[name]):
+                out.append(Outcome(name, "failed", f"Cannot verify ownership of pid {pid}, left alone"))
+                continue
             _stop(pid)
             out.append(Outcome(name, "stopped" if not _alive(pid) else "failed",
                                f"pid {pid}" if not _alive(pid) else f"pid {pid} would not stop"))
