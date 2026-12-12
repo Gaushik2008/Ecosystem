@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import urllib.request
@@ -98,7 +99,7 @@ class Recommendation:
             lines.append("")
         lines.append(
             f"**Recommendation:** {self.best.profile.name}. "
-            "Scores come from editable heuristics in `platforms/profiles.py`, so treat them as a starting point."
+            "Scores come from editable heuristics in `src/jarvis_hub/profiles.py`, so treat them as a starting point."
         )
         return "\n".join(lines)
 
@@ -154,6 +155,9 @@ def analyze(task: str, use_llm: Optional[bool] = None) -> TaskAnalysis:
         if cfg is None:
             if use_llm:
                 kw.source = "keywords (fallback: JARVIS_HUB_LLM_URL is not set)"
+            return kw
+        if kw.sensitive and os.environ.get("JARVIS_HUB_LLM_ALLOW_SENSITIVE") != "1":
+            kw.source = "keywords (sensitive task, classifier skipped)"
             return kw
         res = classifier.classify(task, cfg)
     except classifier.ClassifierError as exc:

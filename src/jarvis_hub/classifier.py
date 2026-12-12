@@ -13,7 +13,9 @@ Safety:
 
 from __future__ import annotations
 
+import http.client
 import json
+import math
 import os
 import re
 import urllib.error
@@ -25,6 +27,7 @@ from urllib.parse import urlparse
 LLM_DIMS = ("coding", "refactor", "desktop", "voice", "research", "long_running", "quick_chat", "tool_use")
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _MAX_TASK_CHARS = 2000
+_MAX_RESPONSE = 1024 * 1024
 
 SYSTEM_PROMPT = (
     "You classify a task so it can be routed to the right assistant. Reply with ONE JSON object and "
@@ -58,12 +61,19 @@ def config_from_env(env: Optional[Dict[str, str]] = None) -> Optional[LLMConfig]
     url = (env.get("JARVIS_HUB_LLM_URL") or "").strip()
     if not url:
         return None
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ClassifierError(f"JARVIS_HUB_LLM_URL is not a valid http(s) URL: {url!r}")
+    try:
+        parsed = urlparse(url)
+        valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0
+                 and parsed.username is None and not parsed.query and not parsed.fragment
+                 and not any(ord(c) <= 32 for c in url))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ClassifierError("JARVIS_HUB_LLM_URL is not a valid http(s) URL. "
+                              "Use a base URL without credentials, query or fragment.")
     if parsed.hostname not in _LOOPBACK and env.get("JARVIS_HUB_LLM_ALLOW_REMOTE") != "1":
         raise ClassifierError(
-            f"{parsed.hostname} is not a loopback address; your task text would leave this machine. "
+            "Endpoint is not a loopback address. Your task text would leave this machine. "
             "Set JARVIS_HUB_LLM_ALLOW_REMOTE=1 if that is intended.")
     try:
         timeout = float(env.get("JARVIS_HUB_LLM_TIMEOUT") or 8)
@@ -73,22 +83,34 @@ def config_from_env(env: Optional[Dict[str, str]] = None) -> Optional[LLMConfig]
                      env.get("JARVIS_HUB_LLM_KEY") or "", max(1.0, min(timeout, 60.0)))
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _request(cfg: LLMConfig, path: str, body: Optional[dict] = None) -> dict:
     headers = {"Content-Type": "application/json"}
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(cfg.base_url + path, data=data, headers=headers,
-                                 method="POST" if body is not None else "GET")
+    handlers = [_NoRedirect()]
+    if urlparse(cfg.base_url).hostname in _LOOPBACK:
+        handlers.append(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(req, timeout=cfg.timeout) as r:  # noqa: S310 - scheme checked above
-            return json.loads(r.read().decode("utf-8", "replace"))
+        req = urllib.request.Request(cfg.base_url + path, data=data, headers=headers,
+                                     method="POST" if body is not None else "GET")
+        with urllib.request.build_opener(*handlers).open(req, timeout=cfg.timeout) as response:
+            payload = response.read(_MAX_RESPONSE + 1)
+            if len(payload) > _MAX_RESPONSE:
+                raise ClassifierError("endpoint reply too large")
+            return json.loads(payload)
     except urllib.error.HTTPError as exc:
+        exc.close()
         raise ClassifierError(f"endpoint answered HTTP {exc.code}") from exc
-    except (urllib.error.URLError, OSError, TimeoutError) as exc:
-        raise ClassifierError(f"endpoint not reachable: {getattr(exc, 'reason', exc)}") from exc
-    except json.JSONDecodeError as exc:
-        raise ClassifierError("endpoint did not return JSON") from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise ClassifierError("endpoint not reachable") from exc
+    except (ValueError, RecursionError) as exc:
+        raise ClassifierError("endpoint did not return JSON or request settings were invalid") from exc
 
 
 def _first_json_object(text: str) -> dict:
@@ -105,7 +127,7 @@ def _first_json_object(text: str) -> dict:
             if depth == 0:
                 try:
                     obj = json.loads(text[start:i + 1])
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
                     continue
                 if isinstance(obj, dict):
                     return obj
@@ -119,9 +141,9 @@ def validate(obj: dict) -> dict:
         raise ClassifierError("model reply has no 'needs' object")
     needs: Dict[str, float] = {}
     for key, val in raw.items():
-        if key in LLM_DIMS and isinstance(val, (int, float)) and not isinstance(val, bool) and val == val:
-            if val > 0:
-                needs[key] = max(0.0, min(1.0, float(val)))
+        if key in LLM_DIMS and isinstance(val, (int, float)) and not isinstance(val, bool):
+            if val > 0 and (isinstance(val, int) or math.isfinite(val)):
+                needs[key] = float(min(1, val))
     if not needs:
         raise ClassifierError("model reply named no usable capabilities")
     return {"needs": needs, "sensitive": obj.get("sensitive") is True, "wants_free": obj.get("wants_free") is True}
@@ -130,9 +152,12 @@ def validate(obj: dict) -> dict:
 def pick_model(cfg: LLMConfig) -> str:
     if cfg.model:
         return cfg.model
-    models = _request(cfg, "/models").get("data")
-    if isinstance(models, list) and models and isinstance(models[0], dict) and models[0].get("id"):
-        return str(models[0]["id"])
+    payload = _request(cfg, "/models")
+    models = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(models, list) and models and isinstance(models[0], dict):
+        model = models[0].get("id")
+        if isinstance(model, str) and model.strip() and model.isprintable() and len(model) <= 256:
+            return model
     raise ClassifierError("JARVIS_HUB_LLM_MODEL is not set and the endpoint listed no models")
 
 

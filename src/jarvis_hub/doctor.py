@@ -30,8 +30,9 @@ def run_checks() -> List[Check]:
     has("node", "Node.js", "warn", "Needed for DO.IT, Freebuff and its SDK runner.")
     has("claude", "Claude Code CLI", "warn", "Install Claude Code first.")
     has("fcc-claude", "fcc-claude (FCC launcher)", "warn", "Install Free Claude Code.")
-    c.append(("FCC proxy 127.0.0.1:8082", "ok" if _http("http://127.0.0.1:8082/v1/models") else "warn",
-              "reachable" if _http("http://127.0.0.1:8082/v1/models") else "not reachable (start FCC)"))
+    ok = _http("http://127.0.0.1:8082/v1/models")
+    c.append(("FCC proxy 127.0.0.1:8082", "ok" if ok else "warn",
+              "reachable" if ok else "not reachable (start FCC)"))
     has("jarvis", "OpenJarvis CLI (jarvis)", "warn", "Install OpenJarvis (uv sync).")
     ok = _http("http://127.0.0.1:8000/health")
     c.append(("OpenJarvis server 127.0.0.1:8000", "ok" if ok else "warn",
@@ -46,7 +47,7 @@ def run_checks() -> List[Check]:
     try:
         cfg = classifier.config_from_env()
         c.append(("LLM task classifier", "ok" if cfg else "warn",
-                  f"on ({cfg.base_url})" if cfg else "off: keyword rules only (set JARVIS_HUB_LLM_URL to enable)"))
+                  "on (configured endpoint)" if cfg else "off: keyword rules only (set JARVIS_HUB_LLM_URL to enable)"))
     except classifier.ClassifierError as exc:
         c.append(("LLM task classifier", "fail", str(exc)))
     c.append(("Run enabled (JARVIS_HUB_ALLOW_RUN)", "ok" if os.environ.get("JARVIS_HUB_ALLOW_RUN") == "1" else "warn",

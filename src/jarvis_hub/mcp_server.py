@@ -66,8 +66,14 @@ def _text(s: str, error: bool = False) -> Dict[str, Any]:
 
 
 def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-    args = args or {}
-    task = str(args.get("task", "")).strip()
+    if not isinstance(args, dict):
+        return _text("Expected an arguments object.", True)
+    for field in ("task", "platform", "cwd"):
+        if field in args:
+            value = args[field]
+            if not isinstance(value, str) or not value.strip() or "\0" in value:
+                return _text(f"Invalid {field}. Expected non-empty text.", True)
+    task = args.get("task", "").strip()
     if name == "hub_doctor":
         return _text(render(run_checks()))
     if name == "platform_recommend":
@@ -108,8 +114,16 @@ def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     def err(code: int, text: str) -> Dict[str, Any]:
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": text}}
 
+    if msg.get("jsonrpc") != "2.0" or not isinstance(method, str) or type(mid) not in (str, int):
+        mid = None
+        return err(-32600, "Invalid request")
+    p = msg.get("params", {})
+    if not isinstance(p, dict):
+        return err(-32602, "Expected an object for params")
     if method == "initialize":
-        want = (msg.get("params") or {}).get("protocolVersion") or SUPPORTED
+        want = p.get("protocolVersion") or SUPPORTED
+        if not isinstance(want, str):
+            return err(-32602, "Invalid protocol version")
         return ok({"protocolVersion": want, "capabilities": {"tools": {}},
                    "serverInfo": {"name": "jarvis-hub", "version": __version__}})
     if method == "ping":
@@ -117,11 +131,12 @@ def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if method == "tools/list":
         return ok({"tools": TOOLS})
     if method == "tools/call":
-        p = msg.get("params") or {}
+        if not isinstance(p.get("name"), str) or not isinstance(p.get("arguments", {}), dict):
+            return err(-32602, "Expected a tool name and optional arguments object")
         try:
-            return ok(call_tool(str(p.get("name", "")), p.get("arguments") or {}))
+            return ok(call_tool(p["name"], p.get("arguments", {})))
         except Exception as exc:  # keep the server alive
-            return ok(_text(f"Tool crashed: {type(exc).__name__}: {exc}", True))
+            return ok(_text(f"Tool failed ({type(exc).__name__})", True))
     return err(-32601, f"Method not found: {method}")
 
 
@@ -133,7 +148,7 @@ def serve(stdin=None, stdout=None) -> None:
             continue
         try:
             msg = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             stdout.write(json.dumps({"jsonrpc": "2.0", "id": None,
                                      "error": {"code": -32700, "message": "Parse error"}}) + "\n")
             stdout.flush()

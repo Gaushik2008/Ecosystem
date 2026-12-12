@@ -90,3 +90,10 @@ def test_run_plan_executes_and_captures_output(tmp_path):
     plan.argv = ["python3", "-c", "print('hello')"]
     res = run_plan(plan, cwd=str(tmp_path))
     assert res.ok and res.output.strip() == "hello"
+
+
+def test_invalid_profile_fields_are_ignored(tmp_path):
+    path = tmp_path / "profiles.json"
+    for doc in [b'[]', b'[1]', b'{"freebuff":{"caps":[],"pros":3}}', b'{"freebuff":{"caps":{"coding":true}}}', b'\xff']:
+        path.write_bytes(doc)
+        assert load_profiles(path) == load_profiles()

@@ -27,6 +27,8 @@ class Fake:
             def _send(self, code, obj):
                 body = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
                 self.send_response(code)
+                if code == 302:
+                    self.send_header("Location", "/moved")
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(body)
@@ -100,7 +102,8 @@ def test_hostile_output_is_neutralised(fake):
     assert "best" not in a.needs and a.source.startswith("llm")
 
 
-def test_model_can_raise_but_never_lower_sensitivity(fake):
+def test_model_can_raise_but_never_lower_sensitivity(fake, monkeypatch):
+    monkeypatch.setenv("JARVIS_HUB_LLM_ALLOW_SENSITIVE", "1")
     fake(content='{"needs": {"coding": 1}, "sensitive": false}')
     a = analyze("fix the bug, the api key is in the config and it is confidential")
     assert a.sensitive and a.needs["private"] == 1.0           # keyword hit survives a model that says false
@@ -189,3 +192,40 @@ def test_json_output_and_render_show_source(fake):
     rec = recommend("do a thing", probes=UP)
     assert rec.to_dict()["analysis_source"].startswith("llm")
     assert "Read by: llm" in rec.render()
+
+
+@pytest.mark.parametrize("url", ["http://[bad", "http://localhost:abc/v1",
+                                  "http://user:example@localhost/v1", "http://localhost/v1?key=example"])
+def test_invalid_config_falls_back_without_echoing_the_url(monkeypatch, url):
+    monkeypatch.setenv("JARVIS_HUB_LLM_URL", url)
+    result = analyze("write code")
+    assert "fallback" in result.source and "example" not in result.source
+
+
+def test_sensitive_classifier_requires_explicit_permission(fake, monkeypatch):
+    server = fake(content='{"needs":{"coding":1}}')
+    assert analyze("confidential project").sensitive
+    assert not server.requests
+    monkeypatch.setenv("JARVIS_HUB_LLM_ALLOW_SENSITIVE", "1")
+    assert analyze("confidential project").source == "llm (fake-model)"
+
+
+def test_non_object_list_of_models_falls_back(monkeypatch):
+    monkeypatch.setenv("JARVIS_HUB_LLM_URL", "http://127.0.0.1/v1")
+    monkeypatch.setattr(classifier, "_request", lambda *args: [])
+    assert "fallback" in analyze("write code").source
+
+
+def test_response_size_limit(fake):
+    fake(raw=b" " * 1_100_000)
+    assert "too large" in analyze("write tests").source
+
+
+def test_classifier_does_not_follow_redirects(fake):
+    server = fake(status=302)
+    assert "HTTP 302" in analyze("write code").source
+    assert len(server.requests) == 2
+
+
+def test_model_numeric_limits():
+    assert classifier.validate({"needs": {"coding": 10**500, "voice": float("inf")}})["needs"] == {"coding": 1}

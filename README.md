@@ -349,6 +349,8 @@ How it stays safe and reliable:
 - **Any failure falls back to the keyword rules** (endpoint down, timeout, HTTP error, junk reply). The report says why: `Read by: keywords (fallback: ...)`.
 - **The model's reply is only numbers.** It is parsed into 0 to 1 weights for a fixed list of capability names. Unknown names, booleans, strings and negatives are dropped, so it cannot add platforms or trigger anything.
 - **The model can raise the sensitivity flag but never lower it.** A keyword hit such as "api key" or "confidential" always stays.
+- **Keyword-sensitive tasks skip the classifier by default**, even on loopback because a local proxy may forward prompts. Only set `JARVIS_HUB_LLM_ALLOW_SENSITIVE=1` for a trusted endpoint. Keyword detection is imperfect. Use `--no-llm` to keep all classification local.
+- The classifier rejects redirects, ignores proxy settings for loopback requests, and limits replies to 1 MiB. Put credentials in `JARVIS_HUB_LLM_KEY`. Base URLs must omit user info, query and fragment.
 - **Your task text goes to that endpoint.** If it is FCC, it reaches whichever provider FCC routes to. Use the OpenJarvis endpoint with a local model for private work. A non-loopback URL is refused unless `JARVIS_HUB_LLM_ALLOW_REMOTE=1`.
 - Task text is cut to 2,000 characters; the call times out after 8 seconds (`JARVIS_HUB_LLM_TIMEOUT`, 1 to 60).
 
@@ -420,6 +422,7 @@ The hub cannot tell whether a task is truly sensitive. It only reacts to keyword
 | `JARVIS_HUB_LLM_KEY` | environment | Bearer token for the endpoint, if it needs one |
 | `JARVIS_HUB_LLM_TIMEOUT` | environment | Seconds to wait, default 8 |
 | `JARVIS_HUB_LLM_ALLOW_REMOTE` | environment | `1` allows a non-loopback classifier URL |
+| `JARVIS_HUB_LLM_ALLOW_SENSITIVE` | environment | `1` permits classification of tasks flagged as sensitive |
 | `CODEBUFF_API_KEY` | environment | Used only for the Freebuff SDK runner |
 | `JARVIS_HUB_HOME` | environment | Folder for state and logs (default `~/.jarvis-hub`) |
 | `JARVIS_HUB_DOIT_DIR` | environment | DesktopAssistant folder, so `up` can start DO.IT without `--doit-dir` |

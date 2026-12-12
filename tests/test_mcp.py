@@ -93,3 +93,19 @@ def test_freebuff_config_is_valid_json(capsys):
     from jarvis_hub.cli import main
     assert main(["config", "freebuff"]) == 0
     assert json.loads(capsys.readouterr().out)["mcpServers"]["hub"]["args"] == ["mcp"]
+
+
+def test_malformed_requests_do_not_interrupt_subsequent_calls():
+    out = rpc(None, dict(INIT, params=[1]), dict(INIT, id=2, method="tools/call", params={"name": []}),
+              dict(INIT, id=3, method="ping"))
+    assert [o.get("error", {}).get("code") for o in out] == [-32602, -32602, None]
+    assert out[-1]["result"] == {}
+
+
+@pytest.mark.parametrize("bad", [{"task": None}, {"task": [1]}, {"cwd": 1}, {"task": "a\0b"},
+                                  {"confirm": 1}, {"platform": {}}])
+def test_invalid_launch_arguments_do_not_reach_runner(bad, monkeypatch):
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr(srv, "run_plan", lambda *a, **kw: pytest.fail("invalid launch"))
+    args = {"task": "hello", "platform": "openjarvis", "confirm": True, **bad}
+    assert srv.call_tool("platform_run", args)["isError"]

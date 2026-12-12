@@ -8,6 +8,7 @@ experience; the router reads whatever is in the profile.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -140,25 +141,25 @@ def load_profiles(overrides_path: Optional[str | Path] = None) -> Dict[str, Plat
     profiles = dict(DEFAULT_PROFILES)
     if not overrides_path:
         return profiles
-    path = Path(overrides_path).expanduser()
-    if not path.is_file():
-        return profiles
     try:
+        path = Path(overrides_path).expanduser()
+        if not path.is_file():
+            return profiles
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError, RuntimeError):
         return profiles
-    for pid, patch in (data or {}).items():
+    if not isinstance(data, dict):
+        return profiles
+    for pid, patch in data.items():
         base = profiles.get(pid)
         if base is None or not isinstance(patch, dict):
             continue
         caps = dict(base.caps)
-        for key, val in (patch.get("caps") or {}).items():
-            if key in DIMENSIONS and isinstance(val, (int, float)):
-                caps[key] = max(0.0, min(1.0, float(val)))
-        profiles[pid] = replace(
-            base,
-            caps=caps,
-            pros=list(patch.get("pros", base.pros)),
-            cons=list(patch.get("cons", base.cons)),
-        )
+        if isinstance(patch.get("caps"), dict):
+            for key, val in patch["caps"].items():
+                if key in DIMENSIONS and (type(val) is int or (type(val) is float and math.isfinite(val))):
+                    caps[key] = float(max(0, min(1, val)))
+        notes = {key: value for key in ("pros", "cons")
+                 if isinstance(value := patch.get(key), list) and all(isinstance(x, str) for x in value)}
+        profiles[pid] = replace(base, caps=caps, **notes)
     return profiles
