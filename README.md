@@ -22,6 +22,12 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 Run `jarvis-hub delegate --cwd . "refactor the parser"` or ask Jarvis to use
 `platform_delegate`. Both show the trade-offs and a proposed next step.
+Use `delegate --json` or `plan --json` for automation. Delegation reports
+`launch`, `in_process`, `handoff`, `local_only` or `unavailable`. A launch
+proposal requires explicit approval. The plan includes the argument list
+and working directory. It excludes environment values and SDK input.
+Plans can contain task text, so treat them as private.
+
 In Jarvis chat, OpenJarvis can handle a task directly. DO.IT receives a manual
 hand-off. Freebuff automation requires Node, its SDK and a configured key.
 
@@ -409,11 +415,17 @@ Unknown platform ids and capability names are ignored; a malformed file is ignor
 
 | Tool | Arguments | Effect |
 |---|---|---|
-| `platform_delegate` | `task`, `cwd?` | Propose a hand-off. Read-only. |
-| `platform_recommend` | `task` | Ranked comparison with pros, cons, warnings. Read-only. |
+| `platform_delegate` | `task`, `cwd?`, `no_llm?` | Propose a hand-off. Read-only. |
+| `platform_recommend` | `task`, `no_llm?` | Ranked comparison with pros, cons, warnings. Read-only. |
 | `platform_plan` | `platform`, `task`, `cwd?` | Shows the exact command and notes. Runs nothing. |
 | `platform_run` | `platform`, `task`, `cwd?`, `confirm` | Launches it. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`. |
 | `hub_doctor` | none | Same checks as `jarvis-hub doctor`. Read-only. |
+
+The plan and delegation tools return both text and `structuredContent`.
+Clients identifying themselves as OpenJarvis or Freebuff can receive an
+in-process decision for their own work. Client names have no effect on
+launch permissions. Pass `no_llm: true` for offline keyword analysis, or
+use the CLI option `--no-llm` with `recommend` or `delegate`.
 
 Transport: newline-delimited JSON-RPC 2.0 over stdio. It echoes the protocol version the client requests and never replies to notifications.
 

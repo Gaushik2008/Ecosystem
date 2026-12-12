@@ -4,40 +4,72 @@ from __future__ import annotations
 
 import os
 import shlex
+import subprocess
+from dataclasses import dataclass
 
-from jarvis_hub.dispatch import build_plan, sdk_ready
 from jarvis_hub import router
+from jarvis_hub.dispatch import LaunchPlan, build_plan, sdk_ready
 
 
-def propose(task: str, cwd: str, *, chat: bool = False) -> str:
-    # A CLI installation alone cannot run the Freebuff SDK. In Jarvis chat
-    # the host itself is available even if its CLI isn't on the MCP PATH.
-    probes = router.default_probes()
+@dataclass
+class Proposal:
+    recommendation: router.Recommendation
+    action: str
+    message: str
+    platform: str | None = None
+    plan: LaunchPlan | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "action": self.action,
+            "platform": self.platform,
+            "message": self.message,
+            "plan": self.plan.to_dict() if self.plan else None,
+            "requires_confirmation": self.action == "launch",
+            "analysis_source": self.recommendation.analysis.source,
+            "ranking": self.recommendation.to_dict()["ranking"],
+        }
+
+    def render(self) -> str:
+        # A high-scoring but unavailable platform may differ from the hand-off.
+        report = self.recommendation.render(top_n=4, show_recommendation=False)
+        return f"{report}\nDECISION: {self.message}"
+
+
+def propose(task: str, cwd: str, *, client: str | None = None, no_llm: bool = False) -> Proposal:
+    """None denotes the CLI. An unidentified MCP client has an empty name."""
+    host = (client or "").casefold()
+    probes = dict(router.default_probes())
     probes["freebuff"] = sdk_ready
-    if chat:
-        probes["openjarvis"] = lambda: True
-    rec = router.recommend(task, probes=probes, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
-    report = rec.render(top_n=len(rec.ranked)) + "\n\nDECISION: "
+    if host in ("openjarvis", "freebuff"):
+        probes[host] = lambda: True
+    rec = router.recommend(task, probes=probes, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
+                           use_llm=False if no_llm else None)
     if rec.analysis.sensitive:
-        return report + "Keep this task local. Verify OpenJarvis is using a local model before proceeding."
+        return Proposal(rec, "local_only", "Keep this task local. Verify OpenJarvis is using a local model "
+                        "before proceeding.")
 
     for score in rec.ranked:
         pid = score.profile.id
         if pid == "desktop_assistant":
             if not {"desktop", "voice"}.intersection(rec.analysis.needs):
                 continue
-            return report + build_plan(pid, task).instructions
+            plan = build_plan(pid, task, cwd)
+            return Proposal(rec, "handoff", plan.instructions, pid, plan)
         if score.available is not True:
             continue
-        if chat and pid == "openjarvis":
-            return report + "Handle this in OpenJarvis. No external launch needed."
+        if host == pid:
+            return Proposal(rec, "in_process", f"Handle this in {score.profile.name}. No launch needed.", pid)
         cwd = os.path.abspath(cwd)
+        if not os.path.isdir(cwd):
+            return Proposal(rec, "unavailable", f"Working directory does not exist: {cwd}")
         plan = build_plan(pid, task, cwd)
-        if chat:
+        if client is not None:
             followup = (f"Ask for approval. Only after approval, call platform_run with platform={pid}, "
                         "the same task and directory, and confirm=true.")
         else:
-            followup = shlex.join(["jarvis-hub", "run", "--platform", pid, "--cwd", cwd, "--", task])
-        return (f"{report}Propose {score.profile.name}. Nothing started.\n"
-                f"{plan.describe()}\n{followup}")
-    return report + "No suitable launch detected. Check jarvis-hub doctor for setup instructions."
+            args = ["jarvis-hub", "run", "--platform", pid, "--cwd", cwd, "--", task]
+            followup = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+        return Proposal(rec, "launch", f"Propose {score.profile.name}. Nothing started.\n"
+                        f"{plan.describe()}\n{followup}", pid, plan)
+    return Proposal(rec, "unavailable", "No suitable launch detected. Check jarvis-hub doctor for setup instructions.")

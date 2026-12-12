@@ -21,6 +21,7 @@ from jarvis_hub.router import recommend
 
 SUPPORTED = "2025-11-25"
 _PLATFORMS = list(DEFAULT_PROFILES)
+_NO_LLM = {"type": "boolean", "description": "Use offline keyword classification only."}
 
 TOOLS = [
     {
@@ -28,7 +29,7 @@ TOOLS = [
         "description": ("Propose a platform, trade-offs and hand-off for a task. Read-only. "
                         "Ask before using platform_run with the proposed platform, task and directory."),
         "inputSchema": {"type": "object", "properties": {
-            "task": {"type": "string"}, "cwd": {"type": "string"}},
+            "task": {"type": "string"}, "cwd": {"type": "string"}, "no_llm": _NO_LLM},
             "required": ["task"], "additionalProperties": False},
     },
     {
@@ -36,7 +37,8 @@ TOOLS = [
         "description": ("Decide which platform should take a task: OpenJarvis, Claude Code via FCC, Freebuff or "
                         "the DO.IT desktop assistant. Returns a ranked comparison with pros, cons and warnings. "
                         "Read-only."),
-        "inputSchema": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]},
+        "inputSchema": {"type": "object", "properties": {"task": {"type": "string"}, "no_llm": _NO_LLM},
+                        "required": ["task"]},
     },
     {
         "name": "platform_plan",
@@ -65,7 +67,7 @@ def _text(s: str, error: bool = False) -> Dict[str, Any]:
     return {"content": [{"type": "text", "text": s}], "isError": error}
 
 
-def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str, Any]:
     if not isinstance(args, dict):
         return _text("Expected an arguments object.", True)
     for field in ("task", "platform", "cwd"):
@@ -76,15 +78,20 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     task = args.get("task", "").strip()
     if name == "hub_doctor":
         return _text(render(run_checks()))
+    no_llm = args.get("no_llm", False)
+    if not isinstance(no_llm, bool):
+        return _text("no_llm must be a boolean.", True)
     if name == "platform_recommend":
         if not task:
             return _text("No task given.", True)
-        rec = recommend(task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"))
+        rec = recommend(task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
+                        use_llm=False if no_llm else None)
         return _text(rec.render())
     if name == "platform_delegate":
-        if not task or set(args) - {"task", "cwd"}:
+        if not task or set(args) - {"task", "cwd", "no_llm"}:
             return _text("Read-only proposal requires a task and optional cwd.", True)
-        return _text(propose(task, args.get("cwd") or os.getcwd(), chat=True))
+        proposal = propose(task, args.get("cwd") or os.getcwd(), client=client, no_llm=no_llm)
+        return {**_text(proposal.render()), "structuredContent": proposal.to_dict()}
     if name in ("platform_plan", "platform_run"):
         platform = str(args.get("platform", ""))
         if platform not in DEFAULT_PROFILES or not task:
@@ -92,7 +99,7 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         cwd = args.get("cwd") or os.getcwd()
         plan = build_plan(platform, task, cwd)
         if name == "platform_plan":
-            return _text(plan.describe())
+            return {**_text(plan.describe()), "structuredContent": plan.to_dict()}
         if args.get("confirm") is not True:
             return _text("Refused: confirm must be true. Ask the user first.", True)
         if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
@@ -103,7 +110,7 @@ def call_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     return _text(f"Unknown tool: {name}", True)
 
 
-def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def handle(msg: Dict[str, Any], *, client: str = "") -> Optional[Dict[str, Any]]:
     method, mid = msg.get("method"), msg.get("id")
     if mid is None:        # notification: never answer
         return None
@@ -134,7 +141,7 @@ def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if not isinstance(p.get("name"), str) or not isinstance(p.get("arguments", {}), dict):
             return err(-32602, "Expected a tool name and optional arguments object")
         try:
-            return ok(call_tool(p["name"], p.get("arguments", {})))
+            return ok(call_tool(p["name"], p.get("arguments", {}), client=client))
         except Exception as exc:  # keep the server alive
             return ok(_text(f"Tool failed ({type(exc).__name__})", True))
     return err(-32601, f"Method not found: {method}")
@@ -142,6 +149,7 @@ def handle(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def serve(stdin=None, stdout=None) -> None:
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
+    client = ""
     for line in stdin:
         line = line.strip()
         if not line:
@@ -155,7 +163,12 @@ def serve(stdin=None, stdout=None) -> None:
             continue
         if not isinstance(msg, dict):
             continue
-        reply = handle(msg)
+        reply = handle(msg, client=client)
+        if msg.get("method") == "initialize" and reply and "result" in reply:
+            info = msg.get("params", {}).get("clientInfo")
+            # Only used to suggest in-process handling. Never grants permissions.
+            name = info.get("name") if isinstance(info, dict) else None
+            client = name if isinstance(name, str) else ""
         if reply is not None:
             stdout.write(json.dumps(reply) + "\n")
             stdout.flush()

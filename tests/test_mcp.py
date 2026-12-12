@@ -78,7 +78,7 @@ def test_delegate_handoff_and_local_fallback(monkeypatch):
     for task, expected in [("open gmail and play some music", "Say or type"),
                            ("fix a bug", "OpenJarvis"),
                            ("refactor confidential files", "local model")]:
-        result = srv.call_tool("platform_delegate", {"task": task})
+        result = srv.call_tool("platform_delegate", {"task": task}, client="openjarvis")
         decision = result["content"][0]["text"].split("DECISION:")[-1]
         assert not result["isError"] and expected in decision and "platform_run" not in decision
 

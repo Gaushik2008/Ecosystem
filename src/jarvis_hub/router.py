@@ -76,7 +76,7 @@ class Recommendation:
     def best(self) -> PlatformScore:
         return self.ranked[0]
 
-    def render(self, top_n: int = 3) -> str:
+    def render(self, top_n: int = 3, *, show_recommendation: bool = True) -> str:
         a = self.analysis
         needs = ", ".join(f"{k} ({v:.1f})" for k, v in sorted(a.needs.items(), key=lambda kv: -kv[1])) or "general"
         lines = [
@@ -109,10 +109,11 @@ class Recommendation:
             if s.available is False:
                 lines.append(f"**Setup needed:** {p.setup_hint}")
             lines.append("")
-        lines.append(
-            f"**Recommendation:** {self.best.profile.name}. "
-            "Scores come from editable heuristics in `src/jarvis_hub/profiles.py`, so treat them as a starting point."
-        )
+        if show_recommendation:
+            lines.append(
+                f"**Recommendation:** {self.best.profile.name}. "
+                "Scores come from editable heuristics in `src/jarvis_hub/profiles.py`, so treat them as a starting point."
+            )
         return "\n".join(lines)
 
     def to_dict(self) -> dict:

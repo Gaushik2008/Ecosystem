@@ -42,6 +42,11 @@ class LaunchPlan:
 
     cwd: Optional[str] = None
 
+    def to_dict(self) -> dict:
+        """Public fields only. Keep SDK input and environment out of plans."""
+        return {"platform": self.platform_id, "mode": self.mode, "argv": self.argv,
+                "cwd": self.cwd or os.getcwd(), "instructions": self.instructions, "verified": self.verified}
+
     def describe(self) -> str:
         tag = "" if self.verified else " (flags NOT verified on a real install)"
         cmd = "(no command)"
@@ -81,7 +86,7 @@ def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> Launch
         )
     if platform_id == "desktop_assistant":
         return LaunchPlan(
-            platform_id, "handoff",
+            platform_id, "handoff", cwd=cwd,
             instructions=("DO.IT has no inbound API, so this cannot be run for you. Say or type to DO.IT: "
                           f"\"{task}\" (typed box: Ctrl+Alt+T)."),
         )

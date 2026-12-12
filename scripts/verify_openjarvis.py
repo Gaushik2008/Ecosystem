@@ -101,6 +101,8 @@ enabled = false
         assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor"} <= tools
         reply = client.call_tool("platform_delegate", {"task": "open spotify"})
         assert not reply["isError"] and "Say or type" in reply["content"][0]["text"]
+        research = client.call_tool("platform_delegate", {"task": "compare books", "no_llm": True})
+        assert research["structuredContent"]["action"] == "in_process"
         print("OpenJarvis MCP client passed")
     finally:
         client.close()

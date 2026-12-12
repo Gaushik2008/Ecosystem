@@ -53,6 +53,8 @@ def main(argv=None) -> int:
 
     d = sub.add_parser("delegate", help="propose a hand-off without launching anything")
     d.add_argument("task")
+    d.add_argument("--json", action="store_true", help="emit a structured decision and public plan")
+    d.add_argument("--no-llm", action="store_true", help="use keyword analysis only")
     d.add_argument("--cwd", default=os.getcwd())
 
     for name in ("plan", "run"):
@@ -60,6 +62,8 @@ def main(argv=None) -> int:
         p.add_argument("--platform", required=True, choices=list(DEFAULT_PROFILES))
         p.add_argument("--cwd", default=os.getcwd())
         p.add_argument("task")
+        if name == "plan":
+            p.add_argument("--json", action="store_true", help="emit a public launch plan")
         if name == "run":
             p.add_argument("--yes", action="store_true", help="skip the interactive confirmation")
             p.add_argument("--timeout", type=int, default=600)
@@ -114,10 +118,12 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "delegate":
         from jarvis_hub.delegate import propose
-        print(propose(a.task, a.cwd))
+        proposal = propose(a.task, a.cwd, no_llm=a.no_llm)
+        print(json.dumps(proposal.to_dict(), indent=2) if a.json else proposal.render())
         return 0
     if a.cmd == "plan":
-        print(build_plan(a.platform, a.task, a.cwd).describe())
+        plan = build_plan(a.platform, a.task, a.cwd)
+        print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
     if a.cmd == "run":
         plan = build_plan(a.platform, a.task, a.cwd)
