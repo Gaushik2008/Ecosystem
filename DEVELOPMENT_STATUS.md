@@ -31,3 +31,13 @@ The classifier skips keyword-sensitive tasks unless explicitly authorized. Loopb
 Python 3.10 passed 79 tests using loopback fixtures. Keyword detection can miss private text. Use --no-llm to keep classification offline. No hosted inference was used. Next up is explicit, local routing feedback.
 
 Changed files include `README.md`, `src/jarvis_hub/classifier.py`, `src/jarvis_hub/doctor.py`, `src/jarvis_hub/mcp_server.py`, `src/jarvis_hub/profiles.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_classifier.py`, `tests/test_mcp.py`, `tests/test_router.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
+
+## Phase 4 completed — learn routing preferences from explicit local ratings
+
+[Implementation e75bd58](https://github.com/Gaushik2008/Ecosystem/commit/e75bd5843f16d14bf6954b570008e6e5711cb13c)
+
+Added feedback record, show and clear, plus recommend --no-feedback. Only aggregate per-platform capability counts are written. The CLI records with keyword analysis only. CLI and MCP scoring apply a smoothed adjustment up to ten points, shown in the reasons. Sensitive tasks and platforms flagged unavailable retain their scores.
+
+Python 3.10 passed 84 tests. All five new feedback tests initially failed. Tests cover changed rankings, exclusions, corrupt data, clearing, and absence of stored prompts. A shell may retain commands in its history, so rate using generic task descriptions. Next up is bounded execution and real launcher integration checks.
+
+Changed files include `README.md`, `src/jarvis_hub/cli.py`, `src/jarvis_hub/feedback.py`, `src/jarvis_hub/router.py`, `tests/conftest.py`, `tests/test_feedback.py`. This checkpoint updates `DEVELOPMENT_STATUS.md`.
