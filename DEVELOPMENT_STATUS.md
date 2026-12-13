@@ -297,5 +297,6 @@ branch adds read-only `task_list`, returning foreground/background task records
 without writing recovery state or including approval digests. Focused MCP/task
 tests passed 43; full Python suite passed 206, Node passed six, compile and
 package-install checks passed. Live OpenJarvis remains unverified because the
-`jarvis` executable is absent. PR #6 is in progress on
-`codex/ecosystem-mcp-task-list`.
+`jarvis` executable is absent. Commit
+`03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
+`codex/ecosystem-mcp-task-list`; PR #6 targets main and CI is pending.

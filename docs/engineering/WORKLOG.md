@@ -220,4 +220,6 @@ and OpenJarvis discovery fixtures now expect eleven tools.
 Focused MCP/task selection passed 43. The full suite passed 206 Python tests,
 Node passed six, compileall, script `py_compile` and diff checks passed. Fresh
 wheel build and installation smoke passed. Live OpenJarvis remains unavailable
-because `jarvis` is not on PATH. Next: commit, push and open PR #6.
+because `jarvis` is not on PATH. Implementation commit
+`03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
+`codex/ecosystem-mcp-task-list`; PR #6 is open and CI is pending.
