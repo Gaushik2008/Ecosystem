@@ -239,7 +239,7 @@ def checkpoint(wid, step, status, task_id=None):
             saved["finished_at"] = now
         saved.update(status=status, task_id=task_id or step.task_id or saved["task_id"],
                      platform=step.proposal.platform)
-        if status == "succeeded" and step.number == len(row["steps"]):
+        if status == "succeeded" and all(item["status"] == "succeeded" for item in row["steps"]):
             row["state"] = "succeeded"
         elif row["state"] == "cancelling":
             row["state"] = "cancelled"

@@ -368,3 +368,11 @@ preview confirms version 1 JSON includes `execution_order` and dependency
 edges; providers were unavailable so it remained a preview. PR #11 CI runs
 `49092596126` and `49092613659` passed Python 3.10–3.12, Node and portable
 checkpoint jobs on Windows/macOS.
+
+PR #11 merged to main as `9a96eb274592e5028a05628040a55754b5f23854`.
+Post-merge CI run `49093917691` passed. A post-merge review found that a DAG
+could be marked succeeded when the highest input-numbered step completed
+before its lower-numbered dependent. The checkpoint now requires every step
+to succeed before the workflow is terminal. The regression is covered; the
+220-test Python suite, six Node tests, compileall and diff checks pass. Wheel
+verification and CI for the correction are pending.

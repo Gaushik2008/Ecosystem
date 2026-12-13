@@ -147,3 +147,15 @@ post-merge main run `49090892316` passed.
   execution was not attempted because no provider was available.
 - Remote CI runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node,
   and portable checkpoint jobs on Windows/macOS.
+
+## DAG checkpoint terminal state follow-up
+
+- Added a regression that first failed because the workflow became `succeeded`
+  while a lower-ID dependent step remained to run.
+- Focused workflow/checkpoint tests: 28 passed; full Python suite: 220 passed.
+- Node adapter: 6 passed; compileall and diff checks passed.
+- Main post-merge CI for DAG commit `9a96eb274592e5028a05628040a55754b5f23854`
+  passed as run `49093917691`.
+- Wheel `jarvis_hub-0.2.0-py3-none-any.whl` built and passed isolated
+  `scripts/check_install.py`.
+- CI for this follow-up has not run yet.
