@@ -136,7 +136,8 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
                         if saved["status"] == "succeeded":
                             step.status, step.task_id = "succeeded", saved["task_id"]
                             step.completed_platform = saved["platform"]
-                        elif saved["status"] in UNCERTAIN and not reviewed:
+                        elif (saved["status"] in UNCERTAIN or
+                          (saved["status"] == "cancelled" and saved["started_at"])) and not reviewed:
                             raise ValueError("Inspect prior side effects before using --retry-reviewed.")
                 row.update(state="running", updated_at=_now())
             registered = True

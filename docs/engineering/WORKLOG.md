@@ -125,3 +125,13 @@ Full pytest passed 191 tests. CI passed for the stacked PR. `9fe8a29` added
 failed checkpoint registration cleanup and extra coverage.
 Remaining limits include OpenJarvis-only background launches, no recovery
 of prompts and no automatic retries. Next, expose event timing and status.
+
+### Cancellation safety follow-up
+
+Added a cancellation marker for foreground runs. Only the task owner observes
+it and terminates its own process group. Repeated cancellation is safe. A timeout
+now keeps the process leader unreaped while descendants may hold output pipes,
+then terminates the group. Workflow resume requires review after a cancelled,
+started step. Tests cover second-terminal cancellation and descendant pipes.
+The full suite passed 198 Python tests and six Node tests. Native Windows
+process handling remains unverified.

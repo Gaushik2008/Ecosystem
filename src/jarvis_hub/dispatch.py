@@ -17,7 +17,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 MAX_OUTPUT = 100_000
 _ENV_KEYS = ("PATH", "HOME", "USER", "LANG", "TERM", "SystemRoot", "USERPROFILE",
@@ -41,6 +41,7 @@ class LaunchPlan:
     verified: bool = True            # False = flags assumed, not confirmed on the real tool
 
     cwd: Optional[str] = None
+    cancelled: Optional[Callable[[], bool]] = field(default=None, repr=False)
 
     def to_dict(self) -> dict:
         """Public fields only. Keep SDK input and environment out of plans."""
@@ -60,6 +61,7 @@ class RunResult:
     ok: bool
     output: str
     note: str = ""
+    cancelled: bool = False
 
 
 def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> LaunchPlan:
@@ -122,7 +124,11 @@ def _write_input(stream, data: str) -> None:
         pass  # The child can fail before reading the prompt.
 
 
-def _communicate(proc: subprocess.Popen, prompt: Optional[str], timeout: float) -> tuple[str, str]:
+class _Cancelled(Exception):
+    pass
+
+
+def _communicate(proc: subprocess.Popen, prompt: Optional[str], timeout: float, cancelled=None) -> tuple[str, str]:
     out, err = [], []
     workers = [threading.Thread(target=_drain, args=(proc.stdout, MAX_OUTPUT, out), daemon=True),
                threading.Thread(target=_drain, args=(proc.stderr, 2000, err), daemon=True)]
@@ -132,18 +138,33 @@ def _communicate(proc: subprocess.Popen, prompt: Optional[str], timeout: float) 
     try:
         for worker in workers:
             worker.start()
-        proc.wait(timeout=timeout)
+        # Keep the group leader unreaped until inherited pipes close.
         for worker in workers:
-            worker.join(max(0, deadline - time.monotonic()))
-            if worker.is_alive():
-                raise subprocess.TimeoutExpired(proc.args, timeout)
+            while worker.is_alive():
+                if cancelled and cancelled():
+                    raise _Cancelled
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
+                worker.join(min(left, 0.1))
+        while proc.returncode is None:
+            if cancelled and cancelled():
+                raise _Cancelled
+            try:
+                proc.wait(timeout=max(0, min(0.1, deadline - time.monotonic())))
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
     except BaseException:
         # The agent may have launched tools which still hold the pipes open.
         try:
-            if os.name == "posix":
-                os.killpg(proc.pid, signal.SIGKILL)
-            else:
-                proc.kill()
+            if proc.returncode is None:
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGTERM)
+                    time.sleep(0.25)
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
         except ProcessLookupError:
             pass
         proc.wait()
@@ -166,13 +187,17 @@ def run_plan(plan: LaunchPlan, cwd: Optional[str] = None, timeout: float = 600) 
     if not os.path.isdir(workdir):
         return RunResult(False, "", f"Working directory does not exist: {workdir}")
     try:
+        if plan.cancelled and plan.cancelled():
+            raise _Cancelled
         proc = subprocess.Popen(
             [os.path.abspath(exe), *plan.argv[1:]],
             stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
             cwd=workdir, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
         )
-        out, err = _communicate(proc, plan.stdin, timeout)
+        out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
+    except _Cancelled:
+        return RunResult(False, "", "Cancelled by request.", cancelled=True)
     except subprocess.TimeoutExpired:
         return RunResult(False, "", f"Timed out after {timeout}s.")
     except (OSError, ValueError) as exc:

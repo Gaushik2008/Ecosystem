@@ -40,7 +40,8 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
             confirmed = yes or input("").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):
             confirmed = False
-        if (not confirmed or (before_run and not before_run(task_id))
+        plan.cancelled = tasks.cancellation_path(task_id).exists
+        if (not confirmed or plan.cancelled() or (before_run and not before_run(task_id))
                 or tasks.binding(task_id, *parameters()) != digest):
             tasks.transition(task_id, "cancelled")
             return task_id, "cancelled", None
@@ -51,6 +52,9 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         except KeyboardInterrupt:
             tasks.transition(task_id, "interrupted", digest=digest)
             return task_id, "interrupted", None
+        if result.cancelled:
+            tasks.transition(task_id, "cancelled", digest=digest)
+            return task_id, "cancelled", None
         if require_output and result.ok and not result.output.strip():
             result = RunResult(False, "", "Empty response from runner.")
         state = "succeeded" if result.ok else "failed"
@@ -185,7 +189,9 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "supervisor" or (a.cmd == "tasks" and a.task_action in ("submit", "cancel")):
         try:
-            result = supervisor.command(a)
+            result = tasks.request_cancel(a.id) if a.cmd == "tasks" and a.task_action == "cancel" else None
+            if result is None:
+                result = supervisor.command(a)
             print(json.dumps(result, indent=2))
             return 0
         except (OSError, ValueError) as exc:

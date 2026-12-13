@@ -136,3 +136,10 @@ def test_resume_keeps_original_successful_platform_when_routing_changes(calls, m
     assert first["status"] == "succeeded" and first["platform"] == "openjarvis"
     assert first["plan"] is None and second["status"] == "unavailable"
     assert calls == STEPS[:1]
+
+
+def test_cancelled_running_step_requires_review(calls, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: RunResult(False, "", cancelled=True))
+    wid = run(capsys, 1)
+    assert cli.main(["workflows", "resume", wid, *STEPS]) == 1
+    assert "retry-reviewed" in capsys.readouterr().err

@@ -8,5 +8,5 @@
 3. Validate the Freebuff MCP configuration with the actual host version. Keep
    account-backed execution separate from offline CI and obtain a cost budget first.
 4. Evaluate cooperative cancellation for foreground jobs across terminals.
-   A future supervisor must prove ownership before stopping work. Keep DO.IT
+   Keep DO.IT
    as a manual handoff pending a documented inbound API.

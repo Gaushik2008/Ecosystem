@@ -223,3 +223,12 @@ Full pytest passed 191 tests. CI passed for the stacked PR. `9fe8a29` added
 failed checkpoint registration cleanup and extra coverage.
 Remaining limits include OpenJarvis-only background launches, no recovery
 of prompts and no automatic retries. Next, expose event timing and status.
+
+## Engine Phase 2 follow-up — foreground cancellation and process cleanup
+
+The owner can now observe a cancellation marker and stop its own process group.
+`tasks cancel ID` requests cancellation for foreground and background history.
+Approval and per-step consent remain required. Timeout cleanup keeps the group
+leader unreaped until inherited output pipes close, then terminates descendants.
+Cancelled in-flight workflow steps require review before retry. Full pytest
+passed 198 tests, Node passed six, and compileall plus diff checks passed.
