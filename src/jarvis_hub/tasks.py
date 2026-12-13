@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
 import re
 import secrets
+import stat
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -197,6 +199,40 @@ def request_cancel(task_id):
 
 def list_tasks():
     return list(reversed(_history()))
+
+
+def snapshot_tasks():
+    """Read task history without persisting recovery transitions."""
+    records = json.loads(json.dumps(_load()["tasks"]))
+    lock_dir = _path().parent / "task-locks"
+    try:
+        dir_info = lock_dir.lstat()
+        dir_safe = (stat.S_ISDIR(dir_info.st_mode)
+                    and (os.name != "posix" or (dir_info.st_uid == os.getuid() and not dir_info.st_mode & 0o077)))
+    except OSError:
+        dir_safe = False
+    for item in records:
+        if item["state"] in TERMINAL:
+            continue
+        lock_path = lock_dir / f"{item['id']}.lock"
+        try:
+            if not dir_safe:
+                item["ownership_unverified"] = True
+                continue
+            info = lock_path.lstat()
+            if (not stat.S_ISREG(info.st_mode)
+                    or (os.name == "posix" and info.st_uid != os.getuid())):
+                item["ownership_unverified"] = True
+                continue
+            with writer_lock(lock_path):
+                item.update(state="interrupted", updated_at=_now(), recovery_pending=True)
+        except LockBusy:
+            continue
+        except FileNotFoundError:
+            item.update(state="interrupted", updated_at=_now(), recovery_pending=True)
+        except OSError:
+            item["ownership_unverified"] = True
+    return list(reversed(records))
 
 
 def get(task_id):

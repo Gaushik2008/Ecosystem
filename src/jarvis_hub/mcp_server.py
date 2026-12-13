@@ -1,6 +1,6 @@
 """Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), standard library only.
 
-Exposes read-only planning and status tools plus explicitly approved execution.
+Exposes read-only planning, task/workflow status tools and explicitly approved execution.
 `platform_run` executes external programs, so it refuses unless BOTH the call has
 `confirm: true` AND the server was started with JARVIS_HUB_ALLOW_RUN=1.
 """
@@ -74,6 +74,12 @@ TOOLS = [
         "annotations": {"readOnlyHint": True},
     },
     {
+        "name": "task_list",
+        "description": "List safe foreground and background task history without changing task state.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "workflow_plan",
         "description": "Preview dependencies and suggested platforms for a goal offline. Never executes.",
         "inputSchema": {"type": "object", "properties": {
@@ -117,6 +123,19 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
                 return _text("Invalid status arguments.", True)
         except (OSError, ValueError):
             return _text("Supervisor state unavailable.", True)
+        return {**_text(json.dumps(result)), "structuredContent": result}
+    if name == "task_list":
+        if args:
+            return _text("task_list accepts no arguments.", True)
+        from jarvis_hub import supervisor, tasks
+        try:
+            foreground = tasks.snapshot_tasks()
+            for row in foreground:
+                row.pop("approval_digest", None)
+            result = {"version": 1, "foreground": foreground,
+                      "background": supervisor.snapshot()}
+        except (OSError, ValueError):
+            return _text("Task history unavailable.", True)
         return {**_text(json.dumps(result)), "structuredContent": result}
     if name == "workflow_plan":
         if set(args) != {"goal"}:

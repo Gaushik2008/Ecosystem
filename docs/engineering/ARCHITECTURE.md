@@ -32,3 +32,9 @@ authenticated checkpoint ledger. They omit the HMAC binding and return only
 metadata. For stale active workflows, the response probes the existing owner
 lock and reports interruption in a copied response without persisting recovery
 changes. `workflow_plan` remains preview-only.
+
+MCP `task_list` returns separate foreground and background arrays. Foreground
+records are read from the validated local ledger; the response strips the
+approval digest and reports abandoned ownership from a copied snapshot.
+Inspection does not write recovery transitions, and neither task nor workflow
+status tools can execute or cancel work.

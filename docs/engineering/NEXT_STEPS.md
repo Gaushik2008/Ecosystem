@@ -19,3 +19,5 @@
 7. Install OpenJarvis on a disposable host and exercise workflow checkpoint
    discovery/status through its MCP client. The host used for the latest checks
    had no `jarvis` executable.
+8. Verify the expanded eleven-tool set through a live OpenJarvis MCP client when
+   available; current local MCP and wheel protocol checks are deterministic.
