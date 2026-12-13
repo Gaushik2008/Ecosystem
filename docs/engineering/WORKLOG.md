@@ -224,3 +224,34 @@ because `jarvis` is not on PATH. Implementation commit
 `03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
 `codex/ecosystem-mcp-task-list`; PR #6 is open. CI run `49088270349` passed all
 six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.
+# Phase III — background queue priority
+
+**Objective:** Make approved background work schedulable by bounded priority
+without losing compatibility with existing local history or durable queue data.
+
+**Implementation:** Added `--priority 0..9` to `tasks submit` (default 0).
+Queued work is scheduled by descending priority with submission order retained
+within a priority. History is now version 2. Valid version 1 history and old
+durable payload records migrate using priority 0. Priority only affects queue
+order; the existing provider/task/directory/timeout approval validation remains
+in force.
+
+**Files:** `supervisor.py`, `tests/test_supervisor.py`, `README.md`,
+`DEVELOPMENT_STATUS.md`, and engineering architecture, plan, security, next-step,
+test-report and worklog documents.
+
+**Verification:** `rtk proxy python3 -m pytest -q tests/test_supervisor.py` —
+15 passed. Full `rtk proxy python3 -m pytest -q` — 209 passed. `rtk node --test
+tests/freebuff.test.mjs` — 6 passed. `rtk proxy python3 -m compileall -q src`,
+`rtk git diff --check`, wheel build, and `scripts/check_install.py` against the
+newly built 0.2.0 wheel all passed. CI and PR are pending.
+
+**Security/compatibility:** Priority is integer-bounded, exact-type checked in
+persisted records, and does not authorize execution. Legacy local files migrate
+to the least-privileged normal priority. Started work remains non-replayable.
+No new dependency or provider capability was introduced.
+
+**Limitations / next:** This only prioritizes the existing POSIX OpenJarvis
+background queue; it does not provide priority across providers or workflows.
+Push the branch, open a PR against `main`, observe CI, then merge only if all
+quality gates pass.

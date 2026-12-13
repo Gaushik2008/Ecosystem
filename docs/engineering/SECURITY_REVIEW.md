@@ -44,3 +44,8 @@ MCP `task_list` returns foreground/background task metadata only. It omits the
 approval digest and raw prompt, rejects nonempty arguments, and does not write
 stale-run recovery status. Ownership can be reported as `ownership_unverified`
 when a lock file cannot be trusted; the read tool never signals a PID.
+
+Queue priority is bounded to integer values 0–9 and defaults to 0. It affects
+scheduling only; approval still verifies the execution parameters. Persisted
+records validate exact types and bounds. Legacy records receive the default
+priority 0. Priority cannot change process permissions or bypass approval.

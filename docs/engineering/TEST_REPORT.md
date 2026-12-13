@@ -86,3 +86,16 @@ Final task-list verification: 43 focused MCP/task tests and 206 Python tests
 passed; Node passed six. Compileall, `py_compile` for modified integration
 scripts, `git diff --check`, wheel build and wheel install smoke all passed.
 Live OpenJarvis was not run because its executable is absent.
+# Queue priority verification (2026-12-13)
+
+- Focused supervisor suite: 15 passed.
+- Full Python suite: 209 passed.
+- Freebuff Node adapter suite: 6 passed.
+- `python -m compileall -q src`: passed.
+- `git diff --check`: passed.
+- Wheel build: `jarvis_hub-0.2.0-py3-none-any.whl` built successfully.
+- Isolated installation smoke against that wheel: passed CLI, package asset,
+  dependency, storage and MCP checks.
+- Remote CI: pending PR.
+- Live OpenJarvis execution: unverified; the executable is unavailable in this
+  environment. Native background execution outside POSIX remains unverified.

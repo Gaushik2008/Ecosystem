@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import uuid
 
 import pytest
 
@@ -61,8 +62,9 @@ def hub(client):
         eventually(lambda: invoke("supervisor", "status")["running"], False)
 
 
-def submit(hub, prompt, timeout=10, durable=False):
-    args = ["tasks", "submit", "--platform", "openjarvis", "--approve", "--timeout", str(timeout)]
+def submit(hub, prompt, timeout=10, durable=False, priority=0):
+    args = ["tasks", "submit", "--platform", "openjarvis", "--approve", "--timeout", str(timeout),
+            "--priority", str(priority)]
     if durable:
         args.append("--persist-payload")
     return hub(*args, prompt)["id"]
@@ -155,9 +157,10 @@ def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
             first = submit(hub, "wait for shutdown")
             calls = tmp_path / "calls"
             eventually(lambda: calls.exists() and calls.stat().st_size > 0, True)
-            second = submit(hub, "compare durable-example-72", durable=True)
+            second = submit(hub, "compare durable-example-72", durable=True, priority=7)
             payload_file = tmp_path / "state" / "supervisor" / "payloads.json"
             assert hub("tasks", "show", second)["state"] == "queued"
+            assert hub("tasks", "show", second)["priority"] == 7
             assert payload_file.exists()
             assert b"durable-example-72" in payload_file.read_bytes()
             assert payload_file.stat().st_mode & 0o077 == 0
@@ -176,6 +179,7 @@ def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
     eventually(released, True)
     assert hub("tasks", "show", first)["state"] == "interrupted"
     assert hub("tasks", "show", second)["state"] == "queued"
+    assert hub("tasks", "show", second)["priority"] == 7
     try:
         hub("supervisor", "start")
         eventually(lambda: hub("tasks", "show", second)["state"], "succeeded")
@@ -202,6 +206,30 @@ def test_submission_policy_and_changed_limits(hub, client, tmp_path):
     assert hub("tasks", "list") == []
     assert not (tmp_path / "state" / "supervisor" / "payloads.json").exists()
     assert not (tmp_path / "calls").exists()
+
+
+def test_higher_priority_queued_task_runs_first(client, tmp_path):
+    hub, _ = client
+    order = tmp_path / "priority-order"
+    (tmp_path / "jarvis").write_text(
+        f"#!{sys.executable}\nimport sys,time\n"
+        f"prompt=sys.argv[-1]\n"
+        f"if prompt.startswith('wait'):\n time.sleep(30)\n"
+        f"else:\n open({str(order)!r},'a').write(prompt+'\\n')\n")
+    try:
+        hub("supervisor", "start")
+        blocker = submit(hub, "wait for priority scheduler")
+        eventually(lambda: hub("tasks", "show", blocker)["state"], "running")
+        low = submit(hub, "low-priority-example", priority=1)
+        high = submit(hub, "high-priority-example", priority=9)
+        assert hub("tasks", "show", high)["priority"] == 9
+        assert hub("tasks", "show", low)["priority"] == 1
+        hub("tasks", "cancel", blocker)
+        eventually(lambda: hub("tasks", "show", low)["state"], "succeeded")
+        eventually(lambda: hub("tasks", "show", high)["state"], "succeeded")
+        assert order.read_text().splitlines() == ["high-priority-example", "low-priority-example"]
+    finally:
+        hub("supervisor", "stop")
 
 
 def test_same_workspace_waits_and_changed_provider_blocks(client, tmp_path):
@@ -245,11 +273,51 @@ def test_history_failure_preserves_unknown_format(tmp_path):
     folder = supervisor.directory()
     folder.mkdir(mode=0o700)
     path = folder / "history.json"
-    data = b'{"version":2,"tasks":[]}'
+    data = b'{"version":3,"tasks":[]}'
     path.write_bytes(data)
     with pytest.raises(ValueError, match="Invalid supervisor history"):
         supervisor.Queue(1)
     assert path.read_bytes() == data
+
+
+def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
+    from jarvis_hub import supervisor
+    task_id = str(uuid.uuid4())
+    states = ["submitted", "approved", "queued", "running", "succeeded"]
+    events = [{"state": state, "at": float(index + 1)} for index, state in enumerate(states)]
+    row = {"id": task_id, "platform": "openjarvis", "state": "succeeded",
+           "created_at": 1.0, "updated_at": 5.0, "events": events, "timeout": 120}
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    path = folder / "history.json"
+    path.write_text(json.dumps({"version": 1, "tasks": [row]}))
+    assert supervisor.history()[0]["priority"] == 0
+    supervisor.Queue(1)
+    migrated = json.loads(path.read_text())
+    assert migrated["version"] == 2
+    assert migrated["tasks"][0]["priority"] == 0
+
+
+def test_pre_priority_durable_payload_migrates_without_losing_queued_work(tmp_path):
+    from jarvis_hub import supervisor
+    task_id = str(uuid.uuid4())
+    events = [{"state": state, "at": float(index + 1)}
+              for index, state in enumerate(("submitted", "approved", "queued"))]
+    row = {"id": task_id, "platform": "openjarvis", "state": "queued",
+           "created_at": 1.0, "updated_at": 3.0, "events": events, "timeout": 120}
+    request = {"op": "submit", "platform": "openjarvis", "approve": True, "task": "compare tools",
+               "cwd": str(tmp_path), "timeout": 120, "binding": "0" * 64, "durable": True}
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    (folder / "history.json").write_text(json.dumps({"version": 1, "tasks": [row]}))
+    payload_path = folder / "payloads.json"
+    payload_path.write_text(json.dumps({"version": 1, "payloads": {task_id: request}}))
+    payload_path.chmod(0o600)
+    queue = supervisor.Queue(1)
+    assert queue.pending[task_id]["priority"] == 0
+    assert queue.rows[0]["priority"] == 0
+    payloads = json.loads(payload_path.read_text())
+    assert payloads["payloads"][task_id]["priority"] == 0
 
 
 def test_malformed_durable_payloads_fail_closed_and_are_preserved(tmp_path, monkeypatch):
