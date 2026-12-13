@@ -179,3 +179,6 @@ Files changed: `supervisor.py`, `tests/test_supervisor.py`, `README.md`,
 `git diff --check`, wheel build and actual wheel installation smoke passed.
 Durability is opt-in and does not provide exactly-once execution or resumption
 of work that has started. Next: commit and open a new PR against main.
+
+Implementation commit `285155d6fc3b822f58958b6675e69b3138163253` is pushed to
+`codex/ecosystem-durable-queue-v03`. PR and remote CI status are pending.
