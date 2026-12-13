@@ -2,9 +2,10 @@
 
 1. Verify workflow cancellation with a disposable subprocess on native Windows
    and macOS before claiming those hosts can cancel live foreground agents.
-2. Persist workflow plans and integrate validated goal plans with execution.
-   Current dependency graphs are supplied directly through the CLI; execution
-   remains sequential because steps share a workspace.
+2. Persist planner-generated workflow plans for later inspection. `goal
+   execute` now converts the deterministic supported templates into the
+   checkpointed runner; execution remains sequential because steps share a
+   workspace.
 3. Consider transactional metadata/payload storage for durable queue recovery.
    The current separate files fail closed when a crash leaves inconsistent
    queued metadata and payloads; started work is never replayed.

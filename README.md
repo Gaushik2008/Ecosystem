@@ -398,6 +398,23 @@ quoted runner results go to stderr. Reports can contain task text and paths.
 Keep them private.
 Keyword sensitivity detection can miss sensitive information.
 
+### Execute an approved goal plan
+
+For supported research and software goals, Ecosystem can generate its offline
+step template and pass it to the same bounded workflow runner:
+
+```bash
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub goal execute --cwd ~/my-project \
+  "Build a parser and add regression tests"
+```
+
+The generated graph is printed first. Each external step still shows its actual
+provider launch plan and asks for separate confirmation. The original goal is
+included in each generated step so the work remains specific. Workflow history
+stores only its existing keyed approval binding and safe step metadata; it does
+not persist the goal text or provider output. Private and manual desktop
+handoff goals remain preview-only. Use `goal plan` to inspect without launching.
+
 ### Inspect previous runs
 
 The foreground `run` command asks before it starts work and records a safe local

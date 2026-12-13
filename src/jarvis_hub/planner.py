@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import uuid
@@ -35,6 +36,8 @@ def plan(goal: str) -> dict:
             candidates = ["desktop_assistant"]
         elif action == "local_only":
             candidates = ["openjarvis"]
+        if goal is not None and action == "propose":
+            description = f"{description} Goal: {goal}"
         steps.append({"id": name, "description": description, "depends_on": list(dependencies),
                       "capabilities": sorted(rec.analysis.needs), "platform": candidates[0],
                       "alternatives": candidates[1:], "risk": risk, "action": action,
@@ -77,6 +80,32 @@ def plan(goal: str) -> dict:
             "availability_checked": False}
 
 
+def execute(goal: str, cwd: str, *, as_json: bool, launch) -> int:
+    """Run an offline goal template through the existing per-step approval flow."""
+    from jarvis_hub.workflow import workflow
+
+    try:
+        preview = plan(goal)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    if any(step["action"] != "propose" for step in preview["steps"]):
+        print("This goal requires a local-only or manual handoff path; use `goal plan`.",
+              file=sys.stderr)
+        return 2
+
+    identifiers = {step["id"]: index for index, step in enumerate(preview["steps"], 1)}
+    inputs = [step["description"] for step in preview["steps"]]
+    dependencies = []
+    for index, step in enumerate(preview["steps"], 1):
+        if step["depends_on"]:
+            prerequisites = ",".join(str(identifiers[item]) for item in step["depends_on"])
+            dependencies.append(f"{index}={prerequisites}")
+    print(render(preview), file=sys.stderr)
+    return workflow(inputs, cwd, execute=True, as_json=as_json, launch=launch,
+                     dependencies=dependencies)
+
+
 def render(preview: dict) -> str:
     lines = [f"Goal preview {preview['workflow_id']}", preview["goal"] or "[private]",
              "Each launch needs approval. Platform availability has not been checked."]
@@ -89,12 +118,20 @@ def render(preview: dict) -> str:
 
 def register(sub):
     goal = sub.add_parser("goal", help="preview a goal as an offline dependency graph")
-    preview = goal.add_subparsers(required=True).add_parser("plan", help="plan only, never launch")
+    commands = goal.add_subparsers(dest="goal_action", required=True)
+    preview = commands.add_parser("plan", help="plan only, never launch")
     preview.add_argument("goal")
     preview.add_argument("--json", action="store_true", help="include alternatives and execution limits")
+    run = commands.add_parser("execute", help="execute generated agent steps with individual approval")
+    run.add_argument("goal")
+    run.add_argument("--cwd", default=os.getcwd())
+    run.add_argument("--json", action="store_true", help="emit safe workflow progress JSON")
 
 
 def command(args) -> int:
+    if args.goal_action == "execute":
+        from jarvis_hub.cli import _foreground
+        return execute(args.goal, args.cwd, as_json=args.json, launch=_foreground)
     try:
         preview = plan(args.goal)
     except ValueError as exc:

@@ -4,6 +4,7 @@ import uuid
 import pytest
 
 from jarvis_hub import cli, mcp_server, planner, router
+from jarvis_hub.dispatch import RunResult
 from jarvis_hub.profiles import DEFAULT_PROFILES
 
 
@@ -45,6 +46,45 @@ def test_private_and_desktop_goals_have_no_automatic_path(capsys):
     assert step["action"] == "local_only" and not step["alternatives"]
     assert cli.main(["goal", "plan", "open Spotify"]) == 0
     assert "DO.IT manually" in capsys.readouterr().out
+
+
+def test_goal_execute_reuses_approved_workflow_and_dependencies(monkeypatch, capsys, tmp_path):
+    goal = "Build a parser and add regression tests"
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr(router, "default_probes", lambda: {
+        "openjarvis": lambda: True, "claude_code_fcc": lambda: True})
+    monkeypatch.setattr("jarvis_hub.delegate.sdk_ready", lambda: False)
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    launched = []
+
+    def runner(plan, **kwargs):
+        launched.append(plan.argv[-1])
+        return RunResult(True, "fixture result")
+
+    monkeypatch.setattr(cli, "run_plan", runner)
+    assert cli.main(["goal", "execute", "--json", "--cwd", str(tmp_path), goal]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["preview"] is False
+    assert report["execution_order"] == [1, 2, 3, 4, 5]
+    assert [step["status"] for step in report["steps"]] == ["succeeded"] * 5
+    assert all(goal in task for task in launched)
+    assert len(launched) == 5
+    assert goal not in (tmp_path / "workflows.json").read_text()
+
+
+@pytest.mark.parametrize("goal", ["Fix confidential billing case42", "Open Spotify and play music"])
+def test_goal_execute_rejects_private_and_manual_handoff_plans(monkeypatch, capsys, goal):
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: pytest.fail("must not launch"))
+    assert cli.main(["goal", "execute", goal]) == 2
+    assert "goal plan" in capsys.readouterr().err
+
+
+def test_goal_execute_still_requires_run_opt_in(monkeypatch, capsys):
+    monkeypatch.delenv("JARVIS_HUB_ALLOW_RUN", raising=False)
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: pytest.fail("must not launch"))
+    assert cli.main(["goal", "execute", "Build a parser"]) == 2
+    assert "JARVIS_HUB_ALLOW_RUN=1" in capsys.readouterr().err
 
 
 def test_research_preview_over_mcp(monkeypatch):

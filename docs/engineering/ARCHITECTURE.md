@@ -74,3 +74,11 @@ highest input step ID may complete before another dependent step in a DAG.
 
 
 Authenticated workflow checkpoint rows are checked against the bounded version 1 schema before recovery, display, or resume; malformed records fail closed.
+
+`goal execute` translates the deterministic offline planner's supported
+software/research template into the existing foreground workflow runner. It
+maps named dependencies to stable step IDs and includes the original goal in
+each generated step. Each launch still goes through provider readiness,
+approval, task history and workflow checkpoints. Private and manual-handoff
+plans are refused by the execution path; `goal plan` and MCP `workflow_plan`
+remain preview-only.
