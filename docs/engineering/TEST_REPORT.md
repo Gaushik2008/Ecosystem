@@ -145,4 +145,5 @@ post-merge main run `49090892316` passed.
 - Wheel build and isolated installation smoke passed.
 - CLI DAG preview returned `execution_order` and dependency metadata. Agent
   execution was not attempted because no provider was available.
-- Remote CI: pending.
+- Remote CI runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node,
+  and portable checkpoint jobs on Windows/macOS.

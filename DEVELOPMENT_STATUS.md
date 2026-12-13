@@ -365,5 +365,6 @@ failure was an MCP checkpoint fixture missing the new dependency field; the
 fixture was corrected and the full rerun passed. Node adapter (6), compileall,
 diff checks, wheel build and isolated wheel installation pass. A local DAG
 preview confirms version 1 JSON includes `execution_order` and dependency
-edges; providers were unavailable so it remained a preview. Remote CI is
-pending on `codex/ecosystem-workflow-dag-v03`.
+edges; providers were unavailable so it remained a preview. PR #11 CI runs
+`49092596126` and `49092613659` passed Python 3.10–3.12, Node and portable
+checkpoint jobs on Windows/macOS.

@@ -318,5 +318,7 @@ first full-suite run had one fixture failure because a mocked checkpoint step
 lacked `depends_on`; updating the fixture resolved it. The full rerun passes
 220 tests. Node passed six; compileall, diff checks, wheel build and isolated
 wheel install passed. A local CLI DAG preview returned `execution_order` and
-edge metadata; no providers were available, so execution was not attempted.
-Remote CI remains pending. Next: push and open a PR.
+edge metadata; no providers were available, so execution was not attempted. CI
+runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node and portable
+checkpoint jobs on Windows/macOS. Next: record the run and merge after final
+review.

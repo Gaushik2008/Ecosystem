@@ -34,4 +34,4 @@ and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.
 - [x] Add read-only workflow state watching.
 - [x] Verify full suite, package installation and CI for workflow watching.
 - [x] Execute user-supplied workflow dependency graphs in stable topological order.
-- [ ] Verify broad tests, package installation and remote CI for DAG execution.
+- [x] Verify broad tests, package installation and remote CI for DAG execution.
