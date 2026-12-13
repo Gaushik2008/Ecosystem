@@ -202,6 +202,23 @@ def test_history_failure_preserves_unknown_format(tmp_path):
     assert path.read_bytes() == data
 
 
+def test_provider_launcher_exit_stops_its_remaining_process_group(client, tmp_path):
+    hub, env = client
+    marker = tmp_path / "orphan"
+    child = f"import time; time.sleep(1); open({str(marker)!r}, 'w').close()"
+    (tmp_path / "jarvis").write_text(
+        f"#!{sys.executable}\nimport subprocess,sys\n"
+        f"subprocess.Popen([sys.executable,'-c',{child!r}])\n")
+    try:
+        hub("supervisor", "start")
+        task_id = submit(hub, "compare tools")
+        eventually(lambda: hub("tasks", "show", task_id)["state"], "succeeded")
+        time.sleep(1.2)
+        assert not marker.exists()
+    finally:
+        hub("supervisor", "stop")
+
+
 def test_foreground_cancel_from_second_terminal_without_daemon(client, tmp_path):
     hub, env = client
     with subprocess.Popen([sys.executable, "-m", "jarvis_hub", "run", "--platform", "openjarvis",

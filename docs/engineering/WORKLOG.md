@@ -145,3 +145,14 @@ and `scripts/check_install.py` passed. OpenJarvis and FCC isolated integrations
 passed. Four separate-process supervisor checks passed, including cancellation,
 timeout, unrelated process safety and no replay after daemon loss. PR #2 remains
 stacked on open PR #1. Next, review approval policy and merge ordering.
+
+## Phase III security review fix — worker descendants
+
+On the rebased PR #3 branch, a disposable provider launcher exposed a cleanup
+gap. The worker reaped a launcher that exited before its same-group child,
+leaving that child running. Worker completion now uses POSIX `waitid(...,
+WNOWAIT)` to retain the leader identity until group termination finishes.
+Added a regression test proving the descendant cannot create a delayed marker.
+Focused supervisor tests passed nine. Full pytest passed 199 tests, Node six,
+compileall and diff checks passed. The new rebase CI run is required before
+merge. No automatic replay or persisted task payload was added.

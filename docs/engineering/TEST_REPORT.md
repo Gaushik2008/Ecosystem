@@ -39,3 +39,7 @@ Loopback fixture tests require local socket permission. A sandboxed full test ru
   timeout, unrelated process safety, restart and no replay.
 - CI run `49078665446` passed Python 3.10–3.12, Node 22, Windows checkpoints
   and macOS checkpoints.
+
+On the rebased branch, the full suite passed 199 Python tests after adding a
+provider launcher descendant cleanup regression. The focused supervisor suite
+passed nine cases.

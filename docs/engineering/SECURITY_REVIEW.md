@@ -16,3 +16,7 @@ Runner responses are JSON-quoted on stderr and never parsed as actions.
 A later agent can still read files written by an earlier one. Review the
 working directory before approving further work. The status code in history
 is the hub outcome (0 or 1), not the underlying provider process code.
+
+The background worker now observes launcher exit without reaping the leader.
+It terminates the process group before collecting the leader, preventing a
+same-group descendant from outliving a completed task or reusing the leader PID.

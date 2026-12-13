@@ -240,3 +240,11 @@ Windows/macOS checkpoint tests. Fresh wheel installation, OpenJarvis fixture
 integration, FCC isolated integration and four separate-process supervisor
 scenarios passed. The work remains unmerged pending PR #1 and review. Background
 execution currently supports OpenJarvis on POSIX only.
+
+## Phase III review fix — preserve worker process identity
+
+Review found that a provider launcher could exit while a child in its process
+group continued running. The worker now observes launcher exit without reaping
+it, terminates the entire group, then collects the leader. A disposable
+launcher-plus-descendant regression test passes. The fresh suite passes 199
+Python tests and six Node tests.

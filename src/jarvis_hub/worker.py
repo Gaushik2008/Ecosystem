@@ -50,13 +50,16 @@ def run():
                              stderr=subprocess.DEVNULL, start_new_session=True)
     deadline = time.monotonic() + request["timeout"]
     try:
-        while child.poll() is None:
+        while True:
             left = deadline - time.monotonic()
             if left <= 0:
                 return 3
             if select.select([0], [], [], min(left, 0.05))[0]:
                 return 2
-        return 0 if child.returncode == 0 else 1
+            # WNOWAIT keeps the leader PID reserved while descendants are cleaned up.
+            result = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if result is not None:
+                return 0 if result.si_code == os.CLD_EXITED and result.si_status == 0 else 1
     finally:
         # Keep the group leader unreaped until escalation ends so its PID cannot be reused.
         if child.returncode is None:
