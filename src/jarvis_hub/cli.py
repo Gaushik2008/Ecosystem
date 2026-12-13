@@ -27,7 +27,7 @@ def _snippet(kind: str) -> str:
     raise SystemExit(f"unknown config target: {kind}")
 
 
-def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False):
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout])
@@ -40,7 +40,9 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
             confirmed = yes or input("").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):
             confirmed = False
-        if not confirmed or tasks.binding(task_id, *parameters()) != digest:
+        plan.cancelled = tasks.cancellation_path(task_id).exists
+        if (not confirmed or plan.cancelled() or (before_run and not before_run(task_id))
+                or tasks.binding(task_id, *parameters()) != digest):
             tasks.transition(task_id, "cancelled")
             return task_id, "cancelled", None
         tasks.transition(task_id, "approved", digest=digest)
@@ -50,6 +52,9 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         except KeyboardInterrupt:
             tasks.transition(task_id, "interrupted", digest=digest)
             return task_id, "interrupted", None
+        if result.cancelled:
+            tasks.transition(task_id, "cancelled", digest=digest)
+            return task_id, "cancelled", None
         if require_output and result.ok and not result.output.strip():
             result = RunResult(False, "", "Empty response from runner.")
         state = "succeeded" if result.ok else "failed"
@@ -62,6 +67,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    from jarvis_hub import planner, checkpoints, supervisor
+    checkpoints.register(sub)
+    planner.register(sub)
     r = sub.add_parser("recommend", help="rank platforms for a task (read-only)")
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
@@ -84,6 +92,7 @@ def main(argv=None) -> int:
     t = sub.add_parser("tasks", help="inspect safe local execution history")
     t.add_argument("--json", action="store_true")
     ta=t.add_subparsers(dest="task_action", required=True)
+    supervisor.register(sub, ta)
     listing=ta.add_parser("list", help="list recent tasks")
     listing.add_argument("--json", action="store_true")
     show=ta.add_parser("show", help="show a task record")
@@ -139,6 +148,10 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "workflows":
+        return checkpoints.command(a, _foreground)
+    if a.cmd == "goal":
+        return planner.command(a)
     if a.cmd == "feedback":
         try:
             if a.action == "record":
@@ -174,9 +187,25 @@ def main(argv=None) -> int:
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
+    if a.cmd == "supervisor" or (a.cmd == "tasks" and a.task_action in ("submit", "cancel")):
+        try:
+            result = tasks.request_cancel(a.id) if a.cmd == "tasks" and a.task_action == "cancel" else None
+            if result is None:
+                result = supervisor.command(a)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (OSError, ValueError) as exc:
+            print(f"Supervisor request failed. {exc}", file=sys.stderr)
+            return 1
     if a.cmd == "tasks":
         try:
-            record = tasks.list_tasks() if a.task_action == "list" else tasks.get(a.id)
+            if a.task_action == "watch":
+                return supervisor.watch(a.id)
+            background = supervisor.snapshot()
+            if a.task_action == "list":
+                record = list(reversed(background)) + tasks.list_tasks()
+            else:
+                record = next((r for r in background if r["id"] == a.id), None) or tasks.get(a.id)
             if a.task_action == "show" and record is None:
                 print("Task not found.", file=sys.stderr)
                 return 1
@@ -184,7 +213,7 @@ def main(argv=None) -> int:
                 "\n".join(f"{x['id']}  {x['state']}  {x['platform']}  {x['updated_at']}" for x in record)
                 if a.task_action == "list" else
                 f"{record['id']}\nState: {record['state']}\nPlatform: {record['platform']}\n"
-                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record['exit_code']}\n"
+                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record.get('exit_code', 'unavailable')}\n"
                 "Task text, working directory and output are not stored."))
             return 0
         except (OSError, ValueError) as exc:

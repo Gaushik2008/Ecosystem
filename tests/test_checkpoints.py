@@ -1,0 +1,145 @@
+import json
+
+import pytest
+
+from jarvis_hub import checkpoints, cli, router
+from jarvis_hub.dispatch import RunResult
+
+STEPS = ["compare parser tools", "implement code"]
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    monkeypatch.setattr(router, "default_probes", lambda: {"openjarvis": lambda: True})
+    monkeypatch.setattr("jarvis_hub.delegate.sdk_ready", lambda: False)
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    seen = []
+
+    def runner(plan, **kwargs):
+        seen.append(plan.argv[-1])
+        return RunResult(True, "provider response")
+
+    monkeypatch.setattr(cli, "run_plan", runner)
+    return seen
+
+
+def run(capsys, code):
+    assert cli.main(["workflow", "--execute", "--json", *STEPS]) == code
+    return json.loads(capsys.readouterr().out)["workflow_id"]
+
+
+def test_resume_requires_original_inputs_and_fresh_consent(calls, capsys, monkeypatch, tmp_path):
+    answers = iter(["yes", "no", "yes"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    wid = run(capsys, 1)
+    assert calls == STEPS[:1]
+    assert cli.main(["workflows", "list", "--json"]) == 0
+    raw = capsys.readouterr().out
+    row, = json.loads(raw)
+    assert row["id"] == wid and row["state"] == "cancelled"
+    assert row["steps"][1]["depends_on"] == [1]
+    assert "binding" not in raw
+    data = (tmp_path / "workflows.json").read_text()
+    assert all(x not in data for x in [*STEPS, "provider response", "argv", "cwd"])
+    resume = ["workflows", "resume", wid]
+    assert cli.main([*resume, *STEPS, "--cwd", str(tmp_path)]) == 1
+    assert cli.main([*resume, *reversed(STEPS)]) == 1
+    monkeypatch.delenv("JARVIS_HUB_ALLOW_RUN")
+    assert cli.main([*resume, *STEPS]) == 2
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    assert cli.main([*resume, *STEPS]) == 0
+    assert cli.main([*resume, *STEPS]) == 1
+    assert calls == STEPS
+    capsys.readouterr()
+    assert cli.main(["workflows", "show", wid, "--json"]) == 0
+    complete = json.loads(capsys.readouterr().out)
+    assert complete["state"] == "succeeded"
+    assert complete["steps"][0] == row["steps"][0]
+    assert all(s["task_id"] and s["finished_at"] and s["started_at"] for s in complete["steps"])
+
+
+def test_cancel_during_approval_prevents_launch(calls, monkeypatch):
+    def approval(_):
+        with checkpoints._store() as (rows, _):
+            wid = rows[0]["id"]
+        assert cli.main(["workflows", "resume", wid, *STEPS]) == 1
+        for _ in range(2):
+            assert cli.main(["workflows", "cancel", wid]) == 0
+        return "yes"
+
+    monkeypatch.setattr("builtins.input", approval)
+    assert cli.main(["workflow", "--execute", *STEPS]) == 1
+    assert calls == []
+    with checkpoints._store() as (rows, _):
+        assert rows[0]["state"] == "cancelled"
+
+
+def test_abandoned_attempt_requires_review(calls, monkeypatch, capsys):
+    previous = cli.run_plan
+
+    def crash(*args, **kwargs):
+        raise SystemExit(17)
+
+    monkeypatch.setattr(cli, "run_plan", crash)
+    with pytest.raises(SystemExit):
+        cli.main(["workflow", "--execute", *STEPS])
+    capsys.readouterr()
+    assert cli.main(["workflows", "list", "--json"]) == 0
+    row, = json.loads(capsys.readouterr().out)
+    assert row["state"] == row["steps"][0]["status"] == "interrupted"
+    assert row["steps"][0]["task_id"]
+    monkeypatch.setattr(cli, "run_plan", previous)
+    resume = ["workflows", "resume", row["id"], *STEPS]
+    assert cli.main(resume) == 1
+    assert calls == []
+    assert cli.main([*resume, "--retry-reviewed"]) == 0
+    assert calls == STEPS
+
+
+def test_changed_history_fails_closed(calls, tmp_path, capsys):
+    wid = run(capsys, 0)
+    path = tmp_path / "workflows.json"
+    tampered = path.read_text().replace("succeeded", "cancelled")
+    path.write_text(tampered)
+    assert cli.main(["workflows", "resume", wid, *STEPS]) == 1
+    assert path.read_text() == tampered
+    assert calls == STEPS
+
+
+def test_no_storage_on_preview_and_bounded_history(calls, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(checkpoints, "MAX_WORKFLOWS", 1)
+    assert cli.main(["workflow", *STEPS]) == 0
+    capsys.readouterr()
+    assert not list(tmp_path.glob("workflow*"))
+    first = run(capsys, 0)
+    second = run(capsys, 0)
+    assert cli.main(["workflows", "show", first]) == 1
+    assert cli.main(["workflows", "show", second]) == 0
+    assert len(list((tmp_path / "workflow-locks").iterdir())) == 1
+
+
+def test_failed_registration_does_not_accumulate_lock_files(calls, tmp_path):
+    (tmp_path / "workflows.json").write_text("{")
+    assert cli.main(["workflow", "--execute", *STEPS]) == 1
+    assert not list((tmp_path / "workflow-locks").iterdir())
+    assert not calls
+
+
+def test_resume_keeps_original_successful_platform_when_routing_changes(calls, monkeypatch, capsys):
+    answers = iter(["yes", "no"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    wid = run(capsys, 1)
+    monkeypatch.setattr(router, "default_probes", lambda: {})
+    assert cli.main(["workflows", "resume", wid, *STEPS, "--json"]) == 1
+    first, second = json.loads(capsys.readouterr().out)["steps"]
+    assert first["status"] == "succeeded" and first["platform"] == "openjarvis"
+    assert first["plan"] is None and second["status"] == "unavailable"
+    assert calls == STEPS[:1]
+
+
+def test_cancelled_running_step_requires_review(calls, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: RunResult(False, "", cancelled=True))
+    wid = run(capsys, 1)
+    assert cli.main(["workflows", "resume", wid, *STEPS]) == 1
+    assert "retry-reviewed" in capsys.readouterr().err

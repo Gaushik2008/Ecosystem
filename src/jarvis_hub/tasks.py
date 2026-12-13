@@ -20,7 +20,7 @@ TRANSITIONS = {
     "created": {"awaiting_approval", "cancelled", "interrupted"},
     "awaiting_approval": {"approved", "cancelled", "interrupted"},
     "approved": {"running", "cancelled", "interrupted"},
-    "running": {"succeeded", "failed", "interrupted"},
+    "running": {"succeeded", "failed", "interrupted", "cancelled"},
 }
 
 
@@ -97,6 +97,7 @@ def _mutate(fn):
         save_json(path, data)
         for task_id in pruned:
             try:
+                cancellation_path(task_id).unlink(missing_ok=True)
                 (path.parent / "task-locks" / f"{task_id}.lock").unlink(missing_ok=True)
             except OSError:
                 pass  # Windows may still have a completed record's lock open in another reader.
@@ -174,6 +175,24 @@ def _history():
         if changed:
             save_json(path, data)
     return data["tasks"]
+
+
+def cancellation_path(task_id):
+    if str(uuid.UUID(task_id)) != task_id:
+        raise ValueError("Invalid task ID.")
+    return default_state_dir() / "task-locks" / f"{task_id}.cancel"
+
+
+def request_cancel(task_id):
+    """A marker conveys intent. Only the owning process may stop its live child."""
+    if not get(task_id):
+        return None
+    with writer_lock(_path().with_suffix(".lock"), wait=1):
+        item = next((r for r in _load()["tasks"] if r["id"] == task_id), None)
+        if item and item["state"] not in TERMINAL:
+            save_json(cancellation_path(task_id), {"cancel": True})
+            item["cancellation_requested"] = True
+        return item
 
 
 def list_tasks():

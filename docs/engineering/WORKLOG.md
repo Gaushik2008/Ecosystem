@@ -88,3 +88,71 @@ passed isolated service checks. Startup preview reported a missing jarvis binary
 on the default PATH and passed with the sibling OpenJarvis environment on PATH.
 CI for `26459e3` passed. Next, review PR #1 and exercise native OS behavior.
 Live inference and GUI automation remain unverified.
+
+## Engine Phase 0 — baseline and history
+
+PR #1 at `526d6e5` was open, unmerged, with no review threads or submitted
+reviews. Its four CI jobs passed. Fresh Python 3.10.12 pytest passed 165 tests
+and Node 22.13.1 passed six. Compared DEVELOPMENT_STATUS.md with `eebb9c9`.
+Commit `a020e86` relabeled twelve old 3.10 results as 3.12 without evidence.
+Restored the original main entries, retaining separate OpenJarvis 3.12
+references. CI checks the built wheel via a glob. Next, implement a supervisor
+with durable metadata, volatile prompts and no automatic replay.
+
+## Engine checkpoints — offline planning and workflow recovery
+
+Phase 0 `6719bad` restored the 12 historical Python version labels from
+main and replaced the fixed wheel filename. Baseline pytest 165, Node six.
+Phases 3–4 `528f4cf` added planner.py, checkpoints.py and focused tests,
+updated workflow.py, cli.py, mcp_server.py and test_mcp.py. Offline goal
+previews construct bounded graphs without importing model instructions.
+Sequential workflow execution authenticates safe local checkpoints. Resumption
+requires matching inputs and directory, readiness checks and fresh approval.
+The combined pytest selection for planner, MCP, workflow and checkpoints
+passed 48 tests. Follow-up checkpoint checks passed 19 including two additional
+cases. Graph execution remains outside the preview. Cancellation stops at a
+step boundary. Next, verify queued and active work after supervisor loss.
+
+## Engine Phases 1–2 — supervised execution and cancellation
+
+`e04238a` adds supervisor.py, worker.py and tests/test_supervisor.py and
+integrates cli.py. A single writer owns up to four POSIX workers and 32
+queued jobs. Metadata survives, while task text stays volatile. Each worker
+holds the live child handle through termination. No saved PID is signalled.
+The separate-process suite passed four initial cases covering queue cancellation,
+timeout, unrelated process survival, explicit approval and abrupt daemon loss.
+Full pytest passed 191 tests. CI passed for the stacked PR. `9fe8a29` added
+failed checkpoint registration cleanup and extra coverage.
+Remaining limits include OpenJarvis-only background launches, no recovery
+of prompts and no automatic retries. Next, expose event timing and status.
+
+### Cancellation safety follow-up
+
+Added a cancellation marker for foreground runs. Only the task owner observes
+it and terminates its own process group. Repeated cancellation is safe. A timeout
+now keeps the process leader unreaped while descendants may hold output pipes,
+then terminates the group. Workflow resume requires review after a cancelled,
+started step. Tests cover second-terminal cancellation and descendant pipes.
+The full suite passed 198 Python tests and six Node tests. Native Windows
+process handling remains unverified.
+
+## Phase II final integration
+
+Commit `d02ee23` is pushed on `codex/ecosystem-autonomous-engine-v03`. CI run
+`49078665446` passed Python 3.10–3.12, Node 22, Windows checkpoint and macOS
+checkpoint jobs. Local pytest passed 198 tests. Node passed six. A fresh wheel
+and `scripts/check_install.py` passed. OpenJarvis and FCC isolated integrations
+passed. Four separate-process supervisor checks passed, including cancellation,
+timeout, unrelated process safety and no replay after daemon loss. PR #2 remains
+stacked on open PR #1. Next, review approval policy and merge ordering.
+
+## Phase III security review fix — worker descendants
+
+On the rebased PR #3 branch, a disposable provider launcher exposed a cleanup
+gap. The worker reaped a launcher that exited before its same-group child,
+leaving that child running. Worker completion now uses POSIX `waitid(...,
+WNOWAIT)` to retain the leader identity until group termination finishes.
+Added a regression test proving the descendant cannot create a delayed marker.
+Focused supervisor tests passed nine. Full pytest passed 199 tests, Node six,
+compileall and diff checks passed. The new rebase CI run is required before
+merge. No automatic replay or persisted task payload was added.
