@@ -184,5 +184,6 @@ of work that has started. Next: commit and open a new PR against main.
 Implementation commit `285155d6fc3b822f58958b6675e69b3138163253` is pushed to
 `codex/ecosystem-durable-queue-v03`. A follow-up review hardened file type,
 ownership and permission validation; full verification now passes 202 Python
-tests, six Node tests and build/install checks. The follow-up commit and remote
-CI are pending.
+tests, six Node tests and build/install checks. Commit
+`e38e1b6d11d153c03708e39cf378de010536a673` contains this hardening and is pushed.
+PR #4 targets main; its latest CI result is pending.
