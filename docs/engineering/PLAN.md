@@ -8,6 +8,6 @@
 - [x] Add concise architecture/security/operations notes and final test report.
 - [x] Push feature branch and open a PR targeting main.
 - [x] Observe green remote CI for the task-lock recovery checkpoint (`b58e81b`).
-- [ ] Observe green remote CI for the final documentation checkpoint.
+- [x] Verify the documentation checkpoint (`2e00c66`) on all four CI jobs.
 
 The ledger is intentionally not a background worker. A future supervisor requires separate process ownership and cancellation design before claiming persistent execution.

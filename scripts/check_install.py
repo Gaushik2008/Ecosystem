@@ -33,6 +33,9 @@ def check(wheel: Path, home: Path):
                "print(RUNNER.is_file() and all(RUNNER.with_name(n).is_file() for n in ('package.json', 'package-lock.json', 'run.mjs')))") == "True"
     assert json.loads(run(hub, "config", "freebuff"))["mcpServers"]["hub"]["args"] == ["mcp"]
     assert "DECISION" in run(hub, "delegate", "open Spotify")
+    preview = json.loads(run(hub, "workflow", "--json", "open Spotify", "compare tools"))
+    assert preview["preview"] and preview["steps"][0]["action"] == "handoff"
+    assert json.loads(run(hub, "tasks", "list", "--json")) == []
     run(hub, "feedback", "record", "--platform", "openjarvis", "--outcome", "helpful", "compare tools")
     assert json.loads(run(hub, "feedback", "show"))["openjarvis"]["research"]["helpful"] == 1
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}

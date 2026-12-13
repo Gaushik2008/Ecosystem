@@ -154,3 +154,12 @@ The initial remote matrix exposed a test that implicitly depended on the CI host
 ## Phase 4 — truthful concurrent task recovery
 
 Task runs now hold an OS lock from approval through completion. Listing history from another process leaves a live task in `running`; an unlocked active record is marked interrupted after a restart and is never replayed. Added regression coverage for live-run inspection. The full suite passed 143 tests, Node passed 6, wheel/install smoke passed, and compileall/diff checks passed. Commit `b58e81b` is pushed; remote CI passed all four Python 3.10–3.12 and Node jobs. No stored PID or task input was added.
+
+## Phase 5 — DONE — validate records and launch parameters
+
+`9711031` updates `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`.
+History reads now validate IDs, unique rows, timestamps, platforms, types and size before use.
+The CLI checks the task UUID, command, directory, input, environment overrides and timeout
+against the original keyed digest after confirmation. Changed plans are cancelled.
+`python3 -m pytest -q --tb=short` passed 150 tests and `git diff --check` passed.
+Native Windows locks remain unverified. Next, reuse the foreground path for sequential steps.

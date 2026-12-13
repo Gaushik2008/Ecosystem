@@ -14,7 +14,7 @@
 - Behavior: versioned, bounded JSON ledger; stable UUID; explicit legal transitions; parameter digest; CLI list/show; recovery marks unlocked active records interrupted and never retries them. Prompts, paths, environment, and command output are excluded.
 - Verification: ledger tests 8 passed; full pytest 138 passed.
 - Remaining: not a supervisor. Cancellation while running stops through the existing subprocess timeout/interruption handling and records interrupted. No `tasks cancel` operation claims control of another process.
-- Commit: see the feature branch history after commit.
+- Commit: `6068f4d`.
 
 
 ## Phase 2 — approval binding and concurrent ledger review
@@ -45,3 +45,12 @@
 - Remaining: the cross-platform locking API uses existing `storage.writer_lock`; native Windows behavior remains unverified here.
 - Commit: `b58e81b1bc846bb0af016bf410bdc38e31bcec9a` (pushed to the PR branch).
 - Next: final docs consistency review and verify CI on the documentation checkpoint.
+
+## Phase 5 — DONE — validate records and launch parameters
+
+`9711031` updates `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`.
+History reads now validate IDs, unique rows, timestamps, platforms, types and size before use.
+The CLI checks the task UUID, command, directory, input, environment overrides and timeout
+against the original keyed digest after confirmation. Changed plans are cancelled.
+`python3 -m pytest -q --tb=short` passed 150 tests and `git diff --check` passed.
+Native Windows locks remain unverified. Next, reuse the foreground path for sequential steps.

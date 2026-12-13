@@ -9,3 +9,10 @@
 - `tasks show` exposes only the safe record fields. No raw prompt MCP status tool was added.
 
 Remaining review: exercise Windows `msvcrt` locking and Windows process interruption on a native runner. The new ledger is foreground-only and does not persist PIDs, so it cannot cancel work after its owning process exits.
+
+Workflow execution requires both the environment opt-in and an affirmative
+answer for each step. Input comes only from the original CLI arguments.
+Runner responses are JSON-quoted on stderr and never parsed as actions.
+A later agent can still read files written by an earlier one. Review the
+working directory before approving further work. The status code in history
+is the hub outcome (0 or 1), not the underlying provider process code.

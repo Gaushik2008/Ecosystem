@@ -36,7 +36,9 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
     with tasks.execution_lock(task_id):
         tasks.transition(task_id, "awaiting_approval")
         try:
-            confirmed = yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
+            if not yes:
+                print("Run this now? [y/N] ", end="", file=sys.stderr, flush=True)
+            confirmed = yes or input("").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):
             confirmed = False
         if not confirmed or tasks.binding(task_id, *parameters()) != digest:
@@ -94,6 +96,12 @@ def main(argv=None) -> int:
     d.add_argument("--json", action="store_true", help="emit a structured decision and public plan")
     d.add_argument("--no-llm", action="store_true", help="use keyword analysis only")
     d.add_argument("--cwd", default=os.getcwd())
+
+    workflow = sub.add_parser("workflow", help="preview up to five ordered tasks or approve each launch")
+    workflow.add_argument("steps", nargs="+", metavar="TASK")
+    workflow.add_argument("--cwd", default=os.getcwd())
+    workflow.add_argument("--execute", action="store_true", help="prompt separately before each launch")
+    workflow.add_argument("--json", action="store_true", help="print a versioned report on stdout")
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -160,6 +168,9 @@ def main(argv=None) -> int:
         proposal = propose(a.task, a.cwd, no_llm=a.no_llm)
         print(json.dumps(proposal.to_dict(), indent=2) if a.json else proposal.render())
         return 0
+    if a.cmd == "workflow":
+        from jarvis_hub.workflow import workflow
+        return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground)
     if a.cmd == "plan":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())

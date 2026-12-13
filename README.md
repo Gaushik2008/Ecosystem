@@ -349,6 +349,30 @@ Scores shift when a platform is not detected, so results on a machine with every
 
 ---
 
+### Run an ordered workflow
+
+Pass each step as one quoted argument. Preview is the default and uses keyword
+classification and local readiness probes. Review the platform, command and
+directory for each step. This example uses a POSIX shell.
+
+```bash
+jarvis-hub workflow --json "compare parser libraries" "implement a parser" "review the parser"
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub workflow --execute "implement a parser" "review the parser"
+```
+
+Execution asks before each launch. Each of up to five steps has 120 seconds
+of runner time. Steps share the working directory. Only successful completion
+with nonempty output unlocks the next step. The hub never inserts a previous
+answer into the next prompt. Review any file changes before approving the next
+step. A refusal, interruption, failure, private step, unavailable agent or DO.IT
+handoff stops the sequence. Earlier side effects remain. Check history before
+running any step again.
+
+With `--json`, stdout contains a version 1 report with step numbers, dependencies,
+actions, plans, statuses and task IDs. Prompts for approval and quoted runner
+results go to stderr. Reports can contain task text and paths. Keep them private.
+Keyword sensitivity detection can miss sensitive information.
+
 ### Inspect previous runs
 
 The foreground `run` command asks before it starts work and records a safe local
