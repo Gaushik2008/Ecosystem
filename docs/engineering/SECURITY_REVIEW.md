@@ -67,3 +67,9 @@ User-supplied workflow dependencies are bounded to five steps, validate all
 checkpoint creation, and are compared against authenticated checkpoint edges
 before resumption. Steps execute serially; dependency declarations do not grant
 parallel workspace access or skip individual launch approvals.
+
+`goal execute` accepts only generated software/research steps with action
+`propose`. Sensitive local-only and manual desktop handoff plans stay preview
+only. The goal is carried in memory as part of each step and remains subject to
+the ordinary per-step approval; workflow checkpoints retain no raw goal text or
+provider response. Execution still requires `JARVIS_HUB_ALLOW_RUN=1`.

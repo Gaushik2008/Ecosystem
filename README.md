@@ -310,7 +310,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 | 1 | Hub installed | `jarvis-hub --version` | `0.2.0` |
 | 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
 | 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
-| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 5 tools |
+| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing the platform, task, workflow, supervisor and doctor tools |
 | 5 | OpenJarvis sees it | Ask Jarvis: "use platform_recommend for: open spotify" | Ranked table in the reply |
 | 6 | Launch plan | `jarvis-hub plan --platform claude_code_fcc "say hello"` | Command shown, nothing run |
 | 7 | Claude Code via FCC | `fcc-claude -p "say hello"` | A text reply |
@@ -397,6 +397,23 @@ actions, plans, statuses, task IDs and the 1-based scheduled IDs in
 quoted runner results go to stderr. Reports can contain task text and paths.
 Keep them private.
 Keyword sensitivity detection can miss sensitive information.
+
+### Execute an approved goal plan
+
+For supported research and software goals, Ecosystem can generate its offline
+step template and pass it to the same bounded workflow runner:
+
+```bash
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub goal execute --cwd ~/my-project \
+  "Build a parser and add regression tests"
+```
+
+The generated graph is printed first. Each external step still shows its actual
+provider launch plan and asks for separate confirmation. The original goal is
+included in each generated step so the work remains specific. Workflow history
+stores only its existing keyed approval binding and safe step metadata; it does
+not persist the goal text or provider output. Private and manual desktop
+handoff goals remain preview-only. Use `goal plan` to inspect without launching.
 
 ### Inspect previous runs
 

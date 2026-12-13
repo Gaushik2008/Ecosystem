@@ -166,4 +166,19 @@ post-merge main run `49090892316` passed.
 - Focused checkpoint tests: 14 passed, including three authenticated malformed-record cases for missing fields, invalid state type, and cyclic dependencies.
 - Full Python suite: 223 passed; Node adapter: 6 passed.
 - Compileall, diff check, wheel build and isolated `scripts/check_install.py`: passed.
-- PR CI is pending for the schema validation change.
+- PR #13 merged as `8db8be5f51a897f24237235d356e3c1795512707`; CI runs
+  `49094866640` and `49094871001` passed all 10 checks. Main run
+  `49095009926` passed.
+
+
+## Goal execution vertical slice
+
+- Focused planner/workflow/checkpoint suites: 50 passed.
+- Five-step generated DAG executed through a deterministic fake provider; each step completed only through the existing approval path.
+- Private and desktop handoff executions were rejected. Missing `JARVIS_HUB_ALLOW_RUN=1` prevented launch.
+- Raw goal text was absent from the authenticated workflow history file.
+- Full Python suite: 227 passed; Node adapter: 6 passed.
+- Compileall and diff checks passed; wheel build and isolated install smoke passed.
+- CI for this change is pending.
+
+- Fresh wheel build and isolated installation smoke pass, including `goal execute --help` option verification. An initial assertion against non-rendered argparse help text failed and was corrected before the successful rerun.

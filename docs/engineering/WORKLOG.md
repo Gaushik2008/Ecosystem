@@ -342,3 +342,10 @@ runs `49094353637` and `49094373799`. Next: harden checkpoint schema validation.
 ## Authenticated checkpoint schema validation
 
 Added strict structure and type validation for authenticated workflow rows and steps before recovery or lookup. Validation bounds step count, checks UUIDs, timestamps, state names, dependency references and duplicate edges, and rejects cycles. Three tests reseal malformed records with the local test key to prove valid authentication does not bypass structural checks. Focused checkpoint tests pass 14; the full suite passes 223 Python tests and six Node tests. Compileall, diff checks, wheel build and isolated wheel installation pass. PR CI remains pending. Next: push the schema validation change and observe CI.
+
+
+## Goal plan execution vertical slice
+
+Connected the deterministic offline planner to the existing approved workflow runner through explicit `goal execute`. Stable named dependencies map into the existing 1-based DAG format. Generated launchable steps preserve the source goal so tasks remain useful. Every launch still uses provider readiness, individual confirmation, task history and authenticated workflow checkpoints. Private local-only and manual desktop handoff plans fail closed to `goal plan`. Goal text remains in memory and is absent from workflow checkpoint storage. Focused planner/workflow/checkpoint tests: 50 passed, including five-step fake execution, no-opt-in prevention, handoff/private rejection, and storage redaction. Full suite passed 227 Python tests, Node passed six, compileall and diff checks passed, and wheel installation smoke passed. PR CI is pending.
+
+Packaging follow-up: added an installed-console-script check for `goal execute --help`. The first check expected a help description that argparse does not render at that level; after inspecting the actual interface, the assertion was corrected to check `--cwd` and `--json`. A fresh wheel and isolated installation smoke passed.
