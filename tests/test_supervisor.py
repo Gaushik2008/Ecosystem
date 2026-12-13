@@ -200,3 +200,18 @@ def test_history_failure_preserves_unknown_format(tmp_path):
     with pytest.raises(ValueError, match="Invalid supervisor history"):
         supervisor.Queue(1)
     assert path.read_bytes() == data
+
+
+def test_foreground_cancel_from_second_terminal_without_daemon(client, tmp_path):
+    hub, env = client
+    with subprocess.Popen([sys.executable, "-m", "jarvis_hub", "run", "--platform", "openjarvis",
+                           "--yes", "--timeout", "8", "wait for cancellation"],
+                          cwd=tmp_path, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as owner:
+        eventually(lambda: (tmp_path / "calls").exists(), True)
+        row, = hub("tasks", "list")
+        assert row["state"] == "running"
+        assert hub("tasks", "cancel", row["id"])["cancellation_requested"]
+        owner.communicate(timeout=4)
+        assert owner.returncode == 1
+        assert hub("tasks", "cancel", row["id"])["state"] == "cancelled"
+        assert not hub("supervisor", "status")["running"]

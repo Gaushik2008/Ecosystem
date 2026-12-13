@@ -358,7 +358,7 @@ def register(sub, actions):
     submit.add_argument("--timeout", type=int, default=120)
     submit.add_argument("--cwd", default=os.getcwd())
     submit.add_argument("--approve", action="store_true")
-    cancel = actions.add_parser("cancel", help="request background cancellation")
+    cancel = actions.add_parser("cancel", help="request cancellation of a foreground or background task")
     cancel.add_argument("id")
     monitor = actions.add_parser("watch", help="stream background state changes as JSON lines")
     monitor.add_argument("id")

@@ -82,3 +82,13 @@ print(sys.stdin.read())
 def test_stalled_large_input_respects_timeout():
     plan = script("import time; time.sleep(5)", stdin="x" * 2_000_000)
     assert "Timed out" in run_plan(plan, timeout=0.2).note
+
+
+@pytest.mark.skipif(os.name != "posix", reason="inherited POSIX process group")
+def test_timeout_after_leader_exits_with_open_descendant_pipes(tmp_path):
+    child = "import time; time.sleep(0.9); open('unexpected', 'w').close()"
+    parent = f"import subprocess,sys; subprocess.Popen([sys.executable,'-c',{child!r}])"
+    result = run_plan(script(parent), cwd=str(tmp_path), timeout=0.3)
+    assert not result.ok and "Timed out" in result.note
+    time.sleep(0.6)
+    assert not (tmp_path / "unexpected").exists()
