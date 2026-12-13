@@ -202,4 +202,5 @@ Node passed six, and compileall/diff checks passed. A fresh wheel build and
 `scripts/check_install.py` passed, and isolated `scripts/verify_fcc.py` passed
 local service/readiness/routing/version/shutdown checks. OpenJarvis live-client
 verification remains blocked because the `jarvis` executable is unavailable.
-Next: commit, push and open a PR; then wait for CI.
+Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47` is pushed on
+`codex/ecosystem-mcp-workflow-status`; PR #5 is open and CI is pending.

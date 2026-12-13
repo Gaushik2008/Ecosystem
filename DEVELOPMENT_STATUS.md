@@ -282,5 +282,6 @@ changes. Focused MCP/checkpoint tests passed 27; full Python tests passed 204,
 Node tests passed six, and compileall/diff checks passed. Fresh wheel build and
 installation smoke passed. FCC integration passed in an isolated environment
 without model inference. OpenJarvis live integration is unverified because
-`jarvis` is not installed. PR creation is in progress on
-`codex/ecosystem-mcp-workflow-status`.
+`jarvis` is not installed. Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47`
+is pushed on `codex/ecosystem-mcp-workflow-status`; PR #5 is open and CI is
+pending.
