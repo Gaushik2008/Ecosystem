@@ -1,0 +1,90 @@
+# Engineering worklog
+
+## Phase 0 — reconnaissance and baseline
+
+- Goal: verify current base, interfaces, risks, and tests.
+- Result: clean `origin/main` at `eebb9c9`; Python 3.10.12 and Node 22.13.1; no `.github` or prior engineering docs found.
+- Evidence: `python3 -m pytest -q --tb=short` — 130 passed.
+- Next: implement task history without raw task persistence.
+
+## Phase 1 — foreground task ledger
+
+- Goal: make confirmed CLI runs inspectable while retaining current authorization.
+- Files: `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py`, engineering docs, and `.github/workflows/tests.yml`.
+- Behavior: versioned, bounded JSON ledger; stable UUID; explicit legal transitions; parameter digest; CLI list/show; recovery marks unlocked active records interrupted and never retries them. Prompts, paths, environment, and command output are excluded.
+- Verification: ledger tests 8 passed; full pytest 138 passed.
+- Remaining: not a supervisor. Cancellation while running stops through the existing subprocess timeout/interruption handling and records interrupted. No `tasks cancel` operation claims control of another process.
+- Commit: `6068f4d`.
+
+
+## Phase 2 — approval binding and concurrent ledger review
+
+- Goal: reduce offline guessing against persisted approval metadata and verify concurrent writers.
+- Change: replace the plain digest with a per-process keyed HMAC over a per-record nonce and approved parameters. It cannot be checked after restart, which matches the policy that interrupted work is never resumed.
+- Evidence: full suite 142 passed; Node 6 passed; compileall passed. Ledger-specific tests 12 passed, including 8 simultaneous writers.
+- Limitations: storage locks fail fast and callers may retry. Windows/macOS implementations were not run on this Linux host.
+- Commit: `a020e8692acd5b24038f4aa032bd2dc2083d3d05`.
+
+## Phase 3 — stabilize host-independent feedback coverage
+
+- Goal: diagnose the failing Python matrix in the first PR CI run.
+- Finding: `platform_recommend` intentionally omits feedback score adjustments for unavailable platforms. The test relied on Freebuff being available on the CI host, although local recommendation tests already inject availability.
+- Change: make the MCP assertion inject the same deterministic availability probes. Product behavior and MCP contracts are unchanged.
+- Files: `tests/test_feedback.py`.
+- Evidence: focused feedback suite 5 passed; full suite 142 passed (Python 3.10.12, local loopback enabled); Node adapter suite 6 passed; `compileall` and `git diff --check` passed. Initial Python CI had 1 failure and 141 passes; the follow-up CI run passed Python 3.10, 3.11, 3.12 and Node.
+- Commit: `fe5e335` (pushed to `codex/ecosystem-autonomous-20261212`).
+- Remaining: Windows/macOS behavior and live providers remain unverified.
+- Next: prevent concurrent history inspection from misclassifying a live run as interrupted.
+
+## Phase 4 — distinguish active work from abandoned records
+
+- Goal: make recovery truthful when a second CLI process lists task history during a foreground run.
+- Change: hold a per-task OS lock from approval through the terminal transition. Recovery marks an active-looking record interrupted only after acquiring its lock; restart releases the operating system lock automatically. Lock files for pruned terminal history are cleaned best-effort.
+- Files: `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py`, README and engineering architecture/security/worklog/status docs.
+- Evidence: targeted task+feedback tests 18 passed; full Python suite 143 passed; Node adapter 6 passed; `compileall`, wheel installation smoke and `git diff --check` passed. Remote CI for `b58e81b` passed Python 3.10–3.12 and Node.
+- Remaining: the cross-platform locking API uses existing `storage.writer_lock`; native Windows behavior remains unverified here.
+- Commit: `b58e81b1bc846bb0af016bf410bdc38e31bcec9a` (pushed to the PR branch).
+- Next: final docs consistency review and verify CI on the documentation checkpoint.
+
+## Phase 5 — DONE — validate records and launch parameters
+
+`9711031` updates `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`.
+History reads now validate IDs, unique rows, timestamps, platforms, types and size before use.
+The CLI checks the task UUID, command, directory, input, environment overrides and timeout
+against the original keyed digest after confirmation. Changed plans are cancelled.
+`python3 -m pytest -q --tb=short` passed 150 tests and `git diff --check` passed.
+Native Windows locks remain unverified. Next, reuse the foreground path for sequential steps.
+
+## Phase 6 — DONE — bounded sequential workflows
+
+`6458fde` adds `src/jarvis_hub/workflow.py`, connects `cli.py`, adds
+`tests/test_workflow.py` and extends `scripts/check_install.py`, README,
+architecture and security notes. Up to five user-supplied steps share a
+directory and require separate approvals. Fixture executables verified
+sequence, partial completion and stopping on failure. A first test exposed
+private text in JSON. The corrected report omits the flagged input.
+Python passed 162 tests, Node passed six, compileall and fresh wheel install
+passed. No provider inference was used. Next, handle ledger contention in
+production instead of retrying only in tests.
+
+## Phase 7 — DONE — concurrent task recovery
+
+`26459e3` changes `storage.py`, `tasks.py`, `cli.py` and `tests/test_tasks.py`.
+Task writers wait up to one second for brief contention. Stack and feedback
+locks still fail fast. Recovery checks per-task ownership under the ledger lock,
+including creation, and saves one consistent snapshot. Eight simultaneous
+writers now succeed without test-side retries. Python passed 164 tests and
+diff checks passed. Workflow commit `6458fde` passed remote CI. Long-running
+contention can still prevent a status update. Next, add service probe details.
+
+## Phase 8 — DONE — service diagnostics and installed integration checks
+
+`62e1a22` extends `doctor.py`, `cli.py`, `tests/test_diagnostics.py` and README
+with service probe timing, HTTP status, error codes and remediation while
+preserving the original JSON fields. All 165 Python tests passed, including
+ten diagnostics checks. Compilation, fresh wheel installation and MCP smoke
+passed. Installed OpenJarvis passed against a local deterministic model and FCC
+passed isolated service checks. Startup preview reported a missing jarvis binary
+on the default PATH and passed with the sibling OpenJarvis environment on PATH.
+CI for `26459e3` passed. Next, review PR #1 and exercise native OS behavior.
+Live inference and GUI automation remain unverified.

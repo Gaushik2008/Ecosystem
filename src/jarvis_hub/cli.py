@@ -8,8 +8,8 @@ import os
 import sys
 from dataclasses import asdict
 
-from jarvis_hub import __version__, feedback
-from jarvis_hub.dispatch import build_plan, run_plan
+from jarvis_hub import __version__, feedback, tasks
+from jarvis_hub.dispatch import LaunchPlan, RunResult, build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
 from jarvis_hub.router import analyze_task, recommend
@@ -25,6 +25,36 @@ def _snippet(kind: str) -> str:
         return json.dumps({"mcpServers": {"hub": {"command": cmd, "args": args}}},
                           indent=2)
     raise SystemExit(f"unknown config target: {kind}")
+
+
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False):
+    def parameters():
+        return (plan.platform_id, plan.argv, plan.cwd, task,
+                [plan.mode, plan.stdin, plan.env_extra, timeout])
+
+    with tasks.foreground(*parameters()) as (task_id, digest):
+        tasks.transition(task_id, "awaiting_approval")
+        try:
+            if not yes:
+                print("Run this now? [y/N] ", end="", file=sys.stderr, flush=True)
+            confirmed = yes or input("").strip().lower() in ("y", "yes")
+        except (EOFError, KeyboardInterrupt):
+            confirmed = False
+        if not confirmed or tasks.binding(task_id, *parameters()) != digest:
+            tasks.transition(task_id, "cancelled")
+            return task_id, "cancelled", None
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+        try:
+            result = run_plan(plan, cwd=plan.cwd, timeout=timeout)
+        except KeyboardInterrupt:
+            tasks.transition(task_id, "interrupted", digest=digest)
+            return task_id, "interrupted", None
+        if require_output and result.ok and not result.output.strip():
+            result = RunResult(False, "", "Empty response from runner.")
+        state = "succeeded" if result.ok else "failed"
+        tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok))
+        return task_id, state, result
 
 
 def main(argv=None) -> int:
@@ -51,11 +81,26 @@ def main(argv=None) -> int:
     clear = actions.add_parser("clear", help="delete all saved counts")
     clear.add_argument("--yes", action="store_true", help="confirm deletion")
 
+    t = sub.add_parser("tasks", help="inspect safe local execution history")
+    t.add_argument("--json", action="store_true")
+    ta=t.add_subparsers(dest="task_action", required=True)
+    listing=ta.add_parser("list", help="list recent tasks")
+    listing.add_argument("--json", action="store_true")
+    show=ta.add_parser("show", help="show a task record")
+    show.add_argument("id")
+    show.add_argument("--json", action="store_true")
+
     d = sub.add_parser("delegate", help="propose a hand-off without launching anything")
     d.add_argument("task")
     d.add_argument("--json", action="store_true", help="emit a structured decision and public plan")
     d.add_argument("--no-llm", action="store_true", help="use keyword analysis only")
     d.add_argument("--cwd", default=os.getcwd())
+
+    workflow = sub.add_parser("workflow", help="preview up to five ordered tasks or approve each launch")
+    workflow.add_argument("steps", nargs="+", metavar="TASK")
+    workflow.add_argument("--cwd", default=os.getcwd())
+    workflow.add_argument("--execute", action="store_true", help="prompt separately before each launch")
+    workflow.add_argument("--json", action="store_true", help="print a versioned report on stdout")
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -122,23 +167,46 @@ def main(argv=None) -> int:
         proposal = propose(a.task, a.cwd, no_llm=a.no_llm)
         print(json.dumps(proposal.to_dict(), indent=2) if a.json else proposal.render())
         return 0
+    if a.cmd == "workflow":
+        from jarvis_hub.workflow import workflow
+        return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground)
     if a.cmd == "plan":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
+    if a.cmd == "tasks":
+        try:
+            record = tasks.list_tasks() if a.task_action == "list" else tasks.get(a.id)
+            if a.task_action == "show" and record is None:
+                print("Task not found.", file=sys.stderr)
+                return 1
+            print(json.dumps(record, indent=2) if a.json else (
+                "\n".join(f"{x['id']}  {x['state']}  {x['platform']}  {x['updated_at']}" for x in record)
+                if a.task_action == "list" else
+                f"{record['id']}\nState: {record['state']}\nPlatform: {record['platform']}\n"
+                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record['exit_code']}\n"
+                "Task text, working directory and output are not stored."))
+            return 0
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
     if a.cmd == "run":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(plan.describe())
         if plan.argv is None:
             return 1
         try:
-            confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
-        except (EOFError, KeyboardInterrupt):
-            confirmed = False
-        if not confirmed:
-            print("Cancelled.")
+            task_id, state, res = _foreground(plan, a.task, a.timeout, yes=a.yes)
+        except (OSError, ValueError) as exc:
+            print(f"Could not update task history: {exc}", file=sys.stderr)
             return 1
-        res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
+        if state == "interrupted":
+            print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
+            return 130
+        if state == "cancelled":
+            print(f"Cancelled. Task ID: {task_id}")
+            return 1
+        print(f"Task {task_id} {state}.")
         print(res.output)
         if not res.ok:
             print(res.note, file=sys.stderr)
@@ -181,9 +249,11 @@ def main(argv=None) -> int:
         strict = getattr(a, "strict", False)
         return 0 if all(o.ready if strict else o.ok for o in res) else 1
     if a.cmd == "doctor":
-        checks = run_checks()
+        details = {}
+        checks = run_checks(service_details=details)
         if a.json:
-            print(json.dumps([{"name": n, "status": s, "detail": d} for n, s, d in checks], indent=2))
+            print(json.dumps([{"name": n, "status": s, "detail": d, **details.get(n, {})}
+                              for n, s, d in checks], indent=2))
         else:
             print(render(checks))
         return 1 if any(s == "fail" for _, s, _ in checks) else 0

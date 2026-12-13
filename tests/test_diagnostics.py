@@ -82,3 +82,17 @@ def test_unusable_health_urls_are_not_requested(monkeypatch):
 def test_down_json_is_empty_when_nothing_was_launched(capsys):
     assert main(["down", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+def test_doctor_reports_timed_service_outcomes_without_extra_probes(monkeypatch, capsys):
+    replies = iter([None, 503, 200, 204])
+    monkeypatch.setattr(stack, "probe", lambda url: next(replies))
+    assert main(["doctor", "--json"]) == 0
+    rows = [r for r in json.loads(capsys.readouterr().out) if "service" in r]
+    assert [(r["service"], r["http_status"], r["error_code"]) for r in rows] == [
+        ("fcc", None, "unreachable"), ("jarvis", 503, "http_error")]
+    assert all(r["elapsed_ms"] >= 0 and r["remediation"] for r in rows)
+    assert main(["doctor", "--json"]) == 0
+    rows = [r for r in json.loads(capsys.readouterr().out) if "service" in r]
+    assert [r["http_status"] for r in rows] == [200, 204]
+    assert all(r["error_code"] is None and r["remediation"] is None for r in rows)
