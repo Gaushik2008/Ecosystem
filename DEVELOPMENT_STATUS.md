@@ -283,5 +283,6 @@ Node tests passed six, and compileall/diff checks passed. Fresh wheel build and
 installation smoke passed. FCC integration passed in an isolated environment
 without model inference. OpenJarvis live integration is unverified because
 `jarvis` is not installed. Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47`
-is pushed on `codex/ecosystem-mcp-workflow-status`; PR #5 is open and CI is
-pending.
+plus checkpoint documentation is pushed on `codex/ecosystem-mcp-workflow-status`;
+PR #5 is open. CI run `49082558892` passed all six jobs on head
+`aec6ca8a3ef72933bedba3671ed46497f01b861c`.

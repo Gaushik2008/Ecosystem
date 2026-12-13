@@ -203,4 +203,5 @@ Node passed six, and compileall/diff checks passed. A fresh wheel build and
 local service/readiness/routing/version/shutdown checks. OpenJarvis live-client
 verification remains blocked because the `jarvis` executable is unavailable.
 Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47` is pushed on
-`codex/ecosystem-mcp-workflow-status`; PR #5 is open and CI is pending.
+`codex/ecosystem-mcp-workflow-status`; PR #5 is open. CI run `49082558892`
+passed all six jobs on head `aec6ca8a3ef72933bedba3671ed46497f01b861c`.
