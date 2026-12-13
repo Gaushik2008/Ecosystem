@@ -9,6 +9,7 @@ import stat
 import sys
 import uuid
 import copy
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -152,6 +153,20 @@ def _find(rows, wid):
     raise ValueError("Workflow not found.")
 
 
+def watch(workflow_id):
+    """Stream safe workflow snapshots when authenticated state changes."""
+    previous = None
+    while True:
+        row, = public_rows(workflow_id)
+        snapshot = json.dumps(row, sort_keys=True)
+        if snapshot != previous:
+            print(json.dumps(row), flush=True)
+            previous = snapshot
+        if row["state"] not in ACTIVE:
+            return 0
+        time.sleep(0.25)
+
+
 def _new_step(step):
     return {"step": step.number, "depends_on": [step.number - 1] if step.number > 1 else [],
             "status": "planned", "platform": step.proposal.platform, "task_id": None,
@@ -231,11 +246,13 @@ def checkpoint(wid, step, status, task_id=None):
 def register(sub):
     parser = sub.add_parser("workflows", help="inspect or resume local workflow checkpoints")
     commands = parser.add_subparsers(dest="operation", required=True)
-    for op in ("list", "show", "cancel", "resume"):
+    for op in ("list", "show", "watch", "cancel", "resume"):
         action = commands.add_parser(op)
         action.add_argument("--json", action="store_true")
         if op != "list":
             action.add_argument("workflow_id")
+        if op == "watch":
+            action.description = "stream safe workflow metadata changes as JSON Lines"
         if op == "resume":
             action.add_argument("--cwd", default=os.getcwd())
             action.add_argument("--retry-reviewed", action="store_true",
@@ -249,6 +266,8 @@ def command(a, launch):
         return workflow(a.steps, a.cwd, execute=True, as_json=a.json, launch=launch,
                         resume=a.workflow_id, reviewed=a.retry_reviewed)
     try:
+        if a.operation == "watch":
+            return watch(a.workflow_id)
         cancel_task_ids = []
         with _store() as (rows, _):
             result = list(reversed(rows)) if a.operation == "list" else [_find(rows, a.workflow_id)]

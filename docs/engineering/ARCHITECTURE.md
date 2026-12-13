@@ -56,3 +56,8 @@ requesting cancellation of the recorded active foreground task. The task owner
 observes the private cancellation marker and cleans up only its owned process
 group. This avoids nested checkpoint/task locks and does not signal a stored
 PID.
+
+`workflows watch ID` polls authenticated public checkpoint snapshots, emits
+JSON Lines only when metadata changes, and stops when state is no longer
+running/cancelling. It uses the same non-mutating owner observation as MCP
+status and cannot control execution.

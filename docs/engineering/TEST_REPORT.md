@@ -115,3 +115,14 @@ Live OpenJarvis was not run because its executable is absent.
 - `tests/test_checkpoints.py tests/test_supervisor.py`: 27 passed, including a
   separate CLI process cancelling a disposable running provider task.
 - Full Python suite: 213 passed. Node, compile, packaging and remote CI: pending.
+
+The cancellation propagation PR #9 passed GitHub Actions runs `49090744851` and
+`49090759955` across Python 3.10–3.12, Node, and Windows/macOS checkpoint jobs;
+post-merge main run `49090892316` passed.
+
+## Workflow watch
+
+- Focused checkpoint suite: 10 passed.
+- Full Python suite: 214 passed; Node adapter: 6 passed.
+- Compileall, diff check, wheel build and isolated wheel install smoke: passed.
+- Remote CI: pending.

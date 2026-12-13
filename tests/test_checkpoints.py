@@ -99,6 +99,21 @@ def test_cancel_running_workflow_requests_active_task_cancellation(calls, monkey
         assert rows[0]["steps"][0]["status"] == "cancelled"
 
 
+def test_workflow_watch_streams_safe_changes_until_terminal(monkeypatch, capsys):
+    snapshots = iter([
+        {"id": "workflow-1", "state": "running", "updated_at": "one",
+         "steps": [{"status": "running"}]},
+        {"id": "workflow-1", "state": "succeeded", "updated_at": "two",
+         "steps": [{"status": "succeeded"}]},
+    ])
+    monkeypatch.setattr(checkpoints, "public_rows", lambda workflow_id: [next(snapshots)])
+    monkeypatch.setattr(checkpoints.time, "sleep", lambda _: None)
+    assert cli.main(["workflows", "watch", "workflow-1"]) == 0
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [row["state"] for row in rows] == ["running", "succeeded"]
+    assert all("binding" not in row for row in rows)
+
+
 def test_abandoned_attempt_requires_review(calls, monkeypatch, capsys):
     previous = cli.run_plan
 
