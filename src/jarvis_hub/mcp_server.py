@@ -1,6 +1,6 @@
 """Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), standard library only.
 
-Exposes: platform_delegate, platform_recommend, platform_plan, platform_run, hub_doctor.
+Exposes: platform_delegate, platform_recommend, platform_plan, platform_run, hub_doctor, workflow_plan.
 `platform_run` executes external programs, so it refuses unless BOTH the call has
 `confirm: true` AND the server was started with JARVIS_HUB_ALLOW_RUN=1.
 """
@@ -12,7 +12,7 @@ import os
 import sys
 from typing import Any, Dict, Optional
 
-from jarvis_hub import __version__
+from jarvis_hub import __version__, planner
 from jarvis_hub.delegate import propose
 from jarvis_hub.dispatch import build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
@@ -60,6 +60,14 @@ TOOLS = [
         "description": "Check which platforms and services are installed and reachable. Read-only.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "workflow_plan",
+        "description": "Preview dependencies and suggested platforms for a goal offline. Never executes.",
+        "inputSchema": {"type": "object", "properties": {
+            "goal": {"type": "string", "minLength": 1, "maxLength": 4096}},
+            "required": ["goal"], "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
 ]
 
 
@@ -70,6 +78,14 @@ def _text(s: str, error: bool = False) -> Dict[str, Any]:
 def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str, Any]:
     if not isinstance(args, dict):
         return _text("Expected an arguments object.", True)
+    if name == "workflow_plan":
+        if set(args) != {"goal"}:
+            return _text("Expected only a goal.", True)
+        try:
+            preview = planner.plan(args["goal"])
+        except ValueError as exc:
+            return _text(str(exc), True)
+        return {**_text(planner.render(preview)), "structuredContent": preview}
     for field in ("task", "platform", "cwd"):
         if field in args:
             value = args[field]

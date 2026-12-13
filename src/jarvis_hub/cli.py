@@ -27,7 +27,7 @@ def _snippet(kind: str) -> str:
     raise SystemExit(f"unknown config target: {kind}")
 
 
-def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False):
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout])
@@ -40,7 +40,8 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
             confirmed = yes or input("").strip().lower() in ("y", "yes")
         except (EOFError, KeyboardInterrupt):
             confirmed = False
-        if not confirmed or tasks.binding(task_id, *parameters()) != digest:
+        if (not confirmed or (before_run and not before_run(task_id))
+                or tasks.binding(task_id, *parameters()) != digest):
             tasks.transition(task_id, "cancelled")
             return task_id, "cancelled", None
         tasks.transition(task_id, "approved", digest=digest)
@@ -62,6 +63,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    from jarvis_hub import planner, checkpoints
+    checkpoints.register(sub)
+    planner.register(sub)
     r = sub.add_parser("recommend", help="rank platforms for a task (read-only)")
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
@@ -139,6 +143,10 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "workflows":
+        return checkpoints.command(a, _foreground)
+    if a.cmd == "goal":
+        return planner.command(a)
     if a.cmd == "feedback":
         try:
             if a.action == "record":
