@@ -128,10 +128,12 @@ def register(sub):
     run.add_argument("--json", action="store_true", help="emit safe workflow progress JSON")
 
 
-def command(args) -> int:
+def command(args, *, launch=None) -> int:
     if args.goal_action == "execute":
-        from jarvis_hub.cli import _foreground
-        return execute(args.goal, args.cwd, as_json=args.json, launch=_foreground)
+        if launch is None:
+            print("Goal execution requires the approved CLI runner.", file=sys.stderr)
+            return 2
+        return execute(args.goal, args.cwd, as_json=args.json, launch=launch)
     try:
         preview = plan(args.goal)
     except ValueError as exc:

@@ -153,7 +153,7 @@ def main(argv=None) -> int:
     if a.cmd == "workflows":
         return checkpoints.command(a, _foreground)
     if a.cmd == "goal":
-        return planner.command(a)
+        return planner.command(a, launch=_foreground)
     if a.cmd == "feedback":
         try:
             if a.action == "record":
