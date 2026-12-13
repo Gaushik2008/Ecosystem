@@ -46,4 +46,6 @@ The supervisor dispatches queued tasks by descending priority, then submission
 time; stable ordering retains FIFO order for ties. Priority is scheduling
 metadata only and grants no execution authority. Version 1 history and
 pre-priority durable payloads normalize to priority 0 and are rewritten in
-version 2. Started work remains subject to the existing no-replay policy.
+version 2. The durable payload envelope has its own version: version 1 accepts
+only the legacy request shape, and version 2 requires priority explicitly.
+Started work remains subject to the existing no-replay policy.

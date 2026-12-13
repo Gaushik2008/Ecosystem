@@ -161,6 +161,7 @@ def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
             payload_file = tmp_path / "state" / "supervisor" / "payloads.json"
             assert hub("tasks", "show", second)["state"] == "queued"
             assert hub("tasks", "show", second)["priority"] == 7
+            assert json.loads(payload_file.read_text())["version"] == 2
             assert payload_file.exists()
             assert b"durable-example-72" in payload_file.read_bytes()
             assert payload_file.stat().st_mode & 0o077 == 0
@@ -320,12 +321,32 @@ def test_pre_priority_durable_payload_migrates_without_losing_queued_work(tmp_pa
     assert payloads["payloads"][task_id]["priority"] == 0
 
 
+@pytest.mark.parametrize(("version", "include_priority"), [(1, True), (2, False)])
+def test_durable_payload_schema_version_requires_exact_shape(tmp_path, monkeypatch, version, include_priority):
+    from jarvis_hub import supervisor
+    monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path / "state"))
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    task_id = str(uuid.uuid4())
+    request = {"op": "submit", "platform": "openjarvis", "approve": True, "task": "compare tools",
+               "cwd": str(tmp_path), "timeout": 120, "binding": "0" * 64, "durable": True}
+    if include_priority:
+        request["priority"] = 0
+    path = folder / "payloads.json"
+    original = json.dumps({"version": version, "payloads": {task_id: request}}).encode()
+    path.write_bytes(original)
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match="Invalid durable queue payloads"):
+        supervisor._load_payloads()
+    assert path.read_bytes() == original
+
+
 def test_malformed_durable_payloads_fail_closed_and_are_preserved(tmp_path, monkeypatch):
     from jarvis_hub import supervisor
     folder = supervisor.directory()
     folder.mkdir(parents=True, mode=0o700)
     path = folder / "payloads.json"
-    data = b'{"version":2,"payloads":{}}'
+    data = b'{"version":3,"payloads":{}}'
     path.write_bytes(data)
     with pytest.raises(ValueError, match="Invalid durable queue payloads"):
         supervisor.Queue(1)

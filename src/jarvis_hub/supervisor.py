@@ -102,13 +102,16 @@ def _load_payloads():
             raise ValueError
         data = json.loads(raw)
         values = data["payloads"]
-        if (set(data) != {"version", "payloads"} or type(data["version"]) is not int
-                or data["version"] != 1 or not isinstance(values, dict) or len(values) > 32):
+        version = data["version"]
+        if (set(data) != {"version", "payloads"} or type(version) is not int
+                or version not in {1, 2} or not isinstance(values, dict) or len(values) > 32):
             raise ValueError
         for task_id, req in values.items():
             old_fields = {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}
             fields = old_fields | {"priority"}
-            if isinstance(req, dict) and set(req) == old_fields:
+            if version == 1:
+                if not isinstance(req, dict) or set(req) != old_fields:
+                    raise ValueError
                 req["priority"] = 0
             if (str(uuid.UUID(task_id)) != task_id
                     or not isinstance(req, dict)
@@ -129,7 +132,7 @@ def _load_payloads():
 
 def _save_payloads(payloads):
     if payloads:
-        save_json(directory() / "payloads.json", {"version": 1, "payloads": payloads})
+        save_json(directory() / "payloads.json", {"version": 2, "payloads": payloads})
     else:
         (directory() / "payloads.json").unlink(missing_ok=True)
 

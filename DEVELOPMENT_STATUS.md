@@ -313,4 +313,17 @@ and grants no additional execution authority. Focused supervisor tests pass
 checks passed, and the built wheel passed isolated installation verification.
 PR #7 targets `main`; GitHub Actions runs `49089312927` and `49089332353`
 passed all configured jobs including Python 3.10–3.12, Node and portable
-checkpoint jobs on Windows/macOS. A final documentation update is pending CI.
+checkpoint jobs on Windows/macOS. Main now includes PR #7 as
+`44897cd1f44cfd60495fd50dea9e93e42173282b`; post-merge main CI run
+`49089641689` passed.
+
+## Durable payload schema versioning follow-up
+
+Review found that the priority-bearing payload had changed shape while the
+payload envelope still identified itself as version 1. Payload writes now use
+version 2; readers accept version 1 only with the legacy shape (migrating its
+priority to 0) and version 2 only with the priority field. Invalid mixed shapes
+are preserved and rejected. Focused supervisor tests pass 17; full Python suite
+passes 211 and Node passes six. Compileall, wheel build, isolated wheel
+installation and diff checks pass. CI is pending on
+`codex/ecosystem-payload-schema-v2`.

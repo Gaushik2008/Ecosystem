@@ -48,4 +48,6 @@ when a lock file cannot be trusted; the read tool never signals a PID.
 Queue priority is bounded to integer values 0–9 and defaults to 0. It affects
 scheduling only; approval still verifies the execution parameters. Persisted
 records validate exact types and bounds. Legacy records receive the default
-priority 0. Priority cannot change process permissions or bypass approval.
+priority 0. Durable payload envelope version 1 accepts only the historical
+request shape; version 2 requires priority. Priority cannot change process
+permissions or bypass approval.

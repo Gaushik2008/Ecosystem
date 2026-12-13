@@ -699,5 +699,6 @@ restart; running tasks become interrupted and are never replayed. Inspect task
 history before retrying uncertain work. Provider output is not persisted.
 Priority ranges from 0 (normal) to 9 (highest); tasks at equal priority run in
 submission order. Existing history version 1 is migrated to version 2 with
-priority 0 for older tasks.
+priority 0 for older tasks. Durable payload version 1 is likewise migrated to
+version 2; new records use the explicit priority field.
 Background execution is POSIX-only and currently supports OpenJarvis.
