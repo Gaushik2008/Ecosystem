@@ -275,3 +275,17 @@ isolated wheel installation passed. Remote CI pending. Branch:
 `codex/ecosystem-payload-schema-v2`.
 
 **Next:** Run full verification, push, open PR, and merge only after checks pass.
+
+## Workflow cancellation propagation
+
+The CLI now propagates cancellation from an authenticated running workflow to
+its active foreground task. It persists the workflow `cancelling` state, releases
+the checkpoint lock, then uses the existing task cancellation marker. The task
+owner retains responsibility for safe process-group cleanup. This avoids nested
+ledger locks and arbitrary PID signaling.
+
+Added a separate-process regression: a disposable provider blocks, a second CLI
+requests workflow cancellation, and the test verifies the foreground task and
+workflow both reach `cancelled`. Focused checkpoint and supervisor tests passed
+27; the full Python suite passes 213. Node, compile, packaging and remote CI are
+pending. Next: run broad verification, push and open a PR.

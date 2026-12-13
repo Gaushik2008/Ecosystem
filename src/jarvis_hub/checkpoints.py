@@ -249,10 +249,20 @@ def command(a, launch):
         return workflow(a.steps, a.cwd, execute=True, as_json=a.json, launch=launch,
                         resume=a.workflow_id, reviewed=a.retry_reviewed)
     try:
+        cancel_task_ids = []
         with _store() as (rows, _):
             result = list(reversed(rows)) if a.operation == "list" else [_find(rows, a.workflow_id)]
             if a.operation == "cancel" and result[0]["state"] == "running":
                 result[0].update(state="cancelling", updated_at=_now())
+                cancel_task_ids = [step["task_id"] for step in result[0]["steps"]
+                                   if step["status"] == "running" and step["task_id"]]
+        if cancel_task_ids:
+            # Do not hold the workflow lock while requesting task cancellation:
+            # the executing workflow records task progress in the reverse order.
+            from jarvis_hub import tasks
+            for task_id in cancel_task_ids:
+                if tasks.request_cancel(task_id) is None:
+                    raise ValueError("Active workflow task record is missing; inspect task history.")
         public = [{k: v for k, v in r.items() if k != "binding"} for r in result]
         if a.json or a.operation != "list":
             print(json.dumps(public if a.operation == "list" else public[0], indent=2))

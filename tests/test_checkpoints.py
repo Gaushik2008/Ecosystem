@@ -75,6 +75,30 @@ def test_cancel_during_approval_prevents_launch(calls, monkeypatch):
         assert rows[0]["state"] == "cancelled"
 
 
+def test_cancel_running_workflow_requests_active_task_cancellation(calls, monkeypatch, capsys):
+    from jarvis_hub import tasks
+    previous = tasks.request_cancel
+    requested = []
+
+    def run_and_cancel(plan, **kwargs):
+        with checkpoints._store() as (rows, _):
+            wid = rows[0]["id"]
+        task_id = tasks.list_tasks()[0]["id"]
+        assert cli.main(["workflows", "cancel", wid]) == 0
+        assert tasks.cancellation_path(task_id).exists()
+        requested.append(task_id)
+        return RunResult(False, "", cancelled=True)
+
+    monkeypatch.setattr(cli, "run_plan", run_and_cancel)
+    monkeypatch.setattr(tasks, "request_cancel", lambda task_id: previous(task_id))
+    assert cli.main(["workflow", "--execute", *STEPS]) == 1
+    assert requested == [tasks.list_tasks()[0]["id"]]
+    capsys.readouterr()
+    with checkpoints._store() as (rows, _):
+        assert rows[0]["state"] == "cancelled"
+        assert rows[0]["steps"][0]["status"] == "cancelled"
+
+
 def test_abandoned_attempt_requires_review(calls, monkeypatch, capsys):
     previous = cli.run_plan
 
