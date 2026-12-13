@@ -191,4 +191,6 @@ post-merge main run `49090892316` passed.
 - CI run `49104941210` exposed a race in `test_opt_in_durable_queue_recovers_only_unstarted_work`: terminal history could be observed before payload cleanup.
 - After correcting write order, focused supervisor suite: 20 passed; full Python suite: 229 passed; Node adapter: 6 passed.
 - Compileall, diff check, wheel build and isolated `scripts/check_install.py`: passed.
-- CI rerun for the corrected commit is pending.
+- Corrected PR #15 head passed all 10 checks in runs `49105425668` and
+  `49105429265`; merged as `abd1fc1bb72c501e377c6f0346151bfc7883ba57`.
+- Post-merge main run `49105589847` passed.
