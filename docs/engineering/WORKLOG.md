@@ -222,4 +222,5 @@ Node passed six, compileall, script `py_compile` and diff checks passed. Fresh
 wheel build and installation smoke passed. Live OpenJarvis remains unavailable
 because `jarvis` is not on PATH. Implementation commit
 `03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
-`codex/ecosystem-mcp-task-list`; PR #6 is open and CI is pending.
+`codex/ecosystem-mcp-task-list`; PR #6 is open. CI run `49088270349` passed all
+six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.

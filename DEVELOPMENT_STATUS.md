@@ -299,4 +299,5 @@ tests passed 43; full Python suite passed 206, Node passed six, compile and
 package-install checks passed. Live OpenJarvis remains unverified because the
 `jarvis` executable is absent. Commit
 `03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
-`codex/ecosystem-mcp-task-list`; PR #6 targets main and CI is pending.
+`codex/ecosystem-mcp-task-list`; PR #6 targets main. CI run `49088270349`
+passed all six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.
