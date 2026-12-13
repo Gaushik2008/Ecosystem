@@ -306,6 +306,30 @@ def test_history_rejects_permissive_file_and_symlink(tmp_path):
     assert path.is_symlink()
 
 
+def test_terminal_history_is_saved_after_durable_payload_cleanup(tmp_path, monkeypatch):
+    from jarvis_hub import supervisor
+    queue = supervisor.Queue(1)
+    task_id = str(uuid.uuid4())
+    states = ["submitted", "approved", "queued", "running"]
+    events = [{"state": state, "at": float(index + 1)} for index, state in enumerate(states)]
+    row = {"id": task_id, "platform": "openjarvis", "state": "running",
+           "created_at": 1.0, "updated_at": 4.0, "events": events,
+           "timeout": 120, "priority": 0}
+    queue.rows.append(row)
+    queue.payloads[task_id] = {"task": "private queued prompt"}
+    queue._persist_payloads()
+    payload_path = supervisor.directory() / "payloads.json"
+    observed = []
+
+    def save_history():
+        assert not payload_path.exists()
+        observed.append(row["state"])
+
+    monkeypatch.setattr(queue, "save", save_history)
+    queue.move(row, "succeeded")
+    assert observed == ["succeeded"]
+
+
 def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
     from jarvis_hub import supervisor
     task_id = str(uuid.uuid4())

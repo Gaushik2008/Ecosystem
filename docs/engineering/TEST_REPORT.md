@@ -187,7 +187,8 @@ post-merge main run `49090892316` passed.
 
 ## Supervisor history file safety
 
-- Focused supervisor suite: 19 passed, including symlink and permissive-mode rejection.
-- Full Python suite: 228 passed; Node adapter: 6 passed.
-- Compileall, diff check, wheel build, and isolated `scripts/check_install.py`: passed.
-- PR CI is pending.
+- Before the cleanup-order follow-up, focused supervisor suite: 19 passed and full Python suite: 228 passed; Node, compileall and wheel installation smoke passed.
+- CI run `49104941210` exposed a race in `test_opt_in_durable_queue_recovers_only_unstarted_work`: terminal history could be observed before payload cleanup.
+- After correcting write order, focused supervisor suite: 20 passed; full Python suite: 229 passed; Node adapter: 6 passed.
+- Compileall, diff check, wheel build and isolated `scripts/check_install.py`: passed.
+- CI rerun for the corrected commit is pending.

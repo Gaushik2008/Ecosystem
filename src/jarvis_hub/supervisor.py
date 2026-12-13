@@ -200,10 +200,13 @@ class Queue:
             raise ValueError("Invalid queue transition.")
         row.update(state=state, updated_at=time.time())
         row["events"].append({"state": state, "at": row["updated_at"]})
-        self.save()
         if state not in ACTIVE:
             self.payloads.pop(row["id"], None)
             self._persist_payloads()
+        # A reader must not observe a terminal state while its durable prompt
+        # remains on disk. If the process crashes between files, recovery sees
+        # the older active state and still applies the no-replay policy.
+        self.save()
 
     def submit(self, req):
         if self.stopping or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
