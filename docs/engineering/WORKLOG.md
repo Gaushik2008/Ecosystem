@@ -88,3 +88,13 @@ passed isolated service checks. Startup preview reported a missing jarvis binary
 on the default PATH and passed with the sibling OpenJarvis environment on PATH.
 CI for `26459e3` passed. Next, review PR #1 and exercise native OS behavior.
 Live inference and GUI automation remain unverified.
+
+## Engine Phase 0 — baseline and history
+
+PR #1 at `526d6e5` was open, unmerged, with no review threads or submitted
+reviews. Its four CI jobs passed. Fresh Python 3.10.12 pytest passed 165 tests
+and Node 22.13.1 passed six. Compared DEVELOPMENT_STATUS.md with `eebb9c9`.
+Commit `a020e86` relabeled twelve old 3.10 results as 3.12 without evidence.
+Restored the original main entries, retaining separate OpenJarvis 3.12
+references. CI checks the built wheel via a glob. Next, implement a supervisor
+with durable metadata, volatile prompts and no automatic replay.
