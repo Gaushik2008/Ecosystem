@@ -179,6 +179,16 @@ post-merge main run `49090892316` passed.
 - Raw goal text was absent from the authenticated workflow history file.
 - Full Python suite: 227 passed; Node adapter: 6 passed.
 - Compileall and diff checks passed; wheel build and isolated install smoke passed.
-- CI for this change is pending.
+- PR #14 CI runs `49104339095` and `49104342045` passed all 10 checks;
+  post-merge main run `49104482513` passed.
 
 - Fresh wheel build and isolated installation smoke pass, including `goal execute --help` option verification. An initial assertion against non-rendered argparse help text failed and was corrected before the successful rerun.
+
+
+## Supervisor history file safety
+
+- Before the cleanup-order follow-up, focused supervisor suite: 19 passed and full Python suite: 228 passed; Node, compileall and wheel installation smoke passed.
+- CI run `49104941210` exposed a race in `test_opt_in_durable_queue_recovers_only_unstarted_work`: terminal history could be observed before payload cleanup.
+- After correcting write order, focused supervisor suite: 20 passed; full Python suite: 229 passed; Node adapter: 6 passed.
+- Compileall, diff check, wheel build and isolated `scripts/check_install.py`: passed.
+- CI rerun for the corrected commit is pending.

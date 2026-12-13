@@ -276,9 +276,58 @@ def test_history_failure_preserves_unknown_format(tmp_path):
     path = folder / "history.json"
     data = b'{"version":3,"tasks":[]}'
     path.write_bytes(data)
+    path.chmod(0o600)
     with pytest.raises(ValueError, match="Invalid supervisor history"):
         supervisor.Queue(1)
     assert path.read_bytes() == data
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX metadata permissions are required")
+def test_history_rejects_permissive_file_and_symlink(tmp_path):
+    from jarvis_hub import supervisor
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    path = folder / "history.json"
+    data = b'{"version":3,"tasks":[]}'
+    path.write_bytes(data)
+    path.chmod(0o644)
+    with pytest.raises(ValueError, match="Invalid supervisor history"):
+        supervisor.history()
+    assert path.read_bytes() == data
+
+    path.unlink()
+    target = folder / "history-backup.json"
+    target.write_bytes(data)
+    target.chmod(0o600)
+    path.symlink_to(target.name)
+    with pytest.raises(ValueError, match="Invalid supervisor history"):
+        supervisor.history()
+    assert target.read_bytes() == data
+    assert path.is_symlink()
+
+
+def test_terminal_history_is_saved_after_durable_payload_cleanup(tmp_path, monkeypatch):
+    from jarvis_hub import supervisor
+    queue = supervisor.Queue(1)
+    task_id = str(uuid.uuid4())
+    states = ["submitted", "approved", "queued", "running"]
+    events = [{"state": state, "at": float(index + 1)} for index, state in enumerate(states)]
+    row = {"id": task_id, "platform": "openjarvis", "state": "running",
+           "created_at": 1.0, "updated_at": 4.0, "events": events,
+           "timeout": 120, "priority": 0}
+    queue.rows.append(row)
+    queue.payloads[task_id] = {"task": "private queued prompt"}
+    queue._persist_payloads()
+    payload_path = supervisor.directory() / "payloads.json"
+    observed = []
+
+    def save_history():
+        assert not payload_path.exists()
+        observed.append(row["state"])
+
+    monkeypatch.setattr(queue, "save", save_history)
+    queue.move(row, "succeeded")
+    assert observed == ["succeeded"]
 
 
 def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
@@ -292,6 +341,7 @@ def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
     folder.mkdir(parents=True, mode=0o700)
     path = folder / "history.json"
     path.write_text(json.dumps({"version": 1, "tasks": [row]}))
+    path.chmod(0o600)
     assert supervisor.history()[0]["priority"] == 0
     supervisor.Queue(1)
     migrated = json.loads(path.read_text())
@@ -310,7 +360,9 @@ def test_pre_priority_durable_payload_migrates_without_losing_queued_work(tmp_pa
                "cwd": str(tmp_path), "timeout": 120, "binding": "0" * 64, "durable": True}
     folder = supervisor.directory()
     folder.mkdir(parents=True, mode=0o700)
-    (folder / "history.json").write_text(json.dumps({"version": 1, "tasks": [row]}))
+    history_path = folder / "history.json"
+    history_path.write_text(json.dumps({"version": 1, "tasks": [row]}))
+    history_path.chmod(0o600)
     payload_path = folder / "payloads.json"
     payload_path.write_text(json.dumps({"version": 1, "payloads": {task_id: request}}))
     payload_path.chmod(0o600)
