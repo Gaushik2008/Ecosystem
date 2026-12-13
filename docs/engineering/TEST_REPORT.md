@@ -98,6 +98,14 @@ Live OpenJarvis was not run because its executable is absent.
   dependency, storage and MCP checks.
 - Remote CI: runs `49089312927` and `49089332353` passed all configured jobs:
   Python 3.10–3.12, Node adapter, and portable checkpoint jobs on Windows and
-  macOS. CI for the final documentation-only checkpoint remains to be observed.
+  macOS. The post-merge main run `49089641689` also passed.
 - Live OpenJarvis execution: unverified; the executable is unavailable in this
   environment. Native background execution outside POSIX remains unverified.
+
+## Payload envelope version follow-up
+
+- Focused supervisor suite: 17 passed, including v1 legacy payload migration,
+  v2 round-trip, and rejection/preservation of mismatched schema shapes.
+- Full Python suite: 211 passed; Node adapter: 6 passed.
+- Compileall, wheel build, isolated wheel installation and diff check: passed.
+- Remote CI: pending.

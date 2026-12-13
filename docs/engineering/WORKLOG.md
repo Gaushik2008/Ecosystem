@@ -258,3 +258,20 @@ No new dependency or provider capability was introduced.
 background queue; it does not provide priority across providers or workflows.
 Push the branch, open a PR against `main`, observe CI, then merge only if all
 quality gates pass.
+## Payload schema versioning follow-up
+
+**Finding:** Priority changed the durable request shape, but payloads continued
+to claim envelope version 1. This made versioning ambiguous and would weaken
+future fail-closed migration.
+
+**Change:** New payload writes use version 2. Version 1 accepts only the legacy
+request fields and normalizes priority to zero; version 2 requires priority.
+Added regressions that reject both mismatched combinations without overwriting
+the source file. Updated architecture, README, and security notes.
+
+**Verification:** Focused supervisor suite: 17 passed; full Python suite: 211
+passed; Node adapter: 6 passed; compileall, diff checks, wheel build and
+isolated wheel installation passed. Remote CI pending. Branch:
+`codex/ecosystem-payload-schema-v2`.
+
+**Next:** Run full verification, push, open PR, and merge only after checks pass.
