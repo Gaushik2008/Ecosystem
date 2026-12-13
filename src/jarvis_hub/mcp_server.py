@@ -61,6 +61,19 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "supervisor_status",
+        "description": "Read local background supervisor health and queue counts.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "task_status",
+        "description": "Inspect a background task by ID without changing its state.",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+                        "required": ["id"], "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "workflow_plan",
         "description": "Preview dependencies and suggested platforms for a goal offline. Never executes.",
         "inputSchema": {"type": "object", "properties": {
@@ -78,6 +91,20 @@ def _text(s: str, error: bool = False) -> Dict[str, Any]:
 def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str, Any]:
     if not isinstance(args, dict):
         return _text("Expected an arguments object.", True)
+    if name in {"supervisor_status", "task_status"}:
+        from jarvis_hub import supervisor
+        try:
+            if name == "supervisor_status" and not args:
+                result = supervisor.status()
+            elif name == "task_status" and set(args) == {"id"} and isinstance(args["id"], str):
+                result = next((r for r in supervisor.snapshot() if r["id"] == args["id"]), None)
+                if not result:
+                    return _text("Background task not found.", True)
+            else:
+                return _text("Invalid status arguments.", True)
+        except (OSError, ValueError):
+            return _text("Supervisor state unavailable.", True)
+        return {**_text(json.dumps(result)), "structuredContent": result}
     if name == "workflow_plan":
         if set(args) != {"goal"}:
             return _text("Expected only a goal.", True)

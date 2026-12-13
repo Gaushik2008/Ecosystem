@@ -36,11 +36,16 @@ def check(wheel: Path, home: Path):
     preview = json.loads(run(hub, "workflow", "--json", "open Spotify", "compare tools"))
     assert preview["preview"] and preview["steps"][0]["action"] == "handoff"
     assert json.loads(run(hub, "tasks", "list", "--json")) == []
+    assert json.loads(run(hub, "goal", "plan", "--json", "compare tools"))["preview"]
+    assert json.loads(run(hub, "workflows", "list", "--json")) == []
+    if os.name == "posix":
+        assert not json.loads(run(hub, "supervisor", "status", "--json"))["running"]
     run(hub, "feedback", "record", "--platform", "openjarvis", "--outcome", "helpful", "compare tools")
     assert json.loads(run(hub, "feedback", "show"))["openjarvis"]["research"]["helpful"] == 1
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     tools = json.loads(run(hub, "mcp", stdin=json.dumps(request) + "\n"))["result"]["tools"]
-    assert "platform_delegate" in {tool["name"] for tool in tools}
+    assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor",
+            "workflow_plan", "task_status", "supervisor_status"} <= {tool["name"] for tool in tools}
     print(f"Wheel {version} passed installation, dependency, asset, CLI, storage and MCP checks.")
 
 

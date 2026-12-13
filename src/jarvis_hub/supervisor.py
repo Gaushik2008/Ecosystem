@@ -1,4 +1,4 @@
-"""Single-writer foreground queue daemon with private, memory-only launch inputs."""
+"""Single-writer background queue daemon with private, memory-only launch inputs."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,8 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from jarvis_hub.storage import default_state_dir, save_json, writer_lock
+from jarvis_hub.dispatch import _clean_env
+from jarvis_hub.storage import LockBusy, default_state_dir, save_json, writer_lock
 from jarvis_hub.worker import validate
 
 ACTIVE = {"queued", "running", "cancellation_requested"}
@@ -43,7 +44,8 @@ def history():
             raise ValueError
         data = json.loads(raw)
         rows = data["tasks"]
-        if set(data) != {"version", "tasks"} or type(data["version"]) is not int or data["version"] != 1 or not isinstance(rows, list) or len(rows) > 200:
+        if (set(data) != {"version", "tasks"} or type(data["version"]) is not int
+                or data["version"] != 1 or not isinstance(rows, list) or len(rows) > 200):
             raise ValueError
         for r in rows:
             if (set(r) != {"id", "platform", "state", "created_at", "updated_at", "events", "timeout"}
@@ -83,6 +85,7 @@ class Queue:
         self.rows = history()
         self.pending = {}
         self.active = {}
+        self.workspaces = {}
         self.stopping = False
         for row in self.rows:
             if row["state"] in ACTIVE:
@@ -138,6 +141,7 @@ class Queue:
                     continue
                 proc.stdin.close()
                 del self.active[key]
+                del self.workspaces[key]
                 state = {0: "succeeded", 1: "failed", 2: "cancelled", 3: "timed_out", 4: "blocked"}
                 self.move(row, state.get(code, "interrupted"))
         for row in self.rows:
@@ -146,6 +150,10 @@ class Queue:
             if row["state"] != "queued":
                 continue
             key = row["id"]
+            workspace = Path(self.pending[key]["cwd"])
+            if any(workspace.is_relative_to(other) or other.is_relative_to(workspace)
+                   for other in self.workspaces.values()):
+                continue
             req = self.pending.pop(key)
             self.move(row, "running")
             try:
@@ -153,6 +161,7 @@ class Queue:
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         start_new_session=True)
                 self.active[key] = proc
+                self.workspaces[key] = workspace
                 proc.stdin.write(json.dumps(req).encode() + b"\n")
                 proc.stdin.flush()
             except OSError:
@@ -178,7 +187,40 @@ class Queue:
             raise ValueError("Unknown supervisor operation.")
         return dict(running=True, accepting=not self.stopping, workers=self.limit,
                     active=len(self.active), queued=len(self.pending),
+                    utilization=len(self.active) / self.limit,
                     counts=dict(Counter(r["state"] for r in self.rows)))
+
+
+def snapshot():
+    """Read a bounded view. No recovery writes or process control from readers."""
+    rows = history()
+    alive = not any(r["state"] in ACTIVE for r in rows) or status()["running"]
+    now = time.time()
+    for row in rows:
+        if not alive and row["state"] in ACTIVE:
+            row["state"] = "blocked" if row["state"] == "queued" else "interrupted"
+            row["recovery_pending"] = True
+        times = {e["state"]: e["at"] for e in row["events"]}
+        end = now if row["state"] in ACTIVE else row["updated_at"]
+        row["queue_seconds"] = round(max(0, times.get("running", end) - row["created_at"]), 3)
+        if "running" in times and row["state"] != "interrupted":
+            row["execution_seconds"] = round(max(0, end - times["running"]), 3)
+    return rows
+
+
+def watch(task_id):
+    last = None
+    while True:
+        row = next((r for r in snapshot() if r["id"] == task_id), None)
+        if not row:
+            raise ValueError("Background task not found.")
+        if row["state"] != last:
+            print(json.dumps(row), flush=True)
+            last = row["state"]
+        if last not in ACTIVE:
+            return 0
+        time.sleep(0.25)
+
 
 @contextmanager
 def endpoint():
@@ -258,6 +300,8 @@ def serve(workers):
 
 
 def status():
+    if os.name != "posix":
+        return {"running": False, "accepting": False, "supported": False}
     try:
         return rpc({"op": "status"})
     except (FileNotFoundError, ConnectionRefusedError):
@@ -276,19 +320,26 @@ def control(op, workers=1):
         if os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
             raise ValueError("Set JARVIS_HUB_ALLOW_RUN=1 to start background execution.")
         directory().mkdir(mode=0o700, parents=True, exist_ok=True)
-        proc = subprocess.Popen(_module("supervisor", str(workers)),
+        env = _clean_env({"JARVIS_HUB_ALLOW_RUN": "1", "JARVIS_HUB_HOME": str(directory().parent)})
+        proc = subprocess.Popen(_module("supervisor", str(workers)), env=env,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
     elif current["running"]:
         rpc({"op": "stop"})
+        # The socket can close while the final worker exits. Wait on ownership instead.
+        try:
+            with writer_lock(directory() / "owner.lock", wait=5):
+                return {"running": False, "accepting": False}
+        except LockBusy as exc:
+            raise ValueError("Shutdown pending. Check supervisor status.") from exc
     else:
         return current
     for _ in range(100):
         time.sleep(0.05)
         current = status()
-        if current["running"] == (op == "start"):
+        if current["running"]:
             return current
-        if op == "start" and proc.poll() is not None:
+        if proc.poll() is not None:
             break
     raise ValueError("Supervisor transition not confirmed. Check status and private history.")
 
@@ -309,7 +360,9 @@ def register(sub, actions):
     submit.add_argument("--approve", action="store_true")
     cancel = actions.add_parser("cancel", help="request background cancellation")
     cancel.add_argument("id")
-    for command in (cancel, submit):
+    monitor = actions.add_parser("watch", help="stream background state changes as JSON lines")
+    monitor.add_argument("id")
+    for command in (cancel, submit, monitor):
         command.add_argument("--json", action="store_true")
 
 
