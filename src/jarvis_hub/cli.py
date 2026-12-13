@@ -63,7 +63,7 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints
+    from jarvis_hub import planner, checkpoints, supervisor
     checkpoints.register(sub)
     planner.register(sub)
     r = sub.add_parser("recommend", help="rank platforms for a task (read-only)")
@@ -88,6 +88,7 @@ def main(argv=None) -> int:
     t = sub.add_parser("tasks", help="inspect safe local execution history")
     t.add_argument("--json", action="store_true")
     ta=t.add_subparsers(dest="task_action", required=True)
+    supervisor.register(sub, ta)
     listing=ta.add_parser("list", help="list recent tasks")
     listing.add_argument("--json", action="store_true")
     show=ta.add_parser("show", help="show a task record")
@@ -182,9 +183,21 @@ def main(argv=None) -> int:
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
+    if a.cmd == "supervisor" or (a.cmd == "tasks" and a.task_action in ("submit", "cancel")):
+        try:
+            result = supervisor.command(a)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (OSError, ValueError) as exc:
+            print(f"Supervisor request failed. {exc}", file=sys.stderr)
+            return 1
     if a.cmd == "tasks":
         try:
-            record = tasks.list_tasks() if a.task_action == "list" else tasks.get(a.id)
+            background = supervisor.history()
+            if a.task_action == "list":
+                record = list(reversed(background)) + tasks.list_tasks()
+            else:
+                record = next((r for r in background if r["id"] == a.id), None) or tasks.get(a.id)
             if a.task_action == "show" and record is None:
                 print("Task not found.", file=sys.stderr)
                 return 1
@@ -192,7 +205,7 @@ def main(argv=None) -> int:
                 "\n".join(f"{x['id']}  {x['state']}  {x['platform']}  {x['updated_at']}" for x in record)
                 if a.task_action == "list" else
                 f"{record['id']}\nState: {record['state']}\nPlatform: {record['platform']}\n"
-                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record['exit_code']}\n"
+                f"Created: {record['created_at']}\nUpdated: {record['updated_at']}\nExit code: {record.get('exit_code', 'unavailable')}\n"
                 "Task text, working directory and output are not stored."))
             return 0
         except (OSError, ValueError) as exc:

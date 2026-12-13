@@ -1,0 +1,335 @@
+"""Single-writer foreground queue daemon with private, memory-only launch inputs."""
+from __future__ import annotations
+
+import json
+import math
+import os
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import time
+import uuid
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
+
+from jarvis_hub.storage import default_state_dir, save_json, writer_lock
+from jarvis_hub.worker import validate
+
+ACTIVE = {"queued", "running", "cancellation_requested"}
+EDGES = {
+    "queued": {"running", "cancelled", "blocked"},
+    "running": {"succeeded", "failed", "timed_out", "interrupted", "blocked", "cancellation_requested"},
+    "cancellation_requested": {"cancelled", "interrupted", "failed", "succeeded", "timed_out", "blocked"},
+}
+STATES = set.union(*EDGES.values(), ACTIVE)
+
+
+def directory():
+    return default_state_dir().absolute() / "supervisor"
+
+
+def history():
+    path = directory() / "history.json"
+    try:
+        with path.open("rb") as f:
+            raw = f.read(512 * 1024 + 1)
+    except FileNotFoundError:
+        return []
+    try:
+        if len(raw) > 512 * 1024:
+            raise ValueError
+        data = json.loads(raw)
+        rows = data["tasks"]
+        if set(data) != {"version", "tasks"} or type(data["version"]) is not int or data["version"] != 1 or not isinstance(rows, list) or len(rows) > 200:
+            raise ValueError
+        for r in rows:
+            if (set(r) != {"id", "platform", "state", "created_at", "updated_at", "events", "timeout"}
+                    or str(uuid.UUID(r["id"])) != r["id"] or r["platform"] != "openjarvis"
+                    or r["state"] not in STATES or type(r["timeout"]) is not int
+                    or not 1 <= r["timeout"] <= 3600 or not isinstance(r["events"], list)
+                    or not 3 <= len(r["events"]) <= 6
+                    or any(type(r[key]) is not float or not math.isfinite(r[key]) for key in ("created_at", "updated_at"))):
+                raise ValueError
+            for event in r["events"]:
+                if (set(event) != {"state", "at"} or type(event["at"]) is not float or not math.isfinite(event["at"])
+                        or event["state"] not in STATES | {"submitted", "approved"}):
+                    raise ValueError
+            states = [e["state"] for e in r["events"]]
+            if (states[:3] != ["submitted", "approved", "queued"] or states[-1] != r["state"]
+                    or any(b not in EDGES.get(a, ()) for a, b in zip(states[2:], states[3:]))):
+                raise ValueError
+        if len({r["id"] for r in rows}) != len(rows):
+            raise ValueError
+        return rows
+    except (TypeError, AttributeError, KeyError, ValueError, RecursionError) as exc:
+        raise ValueError("Invalid supervisor history. Preserve history.json for review.") from exc
+
+
+def _module(name, *args):
+    # Resolve the installed package without importing modules from the submission directory.
+    root = str(Path(__file__).resolve().parents[1])
+    return [sys.executable, "-I", "-c",
+            "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); "
+            "runpy.run_module(sys.argv.pop(1),run_name='__main__')",
+            root, "jarvis_hub." + name, *args]
+
+
+class Queue:
+    def __init__(self, workers):
+        self.limit = workers
+        self.rows = history()
+        self.pending = {}
+        self.active = {}
+        self.stopping = False
+        for row in self.rows:
+            if row["state"] in ACTIVE:
+                self.move(row, "blocked" if row["state"] == "queued" else "interrupted")
+
+    def save(self):
+        save_json(directory() / "history.json", {"version": 1, "tasks": self.rows})
+
+    def move(self, row, state):
+        if state not in EDGES.get(row["state"], ()):
+            raise ValueError("Invalid queue transition.")
+        row.update(state=state, updated_at=time.time())
+        row["events"].append({"state": state, "at": row["updated_at"]})
+        self.save()
+
+    def submit(self, req):
+        if self.stopping or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
+            raise ValueError("Supervisor is not accepting work.")
+        if set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding"}:
+            raise ValueError("Invalid submission.")
+        if validate(req)[1] != req["binding"]:
+            raise ValueError("Launch parameters differ. Review before submitting again.")
+        if len(self.pending) >= 32:
+            raise ValueError("Queue full.")
+        if len(self.rows) >= 200:
+            self.rows.remove(next(r for r in self.rows if r["state"] not in ACTIVE))
+        now = time.time()
+        row = dict(id=str(uuid.uuid4()), platform="openjarvis", state="queued", timeout=req["timeout"],
+                   created_at=now, updated_at=now,
+                   events=[dict(state=s, at=now) for s in ("submitted", "approved", "queued")])
+        self.rows.append(row)
+        self.save()
+        self.pending[row["id"]] = req
+        return row
+
+    def cancel(self, row):
+        key = row["id"]
+        if row["state"] == "queued":
+            self.pending.pop(key)
+            self.move(row, "cancelled")
+        elif row["state"] == "running":
+            self.move(row, "cancellation_requested")
+            self.active[key].stdin.close()
+        return row
+
+    def tick(self):
+        for row in self.rows:
+            key = row["id"]
+            if key in self.active:
+                proc = self.active[key]
+                code = proc.poll()
+                if code is None:
+                    continue
+                proc.stdin.close()
+                del self.active[key]
+                state = {0: "succeeded", 1: "failed", 2: "cancelled", 3: "timed_out", 4: "blocked"}
+                self.move(row, state.get(code, "interrupted"))
+        for row in self.rows:
+            if self.stopping or len(self.active) >= self.limit:
+                break
+            if row["state"] != "queued":
+                continue
+            key = row["id"]
+            req = self.pending.pop(key)
+            self.move(row, "running")
+            try:
+                proc = subprocess.Popen(_module("worker"), stdin=subprocess.PIPE,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        start_new_session=True)
+                self.active[key] = proc
+                proc.stdin.write(json.dumps(req).encode() + b"\n")
+                proc.stdin.flush()
+            except OSError:
+                if key not in self.active:
+                    self.move(row, "blocked")
+                else:
+                    raise
+
+    def handle(self, req):
+        op = req["op"]
+        if op == "submit":
+            return self.submit(req)
+        if op == "cancel":
+            for row in self.rows:
+                if row["id"] == req["id"]:
+                    return self.cancel(row)
+            raise ValueError("Background task not found.")
+        if op == "stop":
+            self.stopping = True
+            for row in self.rows:
+                self.cancel(row)
+        elif op != "status":
+            raise ValueError("Unknown supervisor operation.")
+        return dict(running=True, accepting=not self.stopping, workers=self.limit,
+                    active=len(self.active), queued=len(self.pending),
+                    counts=dict(Counter(r["state"] for r in self.rows)))
+
+@contextmanager
+def endpoint():
+    folder = directory()
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Supervisor directory must be private and owned by this user.")
+    fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        # Linux socket names have a short length limit even for deep home paths.
+        base = Path(f"/proc/self/fd/{fd}") if sys.platform.startswith("linux") else folder
+        yield str(base / "control.sock")
+    finally:
+        os.close(fd)
+
+
+def rpc(request):
+    with endpoint() as address, socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(3)
+        sock.connect(address)
+        payload = json.dumps(request).encode()
+        if len(payload) >= 65535:
+            raise ValueError("Submission too large.")
+        sock.sendall(payload + b"\n")
+        with sock.makefile("rb") as stream:
+            reply = json.loads(stream.readline(65536))
+        if "error" in reply:
+            raise ValueError(reply["error"])
+        return reply
+
+
+def serve(workers):
+    os.umask(0o077)
+    with endpoint() as address, writer_lock(directory() / "owner.lock"), socket.socket(socket.AF_UNIX) as server:
+        queue = Queue(workers)
+        if os.path.lexists(address) and not stat.S_ISSOCK(os.lstat(address).st_mode):
+            raise ValueError("Unexpected supervisor socket path.")
+        Path(address).unlink(missing_ok=True)
+        server.bind(address)
+        server.listen(16)
+        server.settimeout(0.05)
+        shutdown = False
+
+        def stop(*_):
+            nonlocal shutdown
+            shutdown = True
+
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        try:
+            while True:
+                if shutdown and not queue.stopping:
+                    queue.handle({"op": "stop"})
+                queue.tick()
+                if queue.stopping and not queue.active:
+                    break
+                try:
+                    conn, _ = server.accept()
+                except socket.timeout:
+                    continue
+                with conn:
+                    conn.settimeout(0.5)
+                    try:
+                        with conn.makefile("rb") as stream:
+                            request = json.loads(stream.readline(65536))
+                        reply = queue.handle(request)
+                    except (KeyError, TypeError, ValueError, RecursionError, socket.timeout, ConnectionError):
+                        reply = {"error": "Request refused. Check the approved plan, queue and task ID."}
+                    try:
+                        conn.sendall(json.dumps(reply).encode() + b"\n")
+                    except OSError:
+                        pass  # An abandoned client must not undo a durable transition.
+        finally:
+            Path(address).unlink(missing_ok=True)
+            for proc in queue.active.values():
+                proc.stdin.close()
+
+
+def status():
+    try:
+        return rpc({"op": "status"})
+    except (FileNotFoundError, ConnectionRefusedError):
+        return {"running": False, "accepting": False}
+
+
+def control(op, workers=1):
+    if os.name != "posix":
+        raise ValueError("Background supervision requires POSIX.")
+    current = status()
+    if op == "status":
+        return current
+    if op == "start":
+        if current["running"]:
+            return current
+        if os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
+            raise ValueError("Set JARVIS_HUB_ALLOW_RUN=1 to start background execution.")
+        directory().mkdir(mode=0o700, parents=True, exist_ok=True)
+        proc = subprocess.Popen(_module("supervisor", str(workers)),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+    elif current["running"]:
+        rpc({"op": "stop"})
+    else:
+        return current
+    for _ in range(100):
+        time.sleep(0.05)
+        current = status()
+        if current["running"] == (op == "start"):
+            return current
+        if op == "start" and proc.poll() is not None:
+            break
+    raise ValueError("Supervisor transition not confirmed. Check status and private history.")
+
+
+def register(sub, actions):
+    parser = sub.add_parser("supervisor", help="manage the local background queue")
+    commands = parser.add_subparsers(dest="operation", required=True)
+    for name in ("start", "stop", "status"):
+        command = commands.add_parser(name)
+        command.add_argument("--json", action="store_true")
+        if name == "start":
+            command.add_argument("--workers", type=int, choices=range(1, 5), default=1)
+    submit = actions.add_parser("submit", help="submit one explicitly approved OpenJarvis task")
+    submit.add_argument("task")
+    submit.add_argument("--platform", choices=["openjarvis"], required=True)
+    submit.add_argument("--timeout", type=int, default=120)
+    submit.add_argument("--cwd", default=os.getcwd())
+    submit.add_argument("--approve", action="store_true")
+    cancel = actions.add_parser("cancel", help="request background cancellation")
+    cancel.add_argument("id")
+    for command in (cancel, submit):
+        command.add_argument("--json", action="store_true")
+
+
+def command(a):
+    if os.name != "posix":
+        raise ValueError("Background supervision requires POSIX.")
+    if a.cmd == "supervisor":
+        return control(a.operation, getattr(a, "workers", 1))
+    if a.task_action == "cancel":
+        return rpc(dict(op="cancel", id=a.id))
+    if not a.approve or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
+        raise ValueError("Submission requires --approve and JARVIS_HUB_ALLOW_RUN=1.")
+    request = dict(op="submit", approve=True, platform=a.platform, task=a.task,
+                   cwd=str(Path(a.cwd).resolve(strict=True)), timeout=a.timeout)
+    request["binding"] = validate(request)[1]
+    return rpc(request)
+
+
+if __name__ == "__main__":
+    if (os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1" or len(sys.argv) != 2
+            or sys.argv[1] not in {"1", "2", "3", "4"}):
+        sys.exit(2)
+    serve(int(sys.argv[1]))
