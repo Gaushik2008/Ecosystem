@@ -232,3 +232,11 @@ Approval and per-step consent remain required. Timeout cleanup keeps the group
 leader unreaped until inherited output pipes close, then terminates descendants.
 Cancelled in-flight workflow steps require review before retry. Full pytest
 passed 198 tests, Node passed six, and compileall plus diff checks passed.
+
+## Phase II delivery checkpoint — `d02ee23`
+
+Stacked PR #2 targets PR #1. Remote CI passed Python 3.10–3.12, Node 22 and
+Windows/macOS checkpoint tests. Fresh wheel installation, OpenJarvis fixture
+integration, FCC isolated integration and four separate-process supervisor
+scenarios passed. The work remains unmerged pending PR #1 and review. Background
+execution currently supports OpenJarvis on POSIX only.

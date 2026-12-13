@@ -7,12 +7,12 @@
 ## Feature branch
 
 - Task ledger: 22 tests cover legal transitions, approval binding, active-run inspection, cancellation, restart recovery, corruption/version rejection, privacy, file permissions, concurrent writers, and CLI result/history inspection.
-- Full Python suite after implementation: `python3 -m pytest -q` — 165 passed (Python 3.10.12, local loopback enabled).
+- Initial feature branch suite: 165 passed (Python 3.10.12, local loopback enabled).
 - Focused feedback regression after stabilizing the CI host probe: `python3 -m pytest -q tests/test_feedback.py` — 5 passed.
 - Node adapter suite: `node --test tests/freebuff.test.mjs` — 6 passed.
 - `python3 -m compileall -q src` and `git diff --check` passed.
 - Wheel build and `scripts/check_install.py` passed for `jarvis_hub-0.2.0-py3-none-any.whl` in an isolated installation check.
-- Remote CI for `b58e81b` passed all four jobs: Python 3.10, 3.11, 3.12 and Node. The 3.10–3.12 jobs also run compileall, wheel build, and installation smoke checks.
+- Remote CI for `d02ee23` passed Python 3.10–3.12, Node 22, and Windows/macOS checkpoint jobs.
 
 Loopback fixture tests require local socket permission. A sandboxed full test run is not representative because it blocks local sockets; the escalated local run above passed. No real provider inference or account was used.
 
@@ -30,3 +30,12 @@ Loopback fixture tests require local socket permission. A sandboxed full test ru
 - `scripts/verify_openjarvis.py` passed MCP, CLI, lifecycle and local classifier
   checks. `scripts/verify_fcc.py` passed startup, health, duplicate startup,
   routing, native client version and shutdown. Both services stopped cleanly.
+
+## Phase II final checks at `d02ee23`
+
+- Full Python suite passed 198 tests. Node adapter suite passed six tests.
+- `compileall`, `git diff --check`, fresh wheel build and install smoke passed.
+- Four separate-process supervisor checks passed, covering cancellation,
+  timeout, unrelated process safety, restart and no replay.
+- CI run `49078665446` passed Python 3.10–3.12, Node 22, Windows checkpoints
+  and macOS checkpoints.
