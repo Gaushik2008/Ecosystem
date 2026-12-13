@@ -13,3 +13,9 @@
    Keep account-backed execution separate from offline CI and do not use paid
    inference without an explicit budget.
 5. Keep DO.IT as a manual handoff pending a documented inbound execution API.
+6. Keep workflow MCP status/list read-only; consider an MCP cancellation tool
+   only with explicit client authorization and the same checkpoint cancellation
+   semantics as the CLI.
+7. Install OpenJarvis on a disposable host and exercise workflow checkpoint
+   discovery/status through its MCP client. The host used for the latest checks
+   had no `jarvis` executable.

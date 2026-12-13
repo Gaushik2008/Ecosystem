@@ -5,8 +5,10 @@ import hmac
 import json
 import os
 import secrets
+import stat
 import sys
 import uuid
+import copy
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -57,7 +59,7 @@ def _recover(row):
 
 
 @contextmanager
-def _store(*, create=False):
+def _store(*, create=False, recover=True):
     folder = default_state_dir()
     path, keyfile = folder / "workflows.json", folder / "workflows.key"
     with writer_lock(folder / "workflows.lock", wait=1):
@@ -84,12 +86,63 @@ def _store(*, create=False):
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             raise ValueError("Cannot verify workflow history. Preserve workflows.json and workflows.key.") from exc
         original = _digest(key, [1, rows])
-        for row in rows:
-            _recover(row)
+        if recover:
+            for row in rows:
+                _recover(row)
         yield rows, key
         mac = _digest(key, [1, rows])
         if mac != original:
             save_json(path, {"version": 1, "workflows": rows, "mac": mac})
+
+
+def _observe_owner(row):
+    """Mark an abandoned active workflow in a response without writing it back."""
+    if row["state"] not in ACTIVE:
+        return
+    path = _lock_path(row["id"])
+    try:
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or (os.name == "posix" and info.st_uid != os.getuid())):
+            raise OSError("Unsafe workflow lock")
+        with writer_lock(path):
+            row["state"] = "interrupted"
+            row["updated_at"] = _now()
+            row["recovery_pending"] = True
+            for step in row["steps"]:
+                if step["status"] in {"running", "awaiting_approval"}:
+                    step["status"] = "interrupted" if step["status"] == "running" else "cancelled"
+                    step["finished_at"] = row["updated_at"]
+    except LockBusy:
+        pass
+    except FileNotFoundError:
+        row["state"] = "interrupted"
+        row["updated_at"] = _now()
+        row["recovery_pending"] = True
+        for step in row["steps"]:
+            if step["status"] in {"running", "awaiting_approval"}:
+                step["status"] = "interrupted" if step["status"] == "running" else "cancelled"
+                step["finished_at"] = row["updated_at"]
+    except OSError:
+        # Missing trustworthy ownership evidence is not evidence of a live run.
+        row["state"] = "interrupted"
+        row["updated_at"] = _now()
+        row["recovery_pending"] = True
+
+
+def public_rows(workflow_id=None):
+    """Read authenticated workflow metadata without persisting recovery changes."""
+    if workflow_id is None and not os.path.lexists(default_state_dir() / "workflows.json"):
+        return []
+    with _store(recover=False) as (rows, _):
+        selected = list(reversed(rows)) if workflow_id is None else [_find(rows, workflow_id)]
+        result = []
+        for source in selected:
+            row = copy.deepcopy(source)
+            _observe_owner(row)
+            row.pop("binding", None)
+            result.append(row)
+        return result
 
 
 def _find(rows, wid):

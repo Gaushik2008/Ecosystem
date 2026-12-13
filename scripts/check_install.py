@@ -45,7 +45,8 @@ def check(wheel: Path, home: Path):
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     tools = json.loads(run(hub, "mcp", stdin=json.dumps(request) + "\n"))["result"]["tools"]
     assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor",
-            "workflow_plan", "task_status", "supervisor_status"} <= {tool["name"] for tool in tools}
+            "workflow_plan", "task_status", "supervisor_status", "workflow_list",
+            "workflow_status"} <= {tool["name"] for tool in tools}
     print(f"Wheel {version} passed installation, dependency, asset, CLI, storage and MCP checks.")
 
 

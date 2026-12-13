@@ -99,10 +99,12 @@ enabled = false
         client.initialize()
         tools = {tool.name for tool in client.list_tools()}
         assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor",
-                "workflow_plan", "task_status", "supervisor_status"} <= tools
+                "workflow_plan", "task_status", "supervisor_status", "workflow_list",
+                "workflow_status"} <= tools
         preview = client.call_tool("workflow_plan", {"goal": "compare tools"})
         assert preview["structuredContent"]["preview"]
         assert not client.call_tool("supervisor_status", {})["structuredContent"]["running"]
+        assert client.call_tool("workflow_list", {})["structuredContent"] == []
         reply = client.call_tool("platform_delegate", {"task": "open spotify"})
         assert not reply["isError"] and "Say or type" in reply["content"][0]["text"]
         research = client.call_tool("platform_delegate", {"task": "compare books", "no_llm": True})

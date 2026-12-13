@@ -34,3 +34,8 @@ and uncertain work is never replayed. A malformed file is preserved and
 causes startup to fail closed. Stored prompts remain readable to the same
 operating-system account; this is access restriction, not encryption. Avoid
 opting in for secrets or data you do not want persisted locally.
+
+The new MCP workflow inspection tools only return authenticated checkpoint
+metadata. They omit bindings and task input, never launch or cancel work, and
+do not persist their stale-owner observation. Tool schemas reject extra
+arguments.

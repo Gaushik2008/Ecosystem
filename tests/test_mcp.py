@@ -26,7 +26,7 @@ def test_handshake_list_and_notification_silence():
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
     assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor", "workflow_plan",
-                     "supervisor_status", "task_status"}
+                     "supervisor_status", "task_status", "workflow_list", "workflow_status"}
 
 
 def test_recommend_over_mcp():
@@ -119,3 +119,34 @@ def test_background_tools_are_read_only(tmp_path):
         assert srv.call_tool(tool, {"id": "bad", "cancel": True})["isError"]
     assert srv.call_tool("task_status", {"id": "bad"})["isError"]
     assert not list(tmp_path.iterdir())
+
+
+def test_workflow_status_tools_are_read_only_and_hide_prompt(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from jarvis_hub import checkpoints
+
+    monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path))
+    step = SimpleNamespace(number=1, proposal=SimpleNamespace(platform="openjarvis"))
+    with checkpoints.execution(["private-status-example-42"], str(tmp_path), [step], 120, None, False) as wid:
+        pass
+    path = tmp_path / "workflows.json"
+    before = path.read_bytes()
+
+    listed = srv.call_tool("workflow_list", {})
+    shown = srv.call_tool("workflow_status", {"id": wid})
+    assert not listed["isError"] and not shown["isError"]
+    row, = listed["structuredContent"]
+    report = shown["structuredContent"]
+    assert row["id"] == report["id"] == wid
+    assert report["state"] == "interrupted" and report["recovery_pending"] is True
+    assert "binding" not in json.dumps(report)
+    assert "private-status-example-42" not in json.dumps([listed, shown])
+    assert path.read_bytes() == before
+    assert srv.call_tool("workflow_list", {"execute": True})["isError"]
+    assert srv.call_tool("workflow_status", {"id": "missing"})["isError"]
+
+
+def test_empty_workflow_list_does_not_create_state_files(tmp_path):
+    report = srv.call_tool("workflow_list", {})
+    assert not report["isError"] and report["structuredContent"] == []
+    assert list(tmp_path.iterdir()) == []

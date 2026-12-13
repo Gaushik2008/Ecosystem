@@ -1,6 +1,6 @@
 """Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0), standard library only.
 
-Exposes: platform_delegate, platform_recommend, platform_plan, platform_run, hub_doctor, workflow_plan.
+Exposes read-only planning and status tools plus explicitly approved execution.
 `platform_run` executes external programs, so it refuses unless BOTH the call has
 `confirm: true` AND the server was started with JARVIS_HUB_ALLOW_RUN=1.
 """
@@ -81,6 +81,19 @@ TOOLS = [
             "required": ["goal"], "additionalProperties": False},
         "annotations": {"readOnlyHint": True},
     },
+    {
+        "name": "workflow_list",
+        "description": "List authenticated local workflow checkpoint metadata without changing it.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "workflow_status",
+        "description": "Inspect one authenticated workflow checkpoint without changing it or launching agents.",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+                        "required": ["id"], "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
 ]
 
 
@@ -113,6 +126,18 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
         except ValueError as exc:
             return _text(str(exc), True)
         return {**_text(planner.render(preview)), "structuredContent": preview}
+    if name in {"workflow_list", "workflow_status"}:
+        from jarvis_hub import checkpoints
+        try:
+            if name == "workflow_list" and not args:
+                result = checkpoints.public_rows()
+            elif name == "workflow_status" and set(args) == {"id"} and isinstance(args["id"], str):
+                result = checkpoints.public_rows(args["id"])[0]
+            else:
+                return _text("Invalid workflow status arguments.", True)
+        except (OSError, ValueError):
+            return _text("Workflow checkpoint state unavailable or workflow not found.", True)
+        return {**_text(json.dumps(result)), "structuredContent": result}
     for field in ("task", "platform", "cwd"):
         if field in args:
             value = args[field]

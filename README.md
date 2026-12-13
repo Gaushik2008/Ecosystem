@@ -65,7 +65,7 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 |---|---|
 | Task analysis, scoring, pros/cons report | **Tested** |
 | Optional LLM task classifier | **Tested** against a fake OpenAI-compatible server (good, messy, hostile and failing replies, timeouts, remote-URL guard). Also tested through the installed OpenJarvis server backed by a local model fixture. Live models remain untested |
-| MCP server handshake, tool list, tool calls | **Tested**, including against **OpenJarvis's own MCP client**, which listed five tools and called platform_delegate successfully |
+| MCP server handshake, tool list, tool calls | **Tested**, including against OpenJarvis's own client; read-only task and workflow status tools are covered by offline contract tests |
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. Also verified `jarvis serve` with a fixture model. Live FCC and DO.IT startup remain untested |
 | `jarvis ask "<task>"` launch of OpenJarvis | Tested with the installed CLI and a fixture model. Live inference remains untested |
@@ -190,7 +190,7 @@ enabled = true
 servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
 ```
 
-Restart `jarvis serve`. OpenJarvis now sees five tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`.
+Restart `jarvis serve`. OpenJarvis sees ten tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`, `supervisor_status`, `task_status`, `workflow_plan`, `workflow_list`, and `workflow_status`.
 
 Ask in chat:
 
@@ -198,7 +198,7 @@ Ask in chat:
 Which platform should do this: refactor the auth module and add tests?
 ```
 
-> **Verified:** OpenJarvis's own MCP client connected to this server, listed five tools, and called `platform_delegate` successfully. **Not verified:** that the `orchestrator` agent chooses to call the tool without being asked. If it does not, say "use the platform_recommend tool".
+> **Verified:** OpenJarvis's own MCP client connected to this server and called `platform_delegate`; the current wheel smoke checks discovery of the expanded tool set. **Not verified:** that the `orchestrator` agent chooses a tool without being asked. If it does not, say "use the platform_recommend tool".
 
 ### Step 5: Connect it to Freebuff (optional)
 
@@ -474,6 +474,11 @@ Unknown platform ids and capability names are ignored; a malformed file is ignor
 | `platform_plan` | `platform`, `task`, `cwd?` | Shows the exact command and notes. Runs nothing. |
 | `platform_run` | `platform`, `task`, `cwd?`, `confirm` | Launches it. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`. |
 | `hub_doctor` | none | Same checks as `jarvis-hub doctor`. Read-only. |
+| `supervisor_status` | none | Local background supervisor health and queue counts. Read-only. |
+| `task_status` | `id` | Safe metadata for one background task. Read-only. |
+| `workflow_plan` | `goal` | Offline dependency preview. Never executes. |
+| `workflow_list` | none | Authenticated local workflow checkpoint metadata. Read-only. |
+| `workflow_status` | `id` | One workflow's checkpoint metadata. Read-only; abandoned active state is reported in the response without rewriting history. |
 
 The plan and delegation tools return both text and `structuredContent`.
 Clients identifying themselves as OpenJarvis or Freebuff can receive an

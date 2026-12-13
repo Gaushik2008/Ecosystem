@@ -58,3 +58,17 @@ passed nine cases. CI run `49080254244` passed all six jobs.
   `scripts/check_install.py` against the generated 0.2.0 wheel passed.
 - Live provider inference and full background supervisor operation on Windows
   or macOS were not exercised.
+
+## MCP workflow checkpoint inspection
+
+- Focused MCP/checkpoint suites: 27 passed, including no-history reads that
+  create no state files, stale-owner reporting without modifying authenticated
+  history, prompt/binding omission, malformed argument rejection and existing
+  workflow plan/approval contracts.
+- Full suite and clean wheel installation are recorded in the latest Phase III
+  checkpoint below after this addition.
+- With the wheel installed in an isolated Python environment, `scripts/verify_fcc.py`
+  passed FCC startup, local health, duplicate start, routing, native client
+  version and shutdown checks. No task or model inference was sent.
+- `scripts/verify_openjarvis.py` was not run because `jarvis` is absent from
+  PATH on this host.

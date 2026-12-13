@@ -270,3 +270,19 @@ committed and pushed through `e38e1b6d11d153c03708e39cf378de010536a673` on
 local plaintext readable by the current OS account, retained only until
 terminal task state. The payload file must be private, regular, and owned by
 the current user.
+
+## Phase III checkpoint — read-only workflow status over MCP
+
+PR #4 merged to `main` as `a13ebe451f6d6268b8abc8b51fe8ebc5bd3e34a4`. The next
+increment adds `workflow_list` and `workflow_status` MCP tools. They return
+authenticated workflow metadata, omit bindings and prompts, reject unexpected
+arguments, and do not launch agents. Stale active state is observed through the
+existing owner lock and reported in a response copy without writing recovery
+changes. Focused MCP/checkpoint tests passed 27; full Python tests passed 204,
+Node tests passed six, and compileall/diff checks passed. Fresh wheel build and
+installation smoke passed. FCC integration passed in an isolated environment
+without model inference. OpenJarvis live integration is unverified because
+`jarvis` is not installed. Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47`
+plus checkpoint documentation is pushed on `codex/ecosystem-mcp-workflow-status`;
+PR #5 is open. CI run `49082558892` passed all six jobs on head
+`aec6ca8a3ef72933bedba3671ed46497f01b861c`.
