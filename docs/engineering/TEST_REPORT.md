@@ -96,6 +96,8 @@ Live OpenJarvis was not run because its executable is absent.
 - Wheel build: `jarvis_hub-0.2.0-py3-none-any.whl` built successfully.
 - Isolated installation smoke against that wheel: passed CLI, package asset,
   dependency, storage and MCP checks.
-- Remote CI: pending PR.
+- Remote CI: runs `49089312927` and `49089332353` passed all configured jobs:
+  Python 3.10–3.12, Node adapter, and portable checkpoint jobs on Windows and
+  macOS. CI for the final documentation-only checkpoint remains to be observed.
 - Live OpenJarvis execution: unverified; the executable is unavailable in this
   environment. Native background execution outside POSIX remains unverified.

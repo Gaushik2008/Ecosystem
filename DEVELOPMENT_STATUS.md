@@ -309,6 +309,8 @@ scheduler dispatches higher-priority queued work first and preserves submission
 order for ties. History format v2 stores priority; v1 history and older durable
 payload requests migrate with priority 0. Priority affects dispatch order only
 and grants no additional execution authority. Focused supervisor tests pass
-(15); full-suite and remote CI verification remain pending. Work is on
-`codex/ecosystem-supervisor-priority`; next: complete verification and open a
-PR against `main`.
+(15); full Python suite passed 209 tests, Node passed six, compileall and diff
+checks passed, and the built wheel passed isolated installation verification.
+PR #7 targets `main`; GitHub Actions runs `49089312927` and `49089332353`
+passed all configured jobs including Python 3.10–3.12, Node and portable
+checkpoint jobs on Windows/macOS. A final documentation update is pending CI.

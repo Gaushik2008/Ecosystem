@@ -244,7 +244,10 @@ test-report and worklog documents.
 15 passed. Full `rtk proxy python3 -m pytest -q` — 209 passed. `rtk node --test
 tests/freebuff.test.mjs` — 6 passed. `rtk proxy python3 -m compileall -q src`,
 `rtk git diff --check`, wheel build, and `scripts/check_install.py` against the
-newly built 0.2.0 wheel all passed. CI and PR are pending.
+newly built 0.2.0 wheel all passed. PR #7 targets `main`; GitHub Actions runs
+`49089312927` and `49089332353` passed all configured jobs, including Python
+3.10–3.12 and portable Windows/macOS checkpoint jobs. CI for this final
+documentation amendment must be observed before merge.
 
 **Security/compatibility:** Priority is integer-bounded, exact-type checked in
 persisted records, and does not authorize execution. Legacy local files migrate
