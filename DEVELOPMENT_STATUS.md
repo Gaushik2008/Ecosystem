@@ -375,7 +375,7 @@ could be marked succeeded when the highest input-numbered step completed
 before its lower-numbered dependent. The checkpoint now requires every step
 to succeed before the workflow is terminal. The regression is covered; the
 220-test Python suite, six Node tests, compileall and diff checks pass. Wheel
-verification and CI for the correction are pending.
+verification passed and PR #12 merged as `d05d315bf1a09ae88e6a02cc0d2d52c43b37fbae` after all 10 CI checks passed in runs `49094353637` and `49094373799`.
 
 PR #12 merged to main as `d05d315bf1a09ae88e6a02cc0d2d52c43b37fbae`. CI runs `49094353637` and `49094373799` passed all 10 checks. A follow-up validates authenticated checkpoint schema before recovery or lookup; malformed records with missing fields, invalid state types, or dependency cycles fail closed. Focused checkpoint tests pass 14; the full suite passes 223 Python tests and six Node tests. Compileall, diff checks, wheel build and isolated wheel installation pass. PR #13 merged as `8db8be5f51a897f24237235d356e3c1795512707` after runs `49094866640` and `49094871001` passed all 10 checks; post-merge main run `49095009926` passed.
 
@@ -386,4 +386,4 @@ The `goal execute` vertical slice is verified: 50 focused planner/workflow/check
 
 Packaged `goal execute` help is included in `scripts/check_install.py`; a fresh wheel passed the updated isolated install smoke. The first assertion expected parent help text in subcommand help and failed; the check was corrected to validate the actual `--cwd` and `--json` options, and the rerun passed. Goal-execution PR #14 merge commit `c9d9ec86c593f2c5d77c21fccf872a120d5d23c1` passed CI runs `49104339095` and `49104342045` (10 checks). Main run `49104482513` passed.
 
-Supervisor metadata history now rejects symlinked, non-regular, foreign-owned, or group/other-readable POSIX storage before parsing. Regression coverage verifies permissive mode and symlink rejection while preserving files; legacy migration fixtures are explicitly private. Focused supervisor suite passes 19; full suite and PR CI are pending.
+Supervisor metadata history now rejects symlinked, non-regular, foreign-owned, or group/other-readable POSIX storage before parsing. Regression coverage verifies permissive mode and symlink rejection while preserving files; legacy migration fixtures are explicitly private. Focused supervisor suite passes 20; full Python suite passes 229 tests, Node passes six, compileall, diff checks, wheel build and isolated installation pass. CI rerun after the cleanup-order fix is pending.
