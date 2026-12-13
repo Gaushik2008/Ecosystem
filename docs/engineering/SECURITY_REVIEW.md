@@ -51,3 +51,9 @@ records validate exact types and bounds. Legacy records receive the default
 priority 0. Durable payload envelope version 1 accepts only the historical
 request shape; version 2 requires priority. Priority cannot change process
 permissions or bypass approval.
+
+Cross-terminal workflow cancellation is bound to the active task ID already
+stored in the authenticated workflow checkpoint. The workflow ledger lock is
+released before requesting the task cancellation marker, avoiding lock-order
+inversion. The task owner performs process-group cleanup; cancellation does not
+signal an arbitrary or persisted PID.

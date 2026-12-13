@@ -49,3 +49,10 @@ pre-priority durable payloads normalize to priority 0 and are rewritten in
 version 2. The durable payload envelope has its own version: version 1 accepts
 only the legacy request shape, and version 2 requires priority explicitly.
 Started work remains subject to the existing no-replay policy.
+
+The CLI workflow cancellation path first records `cancelling` in the
+authenticated checkpoint ledger, then releases that ledger lock before
+requesting cancellation of the recorded active foreground task. The task owner
+observes the private cancellation marker and cleans up only its owned process
+group. This avoids nested checkpoint/task locks and does not signal a stored
+PID.

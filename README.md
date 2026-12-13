@@ -370,7 +370,10 @@ with nonempty output unlocks the next step. The hub never inserts a previous
 answer into the next prompt. Review any file changes before approving the next
 step. A refusal, interruption, failure, private step, unavailable agent or DO.IT
 handoff stops the sequence. Earlier side effects remain. Check history before
-running any step again.
+running any step again. `jarvis-hub workflows cancel WORKFLOW_ID` marks the
+workflow for cancellation and requests cancellation of its currently running
+foreground task; the active runner acknowledges through the existing
+cooperative cancellation path. The command does not kill an arbitrary PID.
 
 With `--json`, stdout contains a version 1 report with step numbers, dependencies,
 actions, plans, statuses and task IDs. Prompts for approval and quoted runner

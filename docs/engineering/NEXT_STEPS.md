@@ -1,5 +1,8 @@
 # Next steps
 
+0. Verify workflow cancellation with a disposable provider subprocess from a
+   second CLI process, including cancellation near task completion.
+
 0. Complete full-suite, packaging, install and CI checks for queue priority on
    `codex/ecosystem-supervisor-priority`.
 

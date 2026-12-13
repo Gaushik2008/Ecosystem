@@ -327,3 +327,14 @@ are preserved and rejected. Focused supervisor tests pass 17; full Python suite
 passes 211 and Node passes six. Compileall, wheel build, isolated wheel
 installation and diff checks pass. CI is pending on
 `codex/ecosystem-payload-schema-v2`.
+
+## Workflow cancellation propagation
+
+`workflows cancel ID` now requests cancellation of the active foreground task
+recorded in the authenticated checkpoint, after releasing the workflow ledger
+lock. This lets the owning runner perform its normal process-group cleanup and
+avoids PID signaling. A separate CLI integration test runs a disposable
+provider process, cancels its workflow from a second CLI, and verifies both task
+and workflow end in `cancelled`. Focused checkpoint/supervisor tests pass 27;
+the full Python suite passes 213. Node, compile, packaging and CI verification
+are pending on `codex/ecosystem-workflow-cancel-propagation`.

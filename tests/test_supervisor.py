@@ -383,6 +383,45 @@ def test_provider_launcher_exit_stops_its_remaining_process_group(client, tmp_pa
         hub("supervisor", "stop")
 
 
+def test_workflow_cancel_from_second_cli_stops_active_provider(client, tmp_path):
+    hub, env = client
+    marker = tmp_path / "workflow-provider-started"
+    (tmp_path / "jarvis").write_text(
+        f"#!{sys.executable}\nimport os,sys,time\n"
+        f"if sys.argv[-1].startswith('compare tools'):\n"
+        f" open({str(marker)!r},'w').write(str(os.getpid()))\n"
+        f" while True: time.sleep(0.05)\n"
+        "print('synthetic-provider-response')\n")
+    (tmp_path / "jarvis").chmod(0o700)
+    runner = subprocess.Popen(
+        [sys.executable, "-m", "jarvis_hub", "workflow", "--execute", "--json",
+         "compare tools", "implement parser"], cwd=tmp_path, env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        runner.stdin.write("yes\n")
+        runner.stdin.close()
+        runner.stdin = None
+        eventually(marker.exists, True)
+        workflow_rows = hub("workflows", "list")
+        eventually(lambda: hub("workflows", "list")[0]["state"], "running")
+        workflow_id = workflow_rows[0]["id"]
+        response = hub("workflows", "cancel", workflow_id)
+        assert response["state"] == "cancelling"
+        stdout, stderr = runner.communicate(timeout=12)
+        assert runner.returncode == 1, stderr
+        report = json.loads(stdout)
+        assert report["workflow_id"] == workflow_id
+        assert report["steps"][0]["status"] == "cancelled"
+        assert hub("workflows", "show", workflow_id)["state"] == "cancelled"
+        task_id = report["steps"][0]["task_id"]
+        task = next(row for row in hub("tasks", "list") if row["id"] == task_id)
+        assert task["state"] == "cancelled"
+    finally:
+        if runner.poll() is None:
+            runner.kill()
+            runner.wait(timeout=5)
+
+
 def test_foreground_cancel_from_second_terminal_without_daemon(client, tmp_path):
     hub, env = client
     with subprocess.Popen([sys.executable, "-m", "jarvis_hub", "run", "--platform", "openjarvis",
