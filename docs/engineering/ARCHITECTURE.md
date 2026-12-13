@@ -61,3 +61,11 @@ PID.
 JSON Lines only when metadata changes, and stops when state is no longer
 running/cancelling. It uses the same non-mutating owner observation as MCP
 status and cannot control execution.
+
+The foreground workflow CLI accepts 1-based dependency declarations. It
+validates references and cycles, computes a stable topological order, and
+executes ready steps serially. Checkpoints retain original step identities and
+dependency edges, allowing resume to reject a changed graph. Serial execution
+is deliberate while all steps share a workspace; every external launch still
+uses the existing per-step approval path. Version 1 JSON reports preserve input
+step order and include the scheduled 1-based IDs in `execution_order`.

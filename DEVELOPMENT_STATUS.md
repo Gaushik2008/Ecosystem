@@ -349,5 +349,21 @@ when it changes and exits at a terminal state. It uses the non-mutating status
 reader, so watching does not perform recovery writes or launch/cancel tasks.
 Focused checkpoint tests pass 10; the full Python suite passes 214, Node passes
 six, compileall and diff checks pass, and the built wheel passes fresh install
-smoke. PR #10 CI runs `49091200377` and `49091217845` passed Python 3.10–3.12,
-Node, and Windows/macOS checkpoint jobs.
+smoke. PR #10 CI runs `49091200377` and `49091396324` passed Python 3.10–3.12,
+Node, and Windows/macOS checkpoint jobs. Main includes PR #10 as
+`616f0bfd55b6c6effafa77cee8ff1f740c6a25cf`; main CI run `49091521189` passed.
+
+## Dependency-aware workflow execution
+
+The CLI now accepts validated 1-based edges with repeated `--depends-on
+STEP=PREREQUISITES`, schedules ready steps in stable topological order, and
+persists the original input-order graph in authenticated checkpoints. Resume
+rejects a changed graph. Existing workflows remain linear by default. Steps run
+serially with individual approval because they share a workspace. Focused
+workflow/checkpoint tests pass 28; the full Python suite passes 220. One initial
+failure was an MCP checkpoint fixture missing the new dependency field; the
+fixture was corrected and the full rerun passed. Node adapter (6), compileall,
+diff checks, wheel build and isolated wheel installation pass. A local DAG
+preview confirms version 1 JSON includes `execution_order` and dependency
+edges; providers were unavailable so it remained a preview. Remote CI is
+pending on `codex/ecosystem-workflow-dag-v03`.

@@ -61,3 +61,9 @@ signal an arbitrary or persisted PID.
 `workflows watch` uses the authenticated, binding-redacted public snapshot and
 does not write recovery state. Its output contains workflow metadata and task
 IDs, not prompts, approval bindings or provider output.
+
+User-supplied workflow dependencies are bounded to five steps, validate all
+1-based references, reject self-edges, duplicate edges and cycles before
+checkpoint creation, and are compared against authenticated checkpoint edges
+before resumption. Steps execute serially; dependency declarations do not grant
+parallel workspace access or skip individual launch approvals.

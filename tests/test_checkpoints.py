@@ -59,6 +59,19 @@ def test_resume_requires_original_inputs_and_fresh_consent(calls, capsys, monkey
     assert all(s["task_id"] and s["finished_at"] and s["started_at"] for s in complete["steps"])
 
 
+def test_resume_rejects_changed_dependency_graph(calls, monkeypatch, capsys, tmp_path):
+    answers = iter(["yes", "no"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli.main(["workflow", "--execute", "--json", "--cwd", str(tmp_path),
+                     "--depends-on", "1=2", *STEPS]) == 1
+    report = json.loads(capsys.readouterr().out)
+    wid = report["workflow_id"]
+    assert [step["status"] for step in report["steps"]] == ["cancelled", "succeeded"]
+    assert report["steps"][0]["depends_on"] == [2]
+    assert cli.main(["workflows", "resume", wid, *STEPS, "--cwd", str(tmp_path)]) == 1
+    assert calls == ["implement code"]
+
+
 def test_cancel_during_approval_prevents_launch(calls, monkeypatch):
     def approval(_):
         with checkpoints._store() as (rows, _):
