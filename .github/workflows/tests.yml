@@ -24,7 +24,7 @@ jobs:
       - run: python -m pytest -q
       - run: python -m compileall -q src
       - run: python -m pip wheel . --no-deps --wheel-dir dist
-      - run: python scripts/check_install.py dist/jarvis_hub-0.2.0-py3-none-any.whl
+      - run: python scripts/check_install.py dist/jarvis_hub-*.whl
 
   node-adapter:
     runs-on: ubuntu-latest
