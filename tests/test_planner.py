@@ -54,7 +54,8 @@ def test_goal_execute_reuses_approved_workflow_and_dependencies(monkeypatch, cap
     monkeypatch.setattr(router, "default_probes", lambda: {
         "openjarvis": lambda: True, "claude_code_fcc": lambda: True})
     monkeypatch.setattr("jarvis_hub.delegate.sdk_ready", lambda: False)
-    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    approvals = []
+    monkeypatch.setattr("builtins.input", lambda prompt: approvals.append(prompt) or "yes")
     launched = []
 
     def runner(plan, **kwargs):
@@ -69,6 +70,7 @@ def test_goal_execute_reuses_approved_workflow_and_dependencies(monkeypatch, cap
     assert [step["status"] for step in report["steps"]] == ["succeeded"] * 5
     assert all(goal in task for task in launched)
     assert len(launched) == 5
+    assert len(approvals) == 5
     assert goal not in (tmp_path / "workflows.json").read_text()
 
 
