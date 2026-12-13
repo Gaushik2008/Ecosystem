@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import time
 from typing import List, Tuple
 
 from jarvis_hub import feedback, stack
@@ -12,7 +13,7 @@ from jarvis_hub.dispatch import RUNNER
 Check = Tuple[str, str, str]  # (label, status ok|warn|fail, detail)
 
 
-def run_checks() -> List[Check]:
+def run_checks(*, service_details: dict | None = None) -> List[Check]:
     c: List[Check] = []
 
     def has(name: str, label: str, level: str = "fail", hint: str = "") -> None:
@@ -29,10 +30,24 @@ def run_checks() -> List[Check]:
     for svc in services:
         if not svc.health_url:
             continue
+        started = time.monotonic()
         code = stack.probe(svc.health_url)
+        elapsed = round((time.monotonic() - started) * 1000, 2)
         ready = code is not None and 200 <= code < 300
         detail = f"HTTP {code}" if code is not None else "not reachable"
-        c.append((f"{svc.name} {svc.health_url}", "ok" if ready else "warn", detail))
+        label = f"{svc.name} {svc.health_url}"
+        remedy = None
+        if code is None:
+            remedy = f"Check stack.json and preview startup with jarvis-hub up --only {svc.name} --dry-run."
+        elif not ready:
+            remedy = "Check the configured health endpoint and service logs before restarting."
+        if service_details is not None:
+            service_details[label] = {
+                "service": svc.name, "elapsed_ms": elapsed, "http_status": code,
+                "error_code": None if ready else ("unreachable" if code is None else "http_error"),
+                "remediation": remedy,
+            }
+        c.append((label, "ok" if ready else "warn", detail))
     try:
         counts = feedback.load()
         c.append(("Local feedback", "ok", f"{len(counts)} rated platforms"))

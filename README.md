@@ -282,6 +282,10 @@ the service's working directory. Keep keys out of command arguments because
 the preview displays them.
 
 For scripts, `doctor`, `up`, `status` and `down` support `--json`.
+In `doctor --json`, service probe rows also include `service`, `elapsed_ms`,
+`http_status`, `error_code` and `remediation`. An unreachable endpoint has
+no HTTP status. An HTTP error means the service answered. A successful
+probe confirms endpoint health only.
 `jarvis-hub status --strict --json` exits with a failure when any selected
 service is unavailable or its health endpoint returns a non-2xx status.
 Check `ready` and `http_status` in each result. The default status exit code

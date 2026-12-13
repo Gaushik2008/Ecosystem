@@ -249,9 +249,11 @@ def main(argv=None) -> int:
         strict = getattr(a, "strict", False)
         return 0 if all(o.ready if strict else o.ok for o in res) else 1
     if a.cmd == "doctor":
-        checks = run_checks()
+        details = {}
+        checks = run_checks(service_details=details)
         if a.json:
-            print(json.dumps([{"name": n, "status": s, "detail": d} for n, s, d in checks], indent=2))
+            print(json.dumps([{"name": n, "status": s, "detail": d, **details.get(n, {})}
+                              for n, s, d in checks], indent=2))
         else:
             print(render(checks))
         return 1 if any(s == "fail" for _, s, _ in checks) else 0

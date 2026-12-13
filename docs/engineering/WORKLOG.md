@@ -66,3 +66,13 @@ private text in JSON. The corrected report omits the flagged input.
 Python passed 162 tests, Node passed six, compileall and fresh wheel install
 passed. No provider inference was used. Next, handle ledger contention in
 production instead of retrying only in tests.
+
+## Phase 7 — DONE — concurrent task recovery
+
+`26459e3` changes `storage.py`, `tasks.py`, `cli.py` and `tests/test_tasks.py`.
+Task writers wait up to one second for brief contention. Stack and feedback
+locks still fail fast. Recovery checks per-task ownership under the ledger lock,
+including creation, and saves one consistent snapshot. Eight simultaneous
+writers now succeed without test-side retries. Python passed 164 tests and
+diff checks passed. Workflow commit `6458fde` passed remote CI. Long-running
+contention can still prevent a status update. Next, add service probe details.
