@@ -46,11 +46,13 @@ passed nine cases. CI run `49080254244` passed all six jobs.
 
 ## Phase III durable queue recovery
 
-- `python3 -m pytest -q tests/test_supervisor.py`: 11 passed, including a
+- `python3 -m pytest -q tests/test_supervisor.py`: 12 passed, including a
   separate-process restart that resumes an approved queued durable task once,
   confirms active work is interrupted, checks mode 0600 payload storage, and
   verifies payload deletion on completion.
-- Full `python3 -m pytest -q`: 201 passed.
+- Symlinked, non-regular or group/world-readable payload files fail closed and
+  remain untouched.
+- Full `python3 -m pytest -q`: 202 passed.
 - `node --test tests/freebuff.test.mjs`: six passed.
 - `python3 -m compileall -q src`, `git diff --check`, wheel build, and
   `scripts/check_install.py` against the generated 0.2.0 wheel passed.

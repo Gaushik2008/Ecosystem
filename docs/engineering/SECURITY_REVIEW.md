@@ -27,7 +27,8 @@ Background payload persistence requires `--persist-payload` in addition to
 `--approve` and `JARVIS_HUB_ALLOW_RUN=1`. It is limited to non-sensitive
 OpenJarvis requests accepted by the existing validator. The payload file is
 separate from safe history, atomically replaced under the private supervisor
-directory, capped at 32 records/256 KiB, and removed after terminal state. The
+directory, required to be a private regular file owned by the current user,
+capped at 32 records/256 KiB, and removed after terminal state. The
 daemon reloads only payloads associated with rows still marked queued. Running
 and uncertain work is never replayed. A malformed file is preserved and
 causes startup to fail closed. Stored prompts remain readable to the same

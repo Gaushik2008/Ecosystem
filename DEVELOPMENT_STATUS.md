@@ -263,10 +263,10 @@ verifies recovery, default no-replay behavior and cleanup. The focused
 supervisor suite passed 11 tests. Full verification and PR creation are in progress on
 `codex/ecosystem-durable-queue-v03`.
 
-Verification complete: the focused supervisor suite passed 11 tests, all 201
+Verification complete: the focused supervisor suite passed 12 tests, all 202
 Python tests passed, all six Node adapter tests passed, and compileall,
 `git diff --check`, wheel build and installation smoke passed. Work remains
 committed and pushed as `285155d6fc3b822f58958b6675e69b3138163253` on
-`codex/ecosystem-durable-queue-v03`; PR and remote CI are pending. Durable
-payloads are local plaintext readable by the current OS account, retained only
-until terminal task state.
+`codex/ecosystem-durable-queue-v03`; follow-up storage-boundary hardening is in
+progress for the same PR. Durable payloads are local plaintext readable by the
+current OS account, retained only until terminal task state.

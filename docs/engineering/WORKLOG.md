@@ -175,10 +175,14 @@ behavior remains tested.
 
 Files changed: `supervisor.py`, `tests/test_supervisor.py`, `README.md`,
 `DEVELOPMENT_STATUS.md`, and engineering docs. Focused supervisor tests passed
-11; the complete Python suite passed 201 tests; Node passed six; compileall,
+12 after adding rejection of insecure payload file permissions; the complete
+Python suite passed 202 tests; Node passed six; compileall,
 `git diff --check`, wheel build and actual wheel installation smoke passed.
 Durability is opt-in and does not provide exactly-once execution or resumption
 of work that has started. Next: commit and open a new PR against main.
 
 Implementation commit `285155d6fc3b822f58958b6675e69b3138163253` is pushed to
-`codex/ecosystem-durable-queue-v03`. PR and remote CI status are pending.
+`codex/ecosystem-durable-queue-v03`. A follow-up review hardened file type,
+ownership and permission validation; full verification now passes 202 Python
+tests, six Node tests and build/install checks. The follow-up commit and remote
+CI are pending.

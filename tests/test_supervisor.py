@@ -264,6 +264,19 @@ def test_malformed_durable_payloads_fail_closed_and_are_preserved(tmp_path, monk
     assert path.read_bytes() == data
 
 
+def test_durable_payload_permissions_fail_closed(tmp_path):
+    from jarvis_hub import supervisor
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    path = folder / "payloads.json"
+    data = b'{"version":1,"payloads":{}}'
+    path.write_bytes(data)
+    path.chmod(0o644)
+    with pytest.raises(ValueError, match="Invalid durable queue payloads"):
+        supervisor.Queue(1)
+    assert path.read_bytes() == data
+
+
 def test_provider_launcher_exit_stops_its_remaining_process_group(client, tmp_path):
     hub, env = client
     marker = tmp_path / "orphan"
