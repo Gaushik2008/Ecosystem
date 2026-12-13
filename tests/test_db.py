@@ -276,3 +276,34 @@ def test_legacy_tasks_migration_is_idempotent_and_preserves_originals(tmp_path):
     # Second call is idempotent and leaves tasks.json untouched.
     assert len(tasks.list_tasks()) == 2
     assert json.loads(legacy_file.read_text()) == legacy
+
+
+@pytest.mark.skipif(os.name != "posix", reason="sidecar permission checks are POSIX-only")
+def test_secure_sidecars_tolerates_sidecar_vanishing_mid_check(tmp_path, monkeypatch):
+    """Regression: CI run 49119860711 (py3.12) hit FileNotFoundError when a
+    concurrent writer removed ecosystem.db-journal between lexists() and lstat()."""
+    path = tmp_path / "ecosystem.db"
+    path.write_bytes(b"")
+    path.chmod(0o600)
+    journal = Path(f"{path}-journal")
+    journal.write_bytes(b"")
+    journal.chmod(0o600)
+
+    real_lstat = Path.lstat
+
+    def racing_lstat(self, *a, **kw):
+        if self == journal:
+            journal.unlink()  # simulate the other connection finishing its commit
+        return real_lstat(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "lstat", racing_lstat)
+    db._secure_sidecars(path)  # must not raise
+
+
+@pytest.mark.skipif(os.name != "posix", reason="sidecar permission checks are POSIX-only")
+def test_secure_sidecars_still_rejects_unexpected_sidecar_type(tmp_path):
+    path = tmp_path / "ecosystem.db"
+    path.write_bytes(b"")
+    Path(f"{path}-wal").mkdir()
+    with pytest.raises(ValueError):
+        db._secure_sidecars(path)
