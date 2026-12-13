@@ -71,7 +71,8 @@ def test_goal_execute_reuses_approved_workflow_and_dependencies(monkeypatch, cap
     assert all(goal in task for task in launched)
     assert len(launched) == 5
     assert len(approvals) == 5
-    assert goal not in (tmp_path / "workflows.json").read_text()
+    for p in tmp_path.glob("ecosystem.db*"):
+        assert goal.encode() not in p.read_bytes()
 
 
 @pytest.mark.parametrize("goal", ["Fix confidential billing case42", "Open Spotify and play music"])

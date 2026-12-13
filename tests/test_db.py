@@ -1,0 +1,278 @@
+"""Phase 1 acceptance tests for transactional SQLite execution storage and migration."""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import stat
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from jarvis_hub import db, migrations, tasks
+
+
+def test_two_workers_cannot_claim_same_task(tmp_path):
+    with db.connect() as conn:
+        tid, _ = db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="a" * 64,
+            priority=5,
+            timeout=60,
+            durable_payload={"task": "compare tools", "cwd": str(tmp_path)},
+        )
+
+    def try_claim(worker_id: str):
+        with db.connect() as conn:
+            return db.claim_next_queued_task(conn, worker_id)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(try_claim, [f"w-{i}" for i in range(4)]))
+    claimed = [r for r in results if r is not None]
+    assert len(claimed) == 1
+    assert claimed[0][0]["id"] == tid
+    assert claimed[0][0]["state"] == "claimed"
+
+
+def test_failed_transaction_leaves_no_partial_task(tmp_path):
+    with db.connect() as conn:
+        with pytest.raises(RuntimeError):
+            with db.transaction(conn):
+                tid = str(uuid.uuid4())
+                conn.execute(
+                    """INSERT INTO tasks
+                       (id, kind, platform, state, priority, timeout, exit_code,
+                        created_at, updated_at, created_ts, updated_ts)
+                       VALUES (?, 'background', 'openjarvis', 'queued', 0, 60, NULL,
+                               '2026-12-13T00:00:00+00:00', '2026-12-13T00:00:00+00:00', 1.0, 1.0)""",
+                    (tid,),
+                )
+                conn.execute(
+                    "INSERT INTO task_payloads (task_id, durable, payload_json, created_at) VALUES (?, 1, '{}', '2026-12-13T00:00:00+00:00')",
+                    (tid,),
+                )
+                raise RuntimeError("simulated crash during submission")
+        assert db.list_tasks(conn) == []
+        assert db.list_durable_payloads(conn) == {}
+
+        # Payload cap enforcement also leaves zero partial tasks.
+        db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="b" * 64,
+            timeout=60,
+            durable_payload={"task": "one", "cwd": str(tmp_path)},
+            max_payloads=1,
+        )
+        with pytest.raises(ValueError, match="Durable queue is full"):
+            db.create_task(
+                conn,
+                kind="background",
+                platform="openjarvis",
+                state="queued",
+                digest="c" * 64,
+                timeout=60,
+                durable_payload={"task": "two", "cwd": str(tmp_path)},
+                max_payloads=1,
+            )
+        assert len(db.list_tasks(conn)) == 1
+        assert len(db.list_durable_payloads(conn)) == 1
+
+
+def test_crash_during_completion_never_leaves_split_state(tmp_path):
+    with db.connect() as conn:
+        tid, _ = db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="a" * 64,
+            timeout=60,
+            durable_payload={"task": "sensitive-durable-text", "cwd": str(tmp_path)},
+        )
+        db.transition_task(conn, tid, "running")
+        with pytest.raises(RuntimeError):
+            with db.transaction(conn):
+                conn.execute("UPDATE tasks SET state = 'succeeded' WHERE id = ?", (tid,))
+                raise RuntimeError("simulated crash before payload delete")
+        # Rolled back atomically: still running and payload intact.
+        assert db.get_task(conn, tid)["state"] == "running"
+        assert tid in db.list_durable_payloads(conn)
+
+        # Normal completion deletes payload atomically with terminal state.
+        done = db.transition_task(conn, tid, "succeeded", exit_code=0)
+        assert done["state"] == "succeeded"
+        assert db.list_durable_payloads(conn) == {}
+
+
+def test_ephemeral_prompts_never_written_to_sqlite(tmp_path):
+    secret = "ephemeral-secret-prompt-991"
+    with db.connect() as conn:
+        tid, _ = db.create_task(
+            conn,
+            kind="foreground",
+            platform="openjarvis",
+            state="created",
+            digest="d" * 64,
+            durable_payload=None,
+        )
+        assert db.list_durable_payloads(conn) == {}
+    tid2, _ = tasks.create("openjarvis", ["jarvis", "ask", secret], str(tmp_path), secret)
+    assert tid != tid2
+    for p in tmp_path.glob("ecosystem.db*"):
+        assert secret.encode() not in p.read_bytes()
+    assert stat.S_IMODE(db.db_path().stat().st_mode) == 0o600
+
+
+def test_concurrent_readers_receive_consistent_state(tmp_path):
+    with db.connect() as conn:
+        tids = [
+            db.create_task(
+                conn,
+                kind="background",
+                platform="openjarvis",
+                state="queued",
+                digest="e" * 64,
+                timeout=60,
+                durable_payload={"task": f"job-{i}", "cwd": str(tmp_path)},
+            )[0]
+            for i in range(6)
+        ]
+
+    errors = []
+
+    def writer():
+        try:
+            with db.connect() as conn:
+                for tid in tids:
+                    db.transition_task(conn, tid, "running")
+                    db.transition_task(conn, tid, "succeeded", exit_code=0)
+        except Exception as exc:
+            errors.append(exc)
+
+    def reader():
+        try:
+            for _ in range(15):
+                with db.connect(read_only=True) as conn:
+                    rows = db.list_tasks(conn, kind="background")
+                    payloads = db.list_durable_payloads(conn)
+                    # A terminal task can never still have a durable payload.
+                    for r in rows:
+                        if r["state"] in db.TASK_TERMINAL:
+                            assert r["id"] not in payloads
+        except Exception as exc:
+            errors.append(exc)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(writer)] + [pool.submit(reader) for _ in range(3)]
+        for f in futs:
+            f.result()
+    assert not errors
+
+
+@pytest.mark.parametrize("bad_from,bad_to", [
+    ("created", "succeeded"),
+    ("succeeded", "running"),
+    ("cancelled", "queued"),
+    ("completion_uncertain", "running"),
+    ("blocked", "queued"),
+    ("timed_out", "succeeded"),
+])
+def test_invalid_transitions_rejected(bad_from, bad_to):
+    with db.connect() as conn:
+        tid, _ = db.create_task(
+            conn, kind="background", platform="openjarvis", state="queued", digest="f" * 64, timeout=60
+        )
+        if bad_from == "created":
+            tid2, _ = db.create_task(
+                conn, kind="foreground", platform="openjarvis", state="created", digest="f" * 64, timeout=60
+            )
+            with pytest.raises(ValueError, match="Invalid task transition"):
+                db.transition_task(conn, tid2, bad_to)
+            return
+        if bad_from in {"succeeded", "completion_uncertain", "timed_out"}:
+            db.transition_task(conn, tid, "running")
+        db.transition_task(conn, tid, bad_from)
+        with pytest.raises(ValueError, match="Invalid task transition"):
+            db.transition_task(conn, tid, bad_to)
+
+
+def test_uncertain_and_started_tasks_never_replayed(tmp_path):
+    with db.connect() as conn:
+        claimed_id, _ = db.create_task(
+            conn, kind="background", platform="openjarvis", state="queued", digest="a" * 64, timeout=60,
+            durable_payload={"task": "claimed", "cwd": str(tmp_path)},
+        )
+        db.transition_task(conn, claimed_id, "claimed")
+        running_id, _ = db.create_task(
+            conn, kind="background", platform="openjarvis", state="queued", digest="b" * 64, timeout=60,
+            durable_payload={"task": "running", "cwd": str(tmp_path)},
+        )
+        db.transition_task(conn, running_id, "running")
+        uncertain_id, _ = db.create_task(
+            conn, kind="background", platform="openjarvis", state="queued", digest="c" * 64, timeout=60,
+            durable_payload={"task": "uncertain", "cwd": str(tmp_path)},
+        )
+        db.transition_task(conn, uncertain_id, "running")
+        db.transition_task(conn, uncertain_id, "completion_uncertain")
+        queued_id, _ = db.create_task(
+            conn, kind="background", platform="openjarvis", state="queued", digest="d" * 64, timeout=60,
+            durable_payload={"task": "queued", "cwd": str(tmp_path)},
+        )
+
+        recoverable, count = db.recover_background_tasks(conn)
+        assert count == 2
+        assert list(recoverable) == [queued_id]
+        assert db.get_task(conn, claimed_id)["state"] == "interrupted"
+        assert db.get_task(conn, running_id)["state"] == "interrupted"
+        assert db.get_task(conn, uncertain_id)["state"] == "completion_uncertain"
+        assert set(db.list_durable_payloads(conn)) == {queued_id}
+
+
+def test_schema_version_and_corruption_fail_closed(tmp_path):
+    with db.connect(check_integrity=True) as conn:
+        with db.transaction(conn):
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (999, 'future', '2026-12-13T00:00:00+00:00')"
+            )
+    with pytest.raises(ValueError, match="Unsupported database schema version"):
+        with db.connect():
+            pass
+
+    path = db.db_path()
+    path.write_bytes(b"not a sqlite database")
+    with pytest.raises(ValueError, match="Execution database error"):
+        with db.connect():
+            pass
+    assert path.read_bytes() == b"not a sqlite database"
+
+
+def test_legacy_tasks_migration_is_idempotent_and_preserves_originals(tmp_path):
+    tid = str(uuid.uuid4())
+    active_id = str(uuid.uuid4())
+    stamp = "2026-12-13T10:00:00+00:00"
+    legacy = {
+        "version": 1,
+        "tasks": [
+            {"id": tid, "state": "succeeded", "platform": "openjarvis",
+             "created_at": stamp, "updated_at": stamp, "approval_digest": "a" * 64, "exit_code": 0},
+            {"id": active_id, "state": "running", "platform": "openjarvis",
+             "created_at": stamp, "updated_at": stamp, "approval_digest": "b" * 64, "exit_code": None},
+        ],
+    }
+    legacy_file = tmp_path / "tasks.json"
+    legacy_file.write_text(json.dumps(legacy))
+    rows = tasks.list_tasks()
+    by_id = {r["id"]: r for r in rows}
+    assert by_id[tid]["state"] == "succeeded"
+    assert by_id[active_id]["state"] == "interrupted"
+    # Second call is idempotent and leaves tasks.json untouched.
+    assert len(tasks.list_tasks()) == 2
+    assert json.loads(legacy_file.read_text()) == legacy
