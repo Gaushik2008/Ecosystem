@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from jarvis_hub import cli, router, tasks
+from jarvis_hub import checkpoints, cli, router, tasks
 from jarvis_hub.dispatch import RunResult
 
 
@@ -37,6 +37,9 @@ def test_dependency_graph_runs_ready_steps_in_topological_order(ready, monkeypat
 
     def runner(plan, cwd, timeout):
         calls.append(plan.argv[-1])
+        if len(calls) == 3:
+            with checkpoints._store() as (rows, _):
+                assert rows[0]["state"] == "running"
         return RunResult(True, "provider response")
 
     monkeypatch.setattr(cli, "run_plan", runner)
@@ -48,6 +51,8 @@ def test_dependency_graph_runs_ready_steps_in_topological_order(ready, monkeypat
     assert report["execution_order"] == [2, 3, 1]
     assert [step["depends_on"] for step in report["steps"]] == [[3], [], []]
     assert [step["status"] for step in report["steps"]] == ["succeeded"] * 3
+    assert cli.main(["workflows", "show", report["workflow_id"], "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "succeeded"
 
 
 @pytest.mark.parametrize("declarations", [["1=2", "2=1"], ["1=1"], ["3=1"], ["1=2,2"]])

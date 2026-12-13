@@ -69,3 +69,5 @@ dependency edges, allowing resume to reject a changed graph. Serial execution
 is deliberate while all steps share a workspace; every external launch still
 uses the existing per-step approval path. Version 1 JSON reports preserve input
 step order and include the scheduled 1-based IDs in `execution_order`.
+Workflow success is recorded only when every persisted step has succeeded; the
+highest input step ID may complete before another dependent step in a DAG.

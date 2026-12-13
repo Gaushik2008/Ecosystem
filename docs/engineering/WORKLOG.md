@@ -322,3 +322,19 @@ edge metadata; no providers were available, so execution was not attempted. CI
 runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node and portable
 checkpoint jobs on Windows/macOS. Next: record the run and merge after final
 review.
+
+## DAG terminal-state correction
+
+Post-merge review found that workflow success was keyed to the highest
+input-numbered step, which can finish before lower-numbered dependents in a
+custom DAG. This could expose a workflow as succeeded while work remained.
+Checkpoint completion now requires every persisted step to be succeeded. A
+regression test inspects state while the final-numbered node has completed but
+another dependent is still running, and then verifies the final terminal state.
+
+Focused workflow/checkpoint tests: 28 passed; full Python suite: 220 passed;
+Node adapter: 6 passed; compileall and diff checks passed. Main post-merge CI
+for DAG commit `9a96eb274592e5028a05628040a55754b5f23854` passed run
+`49093917691`. Packaging verification and PR CI for this correction are pending.
+Next: run wheel installation, push a small corrective PR, then continue the
+remaining Phase III reliability work.
