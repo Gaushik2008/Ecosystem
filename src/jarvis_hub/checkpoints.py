@@ -18,6 +18,15 @@ from jarvis_hub.storage import LockBusy, default_state_dir, save_json, writer_lo
 MAX_WORKFLOWS = 100
 ACTIVE = {"running", "cancelling"}
 UNCERTAIN = {"failed", "unknown", "interrupted"}
+WORKFLOW_STATES = ACTIVE | UNCERTAIN | {
+    "cancelled", "succeeded", "unavailable", "handoff", "local_only", "in_process",
+}
+STEP_STATES = {
+    "planned", "awaiting_approval", "running", "succeeded", "failed", "unknown",
+    "interrupted", "cancelled", "unavailable", "handoff", "local_only", "in_process",
+}
+ROW_FIELDS = {"id", "version", "binding", "created_at", "updated_at", "timeout_per_step", "state", "steps"}
+STEP_FIELDS = {"step", "depends_on", "status", "platform", "task_id", "started_at", "finished_at"}
 
 
 def _now():
@@ -36,6 +45,79 @@ def _read(path, limit):
     if len(raw) > limit:
         raise ValueError("Oversized workflow storage.")
     return json.loads(raw)
+
+
+def _valid_timestamp(value, *, optional=False):
+    if optional and value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _validate_rows(rows):
+    """Validate authenticated checkpoint structure before recovery or lookup."""
+    if not isinstance(rows, list) or len(rows) > MAX_WORKFLOWS:
+        raise ValueError("Invalid workflow history.")
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != ROW_FIELDS:
+            raise ValueError("Invalid workflow history.")
+        wid = row["id"]
+        try:
+            valid_id = isinstance(wid, str) and str(uuid.UUID(wid)) == wid
+        except (ValueError, AttributeError):
+            valid_id = False
+        binding = row["binding"]
+        if (not valid_id or wid in seen or type(row["version"]) is not int or row["version"] != 1
+                or not isinstance(binding, str) or len(binding) != 64
+                or any(ch not in "0123456789abcdef" for ch in binding)
+                or not _valid_timestamp(row["created_at"])
+                or not _valid_timestamp(row["updated_at"])
+                or type(row["timeout_per_step"]) is not int or row["timeout_per_step"] <= 0
+                or row["state"] not in WORKFLOW_STATES
+                or not isinstance(row["steps"], list) or not 1 <= len(row["steps"]) <= 5):
+            raise ValueError("Invalid workflow history.")
+        seen.add(wid)
+        count = len(row["steps"])
+        for number, step in enumerate(row["steps"], 1):
+            if not isinstance(step, dict) or set(step) != STEP_FIELDS:
+                raise ValueError("Invalid workflow history.")
+            deps = step["depends_on"]
+            task_id = step["task_id"]
+            platform = step["platform"]
+            if (type(step["step"]) is not int or step["step"] != number
+                    or not isinstance(deps, list)
+                    or any(type(dep) is not int or not 1 <= dep <= count or dep == number for dep in deps)
+                    or len(set(deps)) != len(deps)
+                    or step["status"] not in STEP_STATES
+                    or (platform is not None and (not isinstance(platform, str) or len(platform) > 64))
+                    or (task_id is not None and not _is_uuid(task_id))
+                    or not _valid_timestamp(step["started_at"], optional=True)
+                    or not _valid_timestamp(step["finished_at"], optional=True)):
+                raise ValueError("Invalid workflow history.")
+        # Reject cycles even if an authenticated record was created by a faulty writer.
+        remaining = [set(step["depends_on"]) for step in row["steps"]]
+        visited = set()
+        while len(visited) < count:
+            ready = [i + 1 for i, deps in enumerate(remaining) if i + 1 not in visited and not deps]
+            if not ready:
+                raise ValueError("Invalid workflow dependency graph.")
+            for current in ready:
+                visited.add(current)
+                for deps in remaining:
+                    deps.discard(current)
+
+
+def _is_uuid(value):
+    try:
+        return isinstance(value, str) and str(uuid.UUID(value)) == value
+    except (ValueError, AttributeError):
+        return False
 
 
 def _lock_path(wid):
@@ -84,6 +166,7 @@ def _store(*, create=False, recover=True):
                 if (obj["version"] != 1 or len(rows) > MAX_WORKFLOWS
                         or not hmac.compare_digest(obj["mac"], _digest(key, [1, rows]))):
                     raise ValueError
+                _validate_rows(rows)
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             raise ValueError("Cannot verify workflow history. Preserve workflows.json and workflows.key.") from exc
         original = _digest(key, [1, rows])
