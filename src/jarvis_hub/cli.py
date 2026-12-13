@@ -105,13 +105,25 @@ def main(argv=None) -> int:
     d.add_argument("--no-llm", action="store_true", help="use keyword analysis only")
     d.add_argument("--cwd", default=os.getcwd())
 
-    workflow = sub.add_parser("workflow", help="preview up to five ordered tasks or approve each launch")
+    workflow = sub.add_parser("workflow", help="preview up to five ordered tasks or execute with approval")
     workflow.add_argument("steps", nargs="+", metavar="TASK")
     workflow.add_argument("--cwd", default=os.getcwd())
     workflow.add_argument("--execute", action="store_true", help="prompt separately before each launch")
     workflow.add_argument("--json", action="store_true", help="print a versioned report on stdout")
     workflow.add_argument("--depends-on", action="append", metavar="STEP=PREREQUISITES",
                           help="declare 1-based dependencies, e.g. 3=1,2; custom declarations leave other steps independent")
+    workflow.add_argument("--workers", type=int, choices=range(1, 5), default=1,
+                          help="maximum concurrent steps with non-overlapping or isolated workspaces")
+    workflow.add_argument("--failure-policy", choices=["stop_all", "block_dependents", "continue_independent"],
+                          default="stop_all", help="how DAG execution responds to a failed step")
+    workflow.add_argument("--isolation", choices=["exclusive_lock", "worktree"], default="exclusive_lock",
+                          help="workspace coordination mode for parallel steps")
+    workflow.add_argument("--step-cwd", action="append", metavar="STEP=PATH",
+                          help="assign a specific workspace directory to a 1-based step")
+    workflow.add_argument("--approve-scope", action="store_true",
+                          help="approve a single bounded execution scope for the workflow")
+    workflow.add_argument("--yes", action="store_true",
+                          help="confirm an --approve-scope prompt non-interactively")
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -184,8 +196,12 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "workflow":
         from jarvis_hub.workflow import workflow
-        return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground,
-                        dependencies=a.depends_on)
+        return workflow(
+            a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground,
+            dependencies=a.depends_on, workers=a.workers, failure_policy=a.failure_policy,
+            isolation_mode=a.isolation, step_cwds=a.step_cwd,
+            approve_scope=a.approve_scope, yes=a.yes,
+        )
     if a.cmd == "plan":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())

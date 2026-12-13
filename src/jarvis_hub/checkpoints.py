@@ -25,7 +25,7 @@ WORKFLOW_STATES = ACTIVE | UNCERTAIN | {
 STEP_STATES = {
     "planned", "awaiting_approval", "running", "succeeded", "failed", "unknown",
     "interrupted", "cancelled", "unavailable", "handoff", "local_only", "in_process",
-    "blocked", "completion_uncertain",
+    "blocked", "skipped", "completion_uncertain",
 }
 ROW_FIELDS = {"id", "version", "binding", "created_at", "updated_at", "timeout_per_step", "state", "steps"}
 STEP_FIELDS = {"step", "depends_on", "status", "platform", "task_id", "started_at", "finished_at"}
@@ -95,7 +95,7 @@ def _recover(row):
 def _store(*, create=False, recover=True):
     folder = default_state_dir()
     legacy_path = folder / "workflows.json"
-    with writer_lock(folder / "workflows.lock", wait=1):
+    with writer_lock(folder / "workflows.lock", wait=5):
         has_db = db.db_path().exists()
         has_legacy = os.path.lexists(legacy_path)
         if not has_db and not has_legacy and not create:
@@ -234,7 +234,20 @@ def _new_step(step):
 
 
 @contextmanager
-def execution(inputs, cwd, steps, timeout, resume, reviewed):
+def execution(
+    inputs,
+    cwd,
+    steps,
+    timeout,
+    resume,
+    reviewed,
+    *,
+    max_concurrency=1,
+    failure_policy="stop_all",
+    isolation_mode="exclusive_lock",
+    scope_digest=None,
+    plan_id=None,
+):
     wid = resume or str(uuid.uuid4())
     if resume is not None:
         with _store() as (rows, _):
@@ -243,7 +256,7 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
     try:
         with writer_lock(_lock_path(wid)):
             with _store(create=resume is None) as (rows, key):
-                binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout])
+                binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout, scope_digest])
                 if resume is None:
                     if len(rows) == MAX_WORKFLOWS:
                         old = next((r for r in rows if r["state"] not in ACTIVE), None)
@@ -265,7 +278,9 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
                     row = _find(rows, wid)
                     if row["state"] in ACTIVE or row["state"] == "succeeded":
                         raise ValueError("Workflow is active or already completed.")
-                    if not hmac.compare_digest(binding, row["binding"]):
+                    legacy_binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout])
+                    if not (hmac.compare_digest(binding, row["binding"])
+                            or (scope_digest is None and hmac.compare_digest(legacy_binding, row["binding"]))):
                         raise ValueError("Use the original steps, directory and execution limits.")
                     if (
                         len(row["steps"]) != len(steps)
@@ -282,6 +297,13 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
                         ) and not reviewed:
                             raise ValueError("Inspect prior side effects before using --retry-reviewed.")
                     row.update(state="running", updated_at=_now())
+            with db.connect() as conn, db.transaction(conn):
+                conn.execute(
+                    """UPDATE workflows
+                       SET max_concurrency = ?, failure_policy = ?, isolation_mode = ?, plan_id = ?
+                       WHERE id = ?""",
+                    (max_concurrency, failure_policy, isolation_mode, plan_id, wid),
+                )
             registered = True
             yield wid
     finally:
@@ -289,21 +311,32 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
             _lock_path(wid).unlink(missing_ok=True)
 
 
-def checkpoint(wid, step, status, task_id=None):
+def is_cancelling(wid) -> bool:
+    with db.connect(read_only=True) as conn:
+        row = db.get_workflow(conn, wid)
+        return row is not None and row["state"] == "cancelling"
+
+
+def checkpoint(wid, step, status, task_id=None, *, failure_policy="stop_all"):
     with _store() as (rows, _):
         row = _find(rows, wid)
         saved = row["steps"][step.number - 1]
         if status in {"awaiting_approval", "running"} and row["state"] == "cancelling":
-            if status == "awaiting_approval":
+            if status == "awaiting_approval" and not any(
+                s["status"] in {"running", "awaiting_approval"} and s["step"] != step.number
+                for s in row["steps"]
+            ):
                 row.update(state="cancelled", updated_at=_now())
             return False
-        if any(row["steps"][dependency - 1]["status"] != "succeeded" for dependency in saved["depends_on"]):
-            raise ValueError("A prerequisite step has not succeeded.")
+        if status in {"awaiting_approval", "running", "succeeded"}:
+            if any(row["steps"][dependency - 1]["status"] != "succeeded" for dependency in saved["depends_on"]):
+                raise ValueError("A prerequisite step has not succeeded.")
         now = row["updated_at"] = _now()
         if status == "awaiting_approval":
             saved.update(_new_step(step))
         if status == "running":
             saved["started_at"] = now
+            saved["finished_at"] = None
         elif status != "awaiting_approval":
             saved["finished_at"] = now
         saved.update(
@@ -311,13 +344,41 @@ def checkpoint(wid, step, status, task_id=None):
             task_id=task_id or step.task_id or saved["task_id"],
             platform=step.proposal.platform,
         )
+        other_active = any(
+            s["status"] in {"running", "awaiting_approval"} and s["step"] != step.number
+            for s in row["steps"]
+        )
         if status == "succeeded" and all(item["status"] == "succeeded" for item in row["steps"]):
             row["state"] = "succeeded"
         elif row["state"] == "cancelling":
-            row["state"] = "cancelled"
+            if not other_active:
+                row["state"] = "cancelled"
         elif status not in {"awaiting_approval", "running", "succeeded"}:
-            row["state"] = status
-        return row["state"] != "cancelled"
+            if failure_policy == "stop_all" or not other_active:
+                row["state"] = status
+        return row["state"] not in {"cancelled", "cancelling"}
+
+
+def finalize(wid, state=None):
+    with _store() as (rows, _):
+        row = _find(rows, wid)
+        if row["state"] not in ACTIVE:
+            return row["state"]
+        statuses = [s["status"] for s in row["steps"]]
+        if state is not None:
+            row["state"] = state
+        elif all(st == "succeeded" for st in statuses):
+            row["state"] = "succeeded"
+        elif row["state"] == "cancelling" or "cancelled" in statuses:
+            row["state"] = "cancelled"
+        elif "completion_uncertain" in statuses:
+            row["state"] = "completion_uncertain"
+        elif "interrupted" in statuses:
+            row["state"] = "interrupted"
+        else:
+            row["state"] = "failed"
+        row["updated_at"] = _now()
+        return row["state"]
 
 
 def register(sub):
@@ -340,6 +401,13 @@ def register(sub):
                 "--depends-on", action="append", metavar="STEP=PREREQUISITES",
                 help="repeat the original 1-based dependency declarations",
             )
+            action.add_argument("--workers", type=int, choices=range(1, 5), default=1)
+            action.add_argument("--failure-policy", choices=["stop_all", "block_dependents", "continue_independent"],
+                                default="stop_all")
+            action.add_argument("--isolation", choices=["exclusive_lock", "worktree"], default="exclusive_lock")
+            action.add_argument("--step-cwd", action="append", metavar="STEP=PATH")
+            action.add_argument("--approve-scope", action="store_true")
+            action.add_argument("--yes", action="store_true")
             action.add_argument("steps", nargs="+", help="all original steps, in order")
 
 
@@ -349,6 +417,8 @@ def command(a, launch):
         return workflow(
             a.steps, a.cwd, execute=True, as_json=a.json, launch=launch,
             resume=a.workflow_id, reviewed=a.retry_reviewed, dependencies=a.depends_on,
+            workers=a.workers, failure_policy=a.failure_policy, isolation_mode=a.isolation,
+            step_cwds=a.step_cwd, approve_scope=a.approve_scope, yes=a.yes,
         )
     try:
         if a.operation == "watch":
