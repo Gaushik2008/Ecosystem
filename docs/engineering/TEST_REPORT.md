@@ -42,4 +42,17 @@ Loopback fixture tests require local socket permission. A sandboxed full test ru
 
 On the rebased branch, the full suite passed 199 Python tests after adding a
 provider launcher descendant cleanup regression. The focused supervisor suite
-passed nine cases.
+passed nine cases. CI run `49080254244` passed all six jobs.
+
+## Phase III durable queue recovery
+
+- `python3 -m pytest -q tests/test_supervisor.py`: 11 passed, including a
+  separate-process restart that resumes an approved queued durable task once,
+  confirms active work is interrupted, checks mode 0600 payload storage, and
+  verifies payload deletion on completion.
+- Full `python3 -m pytest -q`: 201 passed.
+- `node --test tests/freebuff.test.mjs`: six passed.
+- `python3 -m compileall -q src`, `git diff --check`, wheel build, and
+  `scripts/check_install.py` against the generated 0.2.0 wheel passed.
+- Live provider inference and full background supervisor operation on Windows
+  or macOS were not exercised.

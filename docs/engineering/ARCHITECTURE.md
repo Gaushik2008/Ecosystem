@@ -11,3 +11,18 @@ Each step depends on its predecessor. Only the CLI's foreground runner can
 dispatch a step, using the plan shown during approval. The runner records one
 ledger entry per attempted launch. The overall plan lives in memory and leaves
 no resumable authority on disk. Workflow preview does not create records.
+Runner responses are JSON-quoted on stderr and never parsed as actions.
+A later agent can still read files written by an earlier one. Review the
+working directory before approving further work. The status code in history
+is the hub outcome (0 or 1), not the underlying provider process code.
+
+The POSIX background supervisor owns the in-memory queue and workers. Its
+metadata history is atomic and bounded. Submission remains explicitly approved.
+By default, request payloads live only in daemon memory. `--persist-payload`
+adds a bounded, separate, access-restricted payload file for approved queued
+work. At startup, only rows proven to remain in `queued` state may be reloaded;
+running work is marked interrupted and payloads for terminal work are erased.
+The worker revalidates provider readiness and the approval fingerprint before
+launch. This permits recovery of work known never to have started without
+promising exactly-once execution. A crash between history and payload writes
+can leave an unstartable queued row, which fails closed as blocked.
