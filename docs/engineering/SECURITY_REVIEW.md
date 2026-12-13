@@ -57,3 +57,7 @@ stored in the authenticated workflow checkpoint. The workflow ledger lock is
 released before requesting the task cancellation marker, avoiding lock-order
 inversion. The task owner performs process-group cleanup; cancellation does not
 signal an arbitrary or persisted PID.
+
+`workflows watch` uses the authenticated, binding-redacted public snapshot and
+does not write recovery state. Its output contains workflow metadata and task
+IDs, not prompts, approval bindings or provider output.

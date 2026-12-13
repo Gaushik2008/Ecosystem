@@ -374,6 +374,8 @@ running any step again. `jarvis-hub workflows cancel WORKFLOW_ID` marks the
 workflow for cancellation and requests cancellation of its currently running
 foreground task; the active runner acknowledges through the existing
 cooperative cancellation path. The command does not kill an arbitrary PID.
+Use `jarvis-hub workflows watch WORKFLOW_ID` to stream changed, redacted
+checkpoint metadata as JSON Lines until the workflow reaches a terminal state.
 
 With `--json`, stdout contains a version 1 report with step numbers, dependencies,
 actions, plans, statuses and task IDs. Prompts for approval and quoted runner

@@ -325,8 +325,9 @@ version 2; readers accept version 1 only with the legacy shape (migrating its
 priority to 0) and version 2 only with the priority field. Invalid mixed shapes
 are preserved and rejected. Focused supervisor tests pass 17; full Python suite
 passes 211 and Node passes six. Compileall, wheel build, isolated wheel
-installation and diff checks pass. CI is pending on
-`codex/ecosystem-payload-schema-v2`.
+installation and diff checks pass. PR #8 merged as
+`6c0b45952f0d103916bae12e16c2a0cb49d35f22`; CI runs `49090106589` and
+`49090128832` and post-merge main run `49090313865` passed.
 
 ## Workflow cancellation propagation
 
@@ -336,5 +337,17 @@ lock. This lets the owning runner perform its normal process-group cleanup and
 avoids PID signaling. A separate CLI integration test runs a disposable
 provider process, cancels its workflow from a second CLI, and verifies both task
 and workflow end in `cancelled`. Focused checkpoint/supervisor tests pass 27;
-the full Python suite passes 213. Node, compile, packaging and CI verification
-are pending on `codex/ecosystem-workflow-cancel-propagation`.
+the full Python suite passes 213. Node, compile, wheel/install, and CI runs
+`49090744851` and `49090759955` passed across Python 3.10–3.12 and Windows/macOS
+checkpoint jobs. PR #9 merged as `65a0e1af96db85e482754ca621b7a8dd3a5f4edf`;
+post-merge main CI `49090892316` passed.
+
+## Workflow watch
+
+Added `workflows watch ID`, which streams only authenticated workflow metadata
+when it changes and exits at a terminal state. It uses the non-mutating status
+reader, so watching does not perform recovery writes or launch/cancel tasks.
+Focused checkpoint tests pass 10; the full Python suite passes 214, Node passes
+six, compileall and diff checks pass, and the built wheel passes fresh install
+smoke. PR #10 CI runs `49091200377` and `49091217845` passed Python 3.10–3.12,
+Node, and Windows/macOS checkpoint jobs.

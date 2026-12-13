@@ -27,7 +27,9 @@ and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.
 - [x] Add bounded background task priority with FIFO tie-breaking and v1 history/payload migration.
 - [x] Verify full suite, packaging, and remote CI for queue priority.
 - [x] Give the durable payload format its own v2 envelope and reject mixed-version shapes.
-- [ ] Verify full suite, packaging, and remote CI for durable payload envelope v2.
+- [x] Verify full suite, packaging, and remote CI for durable payload envelope v2.
 - [x] Propagate CLI workflow cancellation to the currently running foreground task.
 - [x] Verify cross-terminal workflow cancellation against a disposable subprocess.
-- [ ] Verify full suite, package installation and CI for workflow cancellation.
+- [x] Verify full suite, package installation and CI for workflow cancellation.
+- [x] Add read-only workflow state watching.
+- [x] Verify full suite, package installation and CI for workflow watching.
