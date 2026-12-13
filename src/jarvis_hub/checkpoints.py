@@ -168,7 +168,7 @@ def watch(workflow_id):
 
 
 def _new_step(step):
-    return {"step": step.number, "depends_on": [step.number - 1] if step.number > 1 else [],
+    return {"step": step.number, "depends_on": list(step.depends_on),
             "status": "planned", "platform": step.proposal.platform, "task_id": None,
             "started_at": None, "finished_at": None}
 
@@ -200,6 +200,10 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
                         raise ValueError("Workflow is active or already completed.")
                     if not hmac.compare_digest(binding, row["binding"]):
                         raise ValueError("Use the original steps, directory and execution limits.")
+                    if (len(row["steps"]) != len(steps)
+                            or any(saved["depends_on"] != list(step.depends_on)
+                                   for saved, step in zip(row["steps"], steps))):
+                        raise ValueError("Use the original workflow dependency graph.")
                     for saved, step in zip(row["steps"], steps):
                         if saved["status"] == "succeeded":
                             step.status, step.task_id = "succeeded", saved["task_id"]
@@ -223,8 +227,9 @@ def checkpoint(wid, step, status, task_id=None):
             if status == "awaiting_approval":
                 row.update(state="cancelled", updated_at=_now())
             return False
-        if any(s["status"] != "succeeded" for s in row["steps"][:step.number - 1]):
-            raise ValueError("An earlier step has not succeeded.")
+        if any(row["steps"][dependency - 1]["status"] != "succeeded"
+               for dependency in saved["depends_on"]):
+            raise ValueError("A prerequisite step has not succeeded.")
         now = row["updated_at"] = _now()
         if status == "awaiting_approval":
             saved.update(_new_step(step))
@@ -257,6 +262,8 @@ def register(sub):
             action.add_argument("--cwd", default=os.getcwd())
             action.add_argument("--retry-reviewed", action="store_true",
                                 help="allow another attempt after reviewing possible side effects")
+            action.add_argument("--depends-on", action="append", metavar="STEP=PREREQUISITES",
+                                help="repeat the original 1-based dependency declarations")
             action.add_argument("steps", nargs="+", help="all original steps, in order")
 
 
@@ -264,7 +271,8 @@ def command(a, launch):
     from jarvis_hub.workflow import workflow
     if a.operation == "resume":
         return workflow(a.steps, a.cwd, execute=True, as_json=a.json, launch=launch,
-                        resume=a.workflow_id, reviewed=a.retry_reviewed)
+                        resume=a.workflow_id, reviewed=a.retry_reviewed,
+                        dependencies=a.depends_on)
     try:
         if a.operation == "watch":
             return watch(a.workflow_id)

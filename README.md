@@ -377,9 +377,25 @@ cooperative cancellation path. The command does not kill an arbitrary PID.
 Use `jarvis-hub workflows watch WORKFLOW_ID` to stream changed, redacted
 checkpoint metadata as JSON Lines until the workflow reaches a terminal state.
 
+By default the steps form an ordered chain. To run an explicit dependency graph,
+declare edges with 1-based step numbers. This example runs inspection and
+research in order, then implementation after both:
+
+```bash
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub workflow --execute --depends-on 3=1,2 \
+  "inspect the repository" "research implementation options" "implement the agreed change"
+```
+
+Custom declarations leave undeclared steps independent. Ready steps still run
+one at a time because they share a workspace. Each launch retains its own
+approval; failure stops the workflow. Resume requires the same step inputs and
+dependency graph.
+
 With `--json`, stdout contains a version 1 report with step numbers, dependencies,
-actions, plans, statuses and task IDs. Prompts for approval and quoted runner
-results go to stderr. Reports can contain task text and paths. Keep them private.
+actions, plans, statuses, task IDs and the 1-based scheduled IDs in
+`execution_order`; steps remain listed in input order. Prompts for approval and
+quoted runner results go to stderr. Reports can contain task text and paths.
+Keep them private.
 Keyword sensitivity detection can miss sensitive information.
 
 ### Inspect previous runs

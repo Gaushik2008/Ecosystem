@@ -301,3 +301,24 @@ wheel install smoke passed. CI runs `49091200377` and `49091217845` passed all
 configured jobs, including Python 3.10–3.12 and Windows/macOS checkpoint jobs.
 The FCC fixture also passed in a disposable editable-install environment: local
 startup, health, routing, client version and shutdown; no model inference.
+
+## Dependency-aware workflow execution
+
+Added repeated `--depends-on STEP=PREREQUISITES` declarations. The CLI validates
+step references, self/duplicate edges, and cycles before proposing or launching
+work, then schedules ready tasks in stable topological order. Steps retain their
+original input IDs and dependency edges in authenticated checkpoints; resume
+requires the same graph. Existing invocations still form the same linear chain.
+Execution remains serial, and every step retains separate approval, because all
+steps share a workspace.
+
+Focused workflow and checkpoint suites pass 28, including topological order,
+cycle and invalid-reference rejection, and changed-graph resume rejection. The
+first full-suite run had one fixture failure because a mocked checkpoint step
+lacked `depends_on`; updating the fixture resolved it. The full rerun passes
+220 tests. Node passed six; compileall, diff checks, wheel build and isolated
+wheel install passed. A local CLI DAG preview returned `execution_order` and
+edge metadata; no providers were available, so execution was not attempted. CI
+runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node and portable
+checkpoint jobs on Windows/macOS. Next: record the run and merge after final
+review.

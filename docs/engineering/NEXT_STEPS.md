@@ -1,29 +1,20 @@
 # Next steps
 
-0. Verify workflow cancellation with a disposable provider subprocess from a
-   second CLI process, including cancellation near task completion.
-
-0. Complete full-suite, packaging, install and CI checks for queue priority on
-   `codex/ecosystem-supervisor-priority`.
-
-1. Extend durable, approved queue recovery only with a transactional store that
-   keeps metadata and private payload state consistent. Current behavior fails
-   closed if a crash leaves a queued row without its payload.
-2. Design dependency-aware workflow execution on top of a validated DAG and
-   persisted checkpoints. Keep current goal plans preview-only; execution must
-   retain per-step approval and safe retry rules.
-3. Verify cancellation and cleanup on native Windows/macOS hosts before
-   claiming background supervisor support there. Current Windows/macOS CI
-   covers workflow/checkpoint contracts only.
-4. Validate Freebuff MCP configuration against a real supported host version.
-   Keep account-backed execution separate from offline CI and do not use paid
-   inference without an explicit budget.
-5. Keep DO.IT as a manual handoff pending a documented inbound execution API.
-6. Keep workflow MCP status/list read-only; consider an MCP cancellation tool
-   only with explicit client authorization and the same checkpoint cancellation
-   semantics as the CLI.
-7. Install OpenJarvis on a disposable host and exercise workflow checkpoint
-   discovery/status through its MCP client. The host used for the latest checks
-   had no `jarvis` executable.
-8. Verify the expanded eleven-tool set through a live OpenJarvis MCP client when
-   available; current local MCP and wheel protocol checks are deterministic.
+1. Verify workflow cancellation with a disposable subprocess on native Windows
+   and macOS before claiming those hosts can cancel live foreground agents.
+2. Persist workflow plans and integrate validated goal plans with execution.
+   Current dependency graphs are supplied directly through the CLI; execution
+   remains sequential because steps share a workspace.
+3. Consider transactional metadata/payload storage for durable queue recovery.
+   The current separate files fail closed when a crash leaves inconsistent
+   queued metadata and payloads; started work is never replayed.
+4. Define provider-specific execution and cancellation contracts before adding
+   FCC or Freebuff to background supervision. Current supervisor execution is
+   POSIX/OpenJarvis only.
+5. Verify Freebuff MCP configuration against an installed supported host.
+6. Exercise the OpenJarvis MCP contract against a live local client when the
+   `jarvis` executable is available. Current tool behavior is fixture-tested.
+7. Keep DO.IT as a manual handoff until a documented inbound execution API is
+   verified.
+8. Keep workflow execution serial until isolated workspaces or explicit write
+   coordination exist; provider prompts do not establish read-only behavior.

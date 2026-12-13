@@ -110,6 +110,8 @@ def main(argv=None) -> int:
     workflow.add_argument("--cwd", default=os.getcwd())
     workflow.add_argument("--execute", action="store_true", help="prompt separately before each launch")
     workflow.add_argument("--json", action="store_true", help="print a versioned report on stdout")
+    workflow.add_argument("--depends-on", action="append", metavar="STEP=PREREQUISITES",
+                          help="declare 1-based dependencies, e.g. 3=1,2; custom declarations leave other steps independent")
 
     for name in ("plan", "run"):
         p = sub.add_parser(name, help=("show" if name == "plan" else "execute") + " the launch plan")
@@ -182,7 +184,8 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "workflow":
         from jarvis_hub.workflow import workflow
-        return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground)
+        return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground,
+                        dependencies=a.depends_on)
     if a.cmd == "plan":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())

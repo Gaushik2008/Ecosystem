@@ -131,3 +131,19 @@ post-merge main run `49090892316` passed.
   package; rerunning from the isolated environment passed.
 - Remote CI runs `49091200377` and `49091217845`: passed all configured checks,
   including Python 3.10–3.12 and Windows/macOS checkpoint jobs.
+
+## Dependency-aware workflow execution
+
+- Focused `tests/test_workflow.py tests/test_checkpoints.py`: 28 passed.
+- Coverage includes topological scheduling, invalid/cyclic graph rejection,
+  checkpoint dependency persistence, explicit JSON execution order, and
+  rejecting a changed graph on resume.
+- First full run: 219 passed, 1 fixture failure; the MCP test double lacked the
+  new dependency field. After correcting the fixture, full Python suite: 220
+  passed.
+- Node adapter: 6 passed; compileall and diff check passed.
+- Wheel build and isolated installation smoke passed.
+- CLI DAG preview returned `execution_order` and dependency metadata. Agent
+  execution was not attempted because no provider was available.
+- Remote CI runs `49092596126` and `49092613659` passed Python 3.10–3.12, Node,
+  and portable checkpoint jobs on Windows/macOS.

@@ -1,4 +1,4 @@
-"""Sequential CLI workflows. Only the user supplies step inputs."""
+"""Bounded dependency-aware CLI workflows. Only the user supplies step inputs."""
 from __future__ import annotations
 
 import json
@@ -18,6 +18,7 @@ class Step:
     number: int
     task: str
     proposal: Proposal
+    depends_on: tuple[int, ...] = ()
     status: str = "planned"
     task_id: str | None = None
     completed_platform: str | None = None
@@ -29,20 +30,56 @@ class Step:
     def report(self):
         p = self.proposal
         if self.completed_platform:
-            return {"step": self.number, "depends_on": [self.number - 1] if self.number > 1 else [],
+            return {"step": self.number, "depends_on": list(self.depends_on),
                     "task": self.visible_task, "platform": self.completed_platform, "action": "launch",
                     "reasons": [], "status": self.status, "task_id": self.task_id,
                     "instructions": "Completed in a prior attempt.", "plan": None}
         score = next((s for s in p.recommendation.ranked if s.profile.id == p.platform), None)
-        return {"step": self.number, "depends_on": [self.number - 1] if self.number > 1 else [],
+        return {"step": self.number, "depends_on": list(self.depends_on),
                 "task": self.visible_task, "platform": p.platform, "action": p.action,
                 "reasons": score.reasons if score else [], "status": self.status,
                 "task_id": self.task_id, "instructions": p.plan.instructions if p.plan else p.message,
                 "plan": p.plan.to_dict() if p.plan else None}
 
 
+def dependency_order(count: int, declarations=None):
+    """Return topological order and dependency sets using 1-based step IDs."""
+    if declarations is None:
+        deps = [set() if index == 1 else {index - 1} for index in range(1, count + 1)]
+    else:
+        deps = [set() for _ in range(count)]
+        declared = set()
+        for declaration in declarations:
+            try:
+                target_text, source_text = declaration.split("=", 1)
+                target = int(target_text)
+                sources = [] if not source_text else [int(item) for item in source_text.split(",")]
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise ValueError("Dependencies must use STEP=PREREQUISITE[,PREREQUISITE].") from exc
+            if not 1 <= target <= count or target in declared:
+                raise ValueError("Each dependency declaration must name one valid step once.")
+            if (len(set(sources)) != len(sources)
+                    or any(not 1 <= source <= count or source == target for source in sources)):
+                raise ValueError("Dependencies must name distinct, other steps in this workflow.")
+            deps[target - 1].update(sources)
+            declared.add(target)
+
+    remaining = [set(items) for items in deps]
+    order = []
+    while len(order) < count:
+        ready = [index + 1 for index, sources in enumerate(remaining) if not sources]
+        ready = [item for item in ready if item not in order]
+        if not ready:
+            raise ValueError("Workflow dependencies contain a cycle.")
+        selected = min(ready)
+        order.append(selected)
+        for sources in remaining:
+            sources.discard(selected)
+    return order, [tuple(sorted(items)) for items in deps]
+
+
 def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launch,
-             resume=None, reviewed=False) -> int:
+             resume=None, reviewed=False, dependencies=None) -> int:
     if not 1 <= len(inputs) <= MAX_STEPS or any(
             not t.strip() or len(t) > 4096 or "\0" in t or not t.isprintable() for t in inputs):
         print("Provide 1–5 printable, non-empty steps of up to 4096 characters each.", file=sys.stderr)
@@ -51,22 +88,29 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         print("Workflow execution requires JARVIS_HUB_ALLOW_RUN=1.", file=sys.stderr)
         return 2
 
-    steps = [Step(i, task, propose(task, cwd, no_llm=True)) for i, task in enumerate(inputs, 1)]
+    try:
+        order, remapped = dependency_order(len(inputs), dependencies)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    steps = [Step(index, task, propose(task, cwd, no_llm=True), remapped[index - 1])
+             for index, task in enumerate(inputs, 1)]
     if not execute:
-        return _run(steps, as_json, launch, None)
+        return _run(steps, as_json, launch, None, order)
     try:
         with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, resume, reviewed) as wid:
             print(f"Workflow {wid}", file=sys.stderr)
-            return _run(steps, as_json, launch, wid)
+            return _run(steps, as_json, launch, wid, order)
     except (OSError, ValueError) as exc:
         print(f"Workflow checkpoint error. {exc}", file=sys.stderr)
         return 1
 
 
-def _run(steps, as_json, launch, wid):
+def _run(steps, as_json, launch, wid, order=None):
     execute = wid is not None
     code = 0
-    for step in steps:
+    schedule = steps if order is None else [steps[index - 1] for index in order]
+    for step in schedule:
         if step.status == "succeeded":
             continue
         p = step.proposal
@@ -79,6 +123,8 @@ def _run(steps, as_json, launch, wid):
             reasons = step.report()["reasons"]
             if reasons:
                 print("Why", ", ".join(reasons), file=stream)
+            dependencies = step.report()["depends_on"]
+            print("Depends on", ", ".join(map(str, dependencies)) if dependencies else "none", file=stream)
             print(p.plan.describe() if p.plan else p.message, file=stream, flush=True)
         if not execute:
             continue
@@ -110,7 +156,9 @@ def _run(steps, as_json, launch, wid):
             code = 130 if step.status == "interrupted" else 1
 
     if as_json:
-        print(json.dumps({"version": 1, "workflow_id": wid, "preview": not execute, "timeout_per_step": STEP_TIMEOUT,
+        print(json.dumps({"version": 1, "workflow_id": wid, "preview": not execute,
+                          "execution_order": order or [step.number for step in steps],
+                          "timeout_per_step": STEP_TIMEOUT,
                           "steps": [s.report() for s in steps]}, indent=2))
     elif execute:
         for step in steps:

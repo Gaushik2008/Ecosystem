@@ -23,11 +23,40 @@ def test_preview_is_read_only(ready, monkeypatch, tmp_path, capsys):
     assert cli.main(["workflow", "--json", "compare tools", "implement code"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["preview"] and report["version"] == 1
+    assert report["execution_order"] == [1, 2]
     assert [s["platform"] for s in report["steps"]] == ["openjarvis", "claude_code_fcc"]
     assert report["steps"][1]["depends_on"] == [1]
     assert not (tmp_path / "tasks.json").exists()
     monkeypatch.delenv("JARVIS_HUB_ALLOW_RUN")
     assert cli.main(["workflow", "--execute", "compare tools"]) == 2
+
+
+def test_dependency_graph_runs_ready_steps_in_topological_order(ready, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+    calls = []
+
+    def runner(plan, cwd, timeout):
+        calls.append(plan.argv[-1])
+        return RunResult(True, "provider response")
+
+    monkeypatch.setattr(cli, "run_plan", runner)
+    inputs = ["compare tools", "implement code", "write tests"]
+    assert cli.main(["workflow", "--execute", "--json", "--cwd", str(tmp_path),
+                     "--depends-on", "1=3", *inputs]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert calls == ["implement code", "write tests", "compare tools"]
+    assert report["execution_order"] == [2, 3, 1]
+    assert [step["depends_on"] for step in report["steps"]] == [[3], [], []]
+    assert [step["status"] for step in report["steps"]] == ["succeeded"] * 3
+
+
+@pytest.mark.parametrize("declarations", [["1=2", "2=1"], ["1=1"], ["3=1"], ["1=2,2"]])
+def test_invalid_dependency_graph_is_rejected_before_launch(ready, monkeypatch, declarations):
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: pytest.fail("unexpected launch"))
+    args = ["workflow", "--execute"]
+    for declaration in declarations:
+        args.extend(("--depends-on", declaration))
+    assert cli.main([*args, "compare tools", "implement code"]) == 2
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX executable fixtures")

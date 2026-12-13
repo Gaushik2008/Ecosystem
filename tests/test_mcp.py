@@ -171,7 +171,7 @@ def test_workflow_status_tools_are_read_only_and_hide_prompt(tmp_path, monkeypat
     from jarvis_hub import checkpoints
 
     monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path))
-    step = SimpleNamespace(number=1, proposal=SimpleNamespace(platform="openjarvis"))
+    step = SimpleNamespace(number=1, depends_on=(), proposal=SimpleNamespace(platform="openjarvis"))
     with checkpoints.execution(["private-status-example-42"], str(tmp_path), [step], 120, None, False) as wid:
         pass
     path = tmp_path / "workflows.json"
