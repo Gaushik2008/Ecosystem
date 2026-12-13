@@ -9,7 +9,7 @@ import sys
 from dataclasses import asdict
 
 from jarvis_hub import __version__, feedback, tasks
-from jarvis_hub.dispatch import build_plan, run_plan
+from jarvis_hub.dispatch import LaunchPlan, RunResult, build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
 from jarvis_hub.router import analyze_task, recommend
@@ -25,6 +25,35 @@ def _snippet(kind: str) -> str:
         return json.dumps({"mcpServers": {"hub": {"command": cmd, "args": args}}},
                           indent=2)
     raise SystemExit(f"unknown config target: {kind}")
+
+
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False):
+    def parameters():
+        return (plan.platform_id, plan.argv, plan.cwd, task,
+                [plan.mode, plan.stdin, plan.env_extra, timeout])
+
+    task_id, digest = tasks.create(*parameters())
+    with tasks.execution_lock(task_id):
+        tasks.transition(task_id, "awaiting_approval")
+        try:
+            confirmed = yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
+        except (EOFError, KeyboardInterrupt):
+            confirmed = False
+        if not confirmed or tasks.binding(task_id, *parameters()) != digest:
+            tasks.transition(task_id, "cancelled")
+            return task_id, "cancelled", None
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+        try:
+            result = run_plan(plan, cwd=plan.cwd, timeout=timeout)
+        except KeyboardInterrupt:
+            tasks.transition(task_id, "interrupted", digest=digest)
+            return task_id, "interrupted", None
+        if require_output and result.ok and not result.output.strip():
+            result = RunResult(False, "", "Empty response from runner.")
+        state = "succeeded" if result.ok else "failed"
+        tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok))
+        return task_id, state, result
 
 
 def main(argv=None) -> int:
@@ -157,33 +186,15 @@ def main(argv=None) -> int:
         if plan.argv is None:
             return 1
         try:
-            task_id, digest = tasks.create(a.platform, plan.argv, a.cwd, a.task)
-        except (OSError, ValueError) as exc:
-            print(f"Could not record task: {exc}", file=sys.stderr)
-            return 1
-        try:
-            with tasks.execution_lock(task_id):
-                tasks.transition(task_id, "awaiting_approval")
-                try:
-                    confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
-                except (EOFError, KeyboardInterrupt):
-                    confirmed = False
-                if not confirmed:
-                    tasks.transition(task_id, "cancelled")
-                    print(f"Cancelled. Task ID: {task_id}")
-                    return 1
-                tasks.transition(task_id, "approved", digest=digest)
-                tasks.transition(task_id, "running", digest=digest)
-                try:
-                    res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
-                except KeyboardInterrupt:
-                    tasks.transition(task_id, "interrupted", digest=digest)
-                    print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
-                    return 130
-                state = "succeeded" if res.ok else "failed"
-                tasks.transition(task_id, state, digest=digest, exit_code=0 if res.ok else 1)
+            task_id, state, res = _foreground(plan, a.task, a.timeout, yes=a.yes)
         except (OSError, ValueError) as exc:
             print(f"Could not update task history: {exc}", file=sys.stderr)
+            return 1
+        if state == "interrupted":
+            print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
+            return 130
+        if state == "cancelled":
+            print(f"Cancelled. Task ID: {task_id}")
             return 1
         print(f"Task {task_id} {state}.")
         print(res.output)

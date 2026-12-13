@@ -156,3 +156,33 @@ def test_approval_digest_is_keyed_and_not_reusable_across_processes():
     saved=tasks._path().read_text()
     assert "\"task\"" not in saved and "\"cwd\"" not in saved
     assert "\"argv\"" not in saved and "\"output\"" not in saved
+
+
+@pytest.mark.parametrize("field,value", [
+    ("id", "x" * 36), ("state", []), ("platform", "unknown"), ("created_at", "bad"),
+    ("approval_digest", "z" * 64), ("exit_code", True),
+])
+def test_malformed_history_is_preserved(tmp_path, field, value):
+    tasks.create("openjarvis", [], ".", "task")
+    path = tmp_path / "tasks.json"
+    data = json.loads(path.read_text())
+    data["tasks"][0][field] = value
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="invalid format"):
+        tasks.list_tasks()
+    assert json.loads(path.read_text()) == data
+
+
+def test_changed_launch_is_cancelled(monkeypatch):
+    from jarvis_hub import cli
+    plan = cli.build_plan("openjarvis", "original")
+    monkeypatch.setattr(cli, "build_plan", lambda *args: plan)
+    monkeypatch.setattr(cli, "run_plan", lambda *a, **kw: pytest.fail("unexpected launch"))
+
+    def confirm(prompt):
+        plan.argv[-1] = "changed"
+        return "yes"
+
+    monkeypatch.setattr("builtins.input", confirm)
+    assert main(["run", "--platform", "openjarvis", "original"]) == 1
+    assert tasks.list_tasks()[0]["state"] == "cancelled"
