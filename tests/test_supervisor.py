@@ -130,6 +130,8 @@ def test_abrupt_supervisor_exit_does_not_replay(client, tmp_path):
                 return False
 
     eventually(released, True)
+    assert hub("tasks", "show", first)["state"] == "interrupted"
+    assert hub("tasks", "show", second)["state"] == "blocked"
     try:
         hub("supervisor", "start")
         assert hub("tasks", "show", first)["state"] == "interrupted"
@@ -150,3 +152,51 @@ def test_submission_policy_and_changed_limits(hub, client, tmp_path):
         assert result.returncode != 0
     assert hub("tasks", "list") == []
     assert not (tmp_path / "calls").exists()
+
+
+def test_same_workspace_waits_and_changed_provider_blocks(client, tmp_path):
+    hub, _ = client
+    try:
+        hub("supervisor", "start", "--workers", "2")
+        first = submit(hub, "wait for review")
+        eventually(lambda: (tmp_path / "calls").exists(), True)
+        second = submit(hub, "compare tools")
+        assert hub("tasks", "show", second)["state"] == "queued"
+        health = hub("supervisor", "status")
+        assert health["utilization"] == 0.5 and health["queued"] == 1
+        with (tmp_path / "jarvis").open("a") as executable:
+            executable.write("\n# changed provider\n")
+        hub("tasks", "cancel", first)
+        eventually(lambda: hub("tasks", "show", second)["state"], "blocked")
+        report = hub("tasks", "watch", second)
+        assert report["queue_seconds"] >= 0 and report["execution_seconds"] >= 0
+        assert [e["state"] for e in report["events"]] == [
+            "submitted", "approved", "queued", "running", "blocked"]
+        assert (tmp_path / "calls").read_text().splitlines() == ["started"]
+    finally:
+        hub("supervisor", "stop")
+
+
+def test_graceful_stop_cancels_pending_and_active(client, tmp_path):
+    hub, _ = client
+    try:
+        hub("supervisor", "start")
+        first = submit(hub, "wait for stop")
+        eventually(lambda: (tmp_path / "calls").exists(), True)
+        second = submit(hub, "compare books")
+    finally:
+        hub("supervisor", "stop")
+    assert [hub("tasks", "show", key)["state"] for key in (first, second)] == ["cancelled"] * 2
+    assert (tmp_path / "calls").read_text().splitlines() == ["started"]
+
+
+def test_history_failure_preserves_unknown_format(tmp_path):
+    from jarvis_hub import supervisor
+    folder = supervisor.directory()
+    folder.mkdir(mode=0o700)
+    path = folder / "history.json"
+    data = b'{"version":2,"tasks":[]}'
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match="Invalid supervisor history"):
+        supervisor.Queue(1)
+    assert path.read_bytes() == data

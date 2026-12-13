@@ -193,7 +193,9 @@ def main(argv=None) -> int:
             return 1
     if a.cmd == "tasks":
         try:
-            background = supervisor.history()
+            if a.task_action == "watch":
+                return supervisor.watch(a.id)
+            background = supervisor.snapshot()
             if a.task_action == "list":
                 record = list(reversed(background)) + tasks.list_tasks()
             else:

@@ -25,7 +25,8 @@ def test_handshake_list_and_notification_silence():
     assert [o["id"] for o in out] == [1, 2]            # notification got no reply
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
-    assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor", "workflow_plan"}
+    assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor", "workflow_plan",
+                     "supervisor_status", "task_status"}
 
 
 def test_recommend_over_mcp():
@@ -109,3 +110,12 @@ def test_invalid_launch_arguments_do_not_reach_runner(bad, monkeypatch):
     monkeypatch.setattr(srv, "run_plan", lambda *a, **kw: pytest.fail("invalid launch"))
     args = {"task": "hello", "platform": "openjarvis", "confirm": True, **bad}
     assert srv.call_tool("platform_run", args)["isError"]
+
+
+def test_background_tools_are_read_only(tmp_path):
+    report = srv.call_tool("supervisor_status", {})
+    assert report["structuredContent"]["running"] is False
+    for tool in ("task_status", "supervisor_status"):
+        assert srv.call_tool(tool, {"id": "bad", "cancel": True})["isError"]
+    assert srv.call_tool("task_status", {"id": "bad"})["isError"]
+    assert not list(tmp_path.iterdir())

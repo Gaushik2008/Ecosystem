@@ -112,3 +112,16 @@ The combined pytest selection for planner, MCP, workflow and checkpoints
 passed 48 tests. Follow-up checkpoint checks passed 19 including two additional
 cases. Graph execution remains outside the preview. Cancellation stops at a
 step boundary. Next, verify queued and active work after supervisor loss.
+
+## Engine Phases 1–2 — supervised execution and cancellation
+
+`e04238a` adds supervisor.py, worker.py and tests/test_supervisor.py and
+integrates cli.py. A single writer owns up to four POSIX workers and 32
+queued jobs. Metadata survives, while task text stays volatile. Each worker
+holds the live child handle through termination. No saved PID is signalled.
+The separate-process suite passed four initial cases covering queue cancellation,
+timeout, unrelated process survival, explicit approval and abrupt daemon loss.
+Full pytest passed 191 tests. CI passed for the stacked PR. `9fe8a29` added
+failed checkpoint registration cleanup and extra coverage.
+Remaining limits include OpenJarvis-only background launches, no recovery
+of prompts and no automatic retries. Next, expose event timing and status.
