@@ -190,7 +190,7 @@ enabled = true
 servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
 ```
 
-Restart `jarvis serve`. OpenJarvis sees ten tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`, `supervisor_status`, `task_status`, `workflow_plan`, `workflow_list`, and `workflow_status`.
+Restart `jarvis serve`. OpenJarvis sees eleven tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`, `supervisor_status`, `task_status`, `task_list`, `workflow_plan`, `workflow_list`, and `workflow_status`.
 
 Ask in chat:
 
@@ -476,6 +476,7 @@ Unknown platform ids and capability names are ignored; a malformed file is ignor
 | `hub_doctor` | none | Same checks as `jarvis-hub doctor`. Read-only. |
 | `supervisor_status` | none | Local background supervisor health and queue counts. Read-only. |
 | `task_status` | `id` | Safe metadata for one background task. Read-only. |
+| `task_list` | none | Safe foreground and background task history. Read-only; stale foreground ownership is reported without rewriting the ledger. |
 | `workflow_plan` | `goal` | Offline dependency preview. Never executes. |
 | `workflow_list` | none | Authenticated local workflow checkpoint metadata. Read-only. |
 | `workflow_status` | `id` | One workflow's checkpoint metadata. Read-only; abandoned active state is reported in the response without rewriting history. |

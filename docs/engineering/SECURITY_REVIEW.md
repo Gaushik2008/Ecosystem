@@ -39,3 +39,8 @@ The new MCP workflow inspection tools only return authenticated checkpoint
 metadata. They omit bindings and task input, never launch or cancel work, and
 do not persist their stale-owner observation. Tool schemas reject extra
 arguments.
+
+MCP `task_list` returns foreground/background task metadata only. It omits the
+approval digest and raw prompt, rejects nonempty arguments, and does not write
+stale-run recovery status. Ownership can be reported as `ownership_unverified`
+when a lock file cannot be trusted; the read tool never signals a PID.

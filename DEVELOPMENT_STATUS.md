@@ -260,7 +260,8 @@ are retained in a private file only while queued or running; a queued task may
 resume after a restart, while an active task is always interrupted and never
 replayed. Terminal payloads are erased. A disposable process-restart test
 verifies recovery, default no-replay behavior and cleanup. The focused
-supervisor suite passed 12 tests. PR #4 targets main; remote CI is pending.
+supervisor suite passed 12 tests. PR #4 subsequently merged as
+`a13ebe451f6d6268b8abc8b51fe8ebc5bd3e34a4` after CI completed.
 
 Verification complete: the focused supervisor suite passed 12 tests, all 202
 Python tests passed, all six Node adapter tests passed, and compileall,
@@ -282,7 +283,21 @@ changes. Focused MCP/checkpoint tests passed 27; full Python tests passed 204,
 Node tests passed six, and compileall/diff checks passed. Fresh wheel build and
 installation smoke passed. FCC integration passed in an isolated environment
 without model inference. OpenJarvis live integration is unverified because
-`jarvis` is not installed. Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47`
+`jarvis` is not installed. PR #5 subsequently merged as
+`3b856458461273ef116ecdcece2d70b1df9482ef`. Commit
+`f64b0060204f20a5a44c8dab22e54a07fef6bb47`
 plus checkpoint documentation is pushed on `codex/ecosystem-mcp-workflow-status`;
-PR #5 is open. CI run `49082558892` passed all six jobs on head
-`aec6ca8a3ef72933bedba3671ed46497f01b861c`.
+PR #5 CI run `49082558892` passed all six jobs on head
+`aec6ca8a3ef72933bedba3671ed46497f01b861c` before merge.
+
+## Phase III checkpoint — MCP task discovery
+
+PR #5 is merged as `3b856458461273ef116ecdcece2d70b1df9482ef`. The current
+branch adds read-only `task_list`, returning foreground/background task records
+without writing recovery state or including approval digests. Focused MCP/task
+tests passed 43; full Python suite passed 206, Node passed six, compile and
+package-install checks passed. Live OpenJarvis remains unverified because the
+`jarvis` executable is absent. Commit
+`03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
+`codex/ecosystem-mcp-task-list`; PR #6 targets main. CI run `49088270349`
+passed all six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.

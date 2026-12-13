@@ -100,7 +100,7 @@ enabled = false
         tools = {tool.name for tool in client.list_tools()}
         assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor",
                 "workflow_plan", "task_status", "supervisor_status", "workflow_list",
-                "workflow_status"} <= tools
+                "workflow_status", "task_list"} <= tools
         preview = client.call_tool("workflow_plan", {"goal": "compare tools"})
         assert preview["structuredContent"]["preview"]
         assert not client.call_tool("supervisor_status", {})["structuredContent"]["running"]

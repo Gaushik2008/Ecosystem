@@ -26,7 +26,7 @@ def test_handshake_list_and_notification_silence():
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
     assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor", "workflow_plan",
-                     "supervisor_status", "task_status", "workflow_list", "workflow_status"}
+                     "supervisor_status", "task_status", "task_list", "workflow_list", "workflow_status"}
 
 
 def test_recommend_over_mcp():
@@ -121,6 +121,51 @@ def test_background_tools_are_read_only(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def test_task_list_is_read_only_and_redacts_private_fields(tmp_path):
+    from jarvis_hub import tasks
+    prompt = "private-task-list-example-42"
+    parameters = ["openjarvis", ["jarvis", "ask", prompt], str(tmp_path), prompt,
+                  ["openjarvis", None, {}, 120]]
+    with tasks.foreground(*parameters) as (task_id, digest):
+        tasks.transition(task_id, "awaiting_approval")
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+        path = tmp_path / "tasks.json"
+        before = path.read_bytes()
+        report = srv.call_tool("task_list", {})
+        assert not report["isError"]
+        row, = report["structuredContent"]["foreground"]
+        assert row["id"] == task_id and row["state"] == "running"
+        assert "ownership_unverified" not in row
+        assert "approval_digest" not in json.dumps(report)
+        assert prompt not in json.dumps(report)
+        assert path.read_bytes() == before
+        assert report["structuredContent"]["background"] == []
+        assert srv.call_tool("task_list", {"limit": 1})["isError"]
+        tasks.transition(task_id, "succeeded", digest=digest, exit_code=0)
+
+    abandoned, _ = tasks.create("openjarvis", ["jarvis", "ask"], str(tmp_path),
+                                "private-abandoned-task-example-73")
+    before = path.read_bytes()
+    stale = srv.call_tool("task_list", {})["structuredContent"]["foreground"]
+    item = next(row for row in stale if row["id"] == abandoned)
+    assert item["state"] == "interrupted"
+    assert item.get("recovery_pending") is True
+    assert path.read_bytes() == before
+
+    untrusted, _ = tasks.create("openjarvis", ["jarvis", "ask"], str(tmp_path),
+                                 "private-lock-example-74")
+    lock_dir = tmp_path / "task-locks"
+    lock_dir.mkdir(mode=0o700, exist_ok=True)
+    target = tmp_path / "unrelated-lock-target"
+    target.write_text("leave untouched")
+    (lock_dir / f"{untrusted}.lock").symlink_to(target)
+    row = next(row for row in srv.call_tool("task_list", {})["structuredContent"]["foreground"]
+               if row["id"] == untrusted)
+    assert row["ownership_unverified"] is True
+    assert target.read_text() == "leave untouched"
+
+
 def test_workflow_status_tools_are_read_only_and_hide_prompt(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from jarvis_hub import checkpoints
@@ -149,4 +194,10 @@ def test_workflow_status_tools_are_read_only_and_hide_prompt(tmp_path, monkeypat
 def test_empty_workflow_list_does_not_create_state_files(tmp_path):
     report = srv.call_tool("workflow_list", {})
     assert not report["isError"] and report["structuredContent"] == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_empty_task_list_does_not_create_state_files(tmp_path):
+    report = srv.call_tool("task_list", {})
+    assert report["structuredContent"] == {"version": 1, "foreground": [], "background": []}
     assert list(tmp_path.iterdir()) == []

@@ -186,7 +186,7 @@ Implementation commit `285155d6fc3b822f58958b6675e69b3138163253` is pushed to
 ownership and permission validation; full verification now passes 202 Python
 tests, six Node tests and build/install checks. Commit
 `e38e1b6d11d153c03708e39cf378de010536a673` contains this hardening and is pushed.
-PR #4 targets main; its latest CI result is pending.
+PR #4 later merged as `a13ebe451f6d6268b8abc8b51fe8ebc5bd3e34a4` after CI.
 
 ## Phase III observability checkpoint — MCP workflow status
 
@@ -203,5 +203,24 @@ Node passed six, and compileall/diff checks passed. A fresh wheel build and
 local service/readiness/routing/version/shutdown checks. OpenJarvis live-client
 verification remains blocked because the `jarvis` executable is unavailable.
 Commit `f64b0060204f20a5a44c8dab22e54a07fef6bb47` is pushed on
-`codex/ecosystem-mcp-workflow-status`; PR #5 is open. CI run `49082558892`
+`codex/ecosystem-mcp-workflow-status`; PR #5 later merged as
+`3b856458461273ef116ecdcece2d70b1df9482ef` after CI run `49082558892`
 passed all six jobs on head `aec6ca8a3ef72933bedba3671ed46497f01b861c`.
+
+## Phase III observability continuation — MCP task discovery
+
+PR #5 merged as `3b856458461273ef116ecdcece2d70b1df9482ef`. Added the
+read-only `task_list` MCP tool, returning foreground and background task
+history separately. Foreground records are read without writing stale recovery;
+approval digests are removed, and prompts are absent from the ledger. Abandoned
+work is reported as interrupted in the response copy; untrusted lock files are
+reported with `ownership_unverified` and never used to signal a PID. Installation
+and OpenJarvis discovery fixtures now expect eleven tools.
+
+Focused MCP/task selection passed 43. The full suite passed 206 Python tests,
+Node passed six, compileall, script `py_compile` and diff checks passed. Fresh
+wheel build and installation smoke passed. Live OpenJarvis remains unavailable
+because `jarvis` is not on PATH. Implementation commit
+`03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
+`codex/ecosystem-mcp-task-list`; PR #6 is open. CI run `49088270349` passed all
+six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.

@@ -72,3 +72,17 @@ passed nine cases. CI run `49080254244` passed all six jobs.
   version and shutdown checks. No task or model inference was sent.
 - `scripts/verify_openjarvis.py` was not run because `jarvis` is absent from
   PATH on this host.
+
+## MCP task list
+
+- Added read-only `task_list`, returning safe foreground and background task
+  histories as separate arrays.
+- Focused tests cover active-owner reporting without writes, abandoned-run
+  observation without persistence, approval digest/prompt omission, strict
+  arguments, and empty-state reads with no filesystem creation.
+- Full verification follows after the current change is complete.
+
+Final task-list verification: 43 focused MCP/task tests and 206 Python tests
+passed; Node passed six. Compileall, `py_compile` for modified integration
+scripts, `git diff --check`, wheel build and wheel install smoke all passed.
+Live OpenJarvis was not run because its executable is absent.
