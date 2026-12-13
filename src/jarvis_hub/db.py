@@ -239,12 +239,16 @@ def _secure_sidecars(path: Path) -> None:
         return
     for suffix in ("", "-wal", "-shm", "-journal"):
         candidate = Path(f"{path}{suffix}")
-        if os.path.lexists(candidate):
+        # Sidecars such as -journal/-wal are transient: a concurrent connection
+        # may delete one between any check and use, so tolerate disappearance.
+        try:
             info = candidate.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
                 raise ValueError(f"Unexpected SQLite sidecar file: {candidate.name}")
             if info.st_mode & 0o077:
                 os.chmod(candidate, 0o600)
+        except FileNotFoundError:
+            continue
 
 
 def _ensure_schema(conn: sqlite3.Connection) -> None:
