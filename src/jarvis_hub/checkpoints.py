@@ -111,33 +111,39 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
     if resume is not None:
         with _store() as (rows, _):
             _find(rows, resume)
-    with writer_lock(_lock_path(wid)):
-        with _store(create=resume is None) as (rows, key):
-            binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout])
-            if resume is None:
-                if len(rows) == MAX_WORKFLOWS:
-                    old = next((r for r in rows if r["state"] not in ACTIVE), None)
-                    if old is None:
-                        raise ValueError("Workflow history is full of active workflows.")
-                    rows.remove(old)
-                    _lock_path(old["id"]).unlink(missing_ok=True)
-                row = {"id": wid, "version": 1, "binding": binding, "created_at": _now(),
-                       "timeout_per_step": timeout, "steps": [_new_step(s) for s in steps]}
-                rows.append(row)
-            else:
-                row = _find(rows, wid)
-                if row["state"] in ACTIVE or row["state"] == "succeeded":
-                    raise ValueError("Workflow is active or already completed.")
-                if not hmac.compare_digest(binding, row["binding"]):
-                    raise ValueError("Use the original steps, directory and execution limits.")
-                for saved, step in zip(row["steps"], steps):
-                    if saved["status"] == "succeeded":
-                        step.status, step.task_id = "succeeded", saved["task_id"]
-                        step.completed_platform = saved["platform"]
-                    elif saved["status"] in UNCERTAIN and not reviewed:
-                        raise ValueError("Inspect prior side effects before using --retry-reviewed.")
-            row.update(state="running", updated_at=_now())
-        yield wid
+    registered = False
+    try:
+        with writer_lock(_lock_path(wid)):
+            with _store(create=resume is None) as (rows, key):
+                binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout])
+                if resume is None:
+                    if len(rows) == MAX_WORKFLOWS:
+                        old = next((r for r in rows if r["state"] not in ACTIVE), None)
+                        if old is None:
+                            raise ValueError("Workflow history is full of active workflows.")
+                        rows.remove(old)
+                        _lock_path(old["id"]).unlink(missing_ok=True)
+                    row = {"id": wid, "version": 1, "binding": binding, "created_at": _now(),
+                           "timeout_per_step": timeout, "steps": [_new_step(s) for s in steps]}
+                    rows.append(row)
+                else:
+                    row = _find(rows, wid)
+                    if row["state"] in ACTIVE or row["state"] == "succeeded":
+                        raise ValueError("Workflow is active or already completed.")
+                    if not hmac.compare_digest(binding, row["binding"]):
+                        raise ValueError("Use the original steps, directory and execution limits.")
+                    for saved, step in zip(row["steps"], steps):
+                        if saved["status"] == "succeeded":
+                            step.status, step.task_id = "succeeded", saved["task_id"]
+                            step.completed_platform = saved["platform"]
+                        elif saved["status"] in UNCERTAIN and not reviewed:
+                            raise ValueError("Inspect prior side effects before using --retry-reviewed.")
+                row.update(state="running", updated_at=_now())
+            registered = True
+            yield wid
+    finally:
+        if resume is None and not registered:
+            _lock_path(wid).unlink(missing_ok=True)
 
 
 def checkpoint(wid, step, status, task_id=None):

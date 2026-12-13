@@ -117,3 +117,22 @@ def test_no_storage_on_preview_and_bounded_history(calls, monkeypatch, capsys, t
     assert cli.main(["workflows", "show", first]) == 1
     assert cli.main(["workflows", "show", second]) == 0
     assert len(list((tmp_path / "workflow-locks").iterdir())) == 1
+
+
+def test_failed_registration_does_not_accumulate_lock_files(calls, tmp_path):
+    (tmp_path / "workflows.json").write_text("{")
+    assert cli.main(["workflow", "--execute", *STEPS]) == 1
+    assert not list((tmp_path / "workflow-locks").iterdir())
+    assert not calls
+
+
+def test_resume_keeps_original_successful_platform_when_routing_changes(calls, monkeypatch, capsys):
+    answers = iter(["yes", "no"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    wid = run(capsys, 1)
+    monkeypatch.setattr(router, "default_probes", lambda: {})
+    assert cli.main(["workflows", "resume", wid, *STEPS, "--json"]) == 1
+    first, second = json.loads(capsys.readouterr().out)["steps"]
+    assert first["status"] == "succeeded" and first["platform"] == "openjarvis"
+    assert first["plan"] is None and second["status"] == "unavailable"
+    assert calls == STEPS[:1]

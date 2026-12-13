@@ -196,3 +196,17 @@ passed isolated service checks. Startup preview reported a missing jarvis binary
 on the default PATH and passed with the sibling OpenJarvis environment on PATH.
 CI for `26459e3` passed. Next, review PR #1 and exercise native OS behavior.
 Live inference and GUI automation remain unverified.
+
+## Engine checkpoints — offline planning and workflow recovery
+
+Phase 0 `6719bad` restored the 12 historical Python version labels from
+main and replaced the fixed wheel filename. Baseline pytest 165, Node six.
+Phases 3–4 `528f4cf` added planner.py, checkpoints.py and focused tests,
+updated workflow.py, cli.py, mcp_server.py and test_mcp.py. Offline goal
+previews construct bounded graphs without importing model instructions.
+Sequential workflow execution authenticates safe local checkpoints. Resumption
+requires matching inputs and directory, readiness checks and fresh approval.
+The combined pytest selection for planner, MCP, workflow and checkpoints
+passed 48 tests. Follow-up checkpoint checks passed 19 including two additional
+cases. Graph execution remains outside the preview. Cancellation stops at a
+step boundary. Next, verify queued and active work after supervisor loss.

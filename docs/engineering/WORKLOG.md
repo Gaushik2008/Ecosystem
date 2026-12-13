@@ -98,3 +98,17 @@ Commit `a020e86` relabeled twelve old 3.10 results as 3.12 without evidence.
 Restored the original main entries, retaining separate OpenJarvis 3.12
 references. CI checks the built wheel via a glob. Next, implement a supervisor
 with durable metadata, volatile prompts and no automatic replay.
+
+## Engine checkpoints — offline planning and workflow recovery
+
+Phase 0 `6719bad` restored the 12 historical Python version labels from
+main and replaced the fixed wheel filename. Baseline pytest 165, Node six.
+Phases 3–4 `528f4cf` added planner.py, checkpoints.py and focused tests,
+updated workflow.py, cli.py, mcp_server.py and test_mcp.py. Offline goal
+previews construct bounded graphs without importing model instructions.
+Sequential workflow execution authenticates safe local checkpoints. Resumption
+requires matching inputs and directory, readiness checks and fresh approval.
+The combined pytest selection for planner, MCP, workflow and checkpoints
+passed 48 tests. Follow-up checkpoint checks passed 19 including two additional
+cases. Graph execution remains outside the preview. Cancellation stops at a
+step boundary. Next, verify queued and active work after supervisor loss.
