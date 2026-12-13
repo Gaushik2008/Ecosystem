@@ -26,3 +26,9 @@ The worker revalidates provider readiness and the approval fingerprint before
 launch. This permits recovery of work known never to have started without
 promising exactly-once execution. A crash between history and payload writes
 can leave an unstartable queued row, which fails closed as blocked.
+
+MCP exposes `workflow_list` and `workflow_status` as read-only views of the
+authenticated checkpoint ledger. They omit the HMAC binding and return only
+metadata. For stale active workflows, the response probes the existing owner
+lock and reports interruption in a copied response without persisting recovery
+changes. `workflow_plan` remains preview-only.

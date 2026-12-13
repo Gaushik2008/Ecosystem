@@ -187,3 +187,19 @@ ownership and permission validation; full verification now passes 202 Python
 tests, six Node tests and build/install checks. Commit
 `e38e1b6d11d153c03708e39cf378de010536a673` contains this hardening and is pushed.
 PR #4 targets main; its latest CI result is pending.
+
+## Phase III observability checkpoint — MCP workflow status
+
+After PR #4 merged as `a13ebe451f6d6268b8abc8b51fe8ebc5bd3e34a4`, added
+read-only MCP tools `workflow_list` and `workflow_status`. They expose the
+authenticated checkpoint metadata, omit approval bindings and task text, and
+report abandoned active state in a response copy without rewriting the ledger.
+Unknown IDs and extra parameters return tool errors. Updated MCP installation
+smokes and README tool reference.
+
+Focused MCP/checkpoint tests passed 27. The full Python suite passed 204 tests,
+Node passed six, and compileall/diff checks passed. A fresh wheel build and
+`scripts/check_install.py` passed, and isolated `scripts/verify_fcc.py` passed
+local service/readiness/routing/version/shutdown checks. OpenJarvis live-client
+verification remains blocked because the `jarvis` executable is unavailable.
+Next: commit, push and open a PR; then wait for CI.

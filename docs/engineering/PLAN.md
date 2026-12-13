@@ -21,3 +21,5 @@ The foreground ledger remains separate from the POSIX background supervisor. The
 
 Phase III follow-up added opt-in durable queue payloads with permissions, bounds,
 and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.
+
+- [x] Expose authenticated workflow checkpoint list/status over read-only MCP tools.
