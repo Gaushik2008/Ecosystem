@@ -248,3 +248,25 @@ group continued running. The worker now observes launcher exit without reaping
 it, terminates the entire group, then collects the leader. A disposable
 launcher-plus-descendant regression test passes. The fresh suite passes 199
 Python tests and six Node tests.
+
+## Phase III checkpoint — opt-in durable queue recovery
+
+PR #3 was merged to `main` as
+`19100d91c6836e263e2188c3a485c03e845dbe09` after all six CI jobs passed.
+The next increment adds `tasks submit --persist-payload` for approved,
+non-sensitive OpenJarvis work. Without the flag, prompts stay in memory and
+queued work is blocked on restart as before. With it, the prompt and directory
+are retained in a private file only while queued or running; a queued task may
+resume after a restart, while an active task is always interrupted and never
+replayed. Terminal payloads are erased. A disposable process-restart test
+verifies recovery, default no-replay behavior and cleanup. The focused
+supervisor suite passed 12 tests. PR #4 targets main; remote CI is pending.
+
+Verification complete: the focused supervisor suite passed 12 tests, all 202
+Python tests passed, all six Node adapter tests passed, and compileall,
+`git diff --check`, wheel build and installation smoke passed. Work remains
+committed and pushed through `e38e1b6d11d153c03708e39cf378de010536a673` on
+`codex/ecosystem-durable-queue-v03` and submitted in PR #4. Durable payloads are
+local plaintext readable by the current OS account, retained only until
+terminal task state. The payload file must be private, regular, and owned by
+the current user.

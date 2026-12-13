@@ -156,3 +156,34 @@ Added a regression test proving the descendant cannot create a delayed marker.
 Focused supervisor tests passed nine. Full pytest passed 199 tests, Node six,
 compileall and diff checks passed. The new rebase CI run is required before
 merge. No automatic replay or persisted task payload was added.
+
+## Phase III durable queue checkpoint
+
+PR #3 merged to main as `19100d91c6836e263e2188c3a485c03e845dbe09` after all
+six PR CI jobs passed, including Python 3.10–3.12, Node 22 and Windows/macOS
+workflow checkpoints. The process-group cleanup fix is included.
+
+Added an explicitly selected `tasks submit --persist-payload` mode. Payloads
+are written separately from metadata in `payloads.json` with private file
+permissions. The prompt and directory are removed when a task becomes terminal.
+After restart, only approved tasks still in `queued` state with a valid durable
+payload are scheduled; running tasks become interrupted, and queued ephemeral
+tasks remain blocked. Invalid formats fail closed and are not overwritten. A
+disposable two-process test demonstrates durable queued recovery, prompt
+retention only during execution and cleanup. Existing interruption/no-replay
+behavior remains tested.
+
+Files changed: `supervisor.py`, `tests/test_supervisor.py`, `README.md`,
+`DEVELOPMENT_STATUS.md`, and engineering docs. Focused supervisor tests passed
+12 after adding rejection of insecure payload file permissions; the complete
+Python suite passed 202 tests; Node passed six; compileall,
+`git diff --check`, wheel build and actual wheel installation smoke passed.
+Durability is opt-in and does not provide exactly-once execution or resumption
+of work that has started. Next: commit and open a new PR against main.
+
+Implementation commit `285155d6fc3b822f58958b6675e69b3138163253` is pushed to
+`codex/ecosystem-durable-queue-v03`. A follow-up review hardened file type,
+ownership and permission validation; full verification now passes 202 Python
+tests, six Node tests and build/install checks. Commit
+`e38e1b6d11d153c03708e39cf378de010536a673` contains this hardening and is pushed.
+PR #4 targets main; its latest CI result is pending.

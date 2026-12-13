@@ -10,7 +10,7 @@
 - [x] Observe green remote CI for the task-lock recovery checkpoint (`b58e81b`).
 - [x] Verify the documentation checkpoint (`2e00c66`) on all four CI jobs.
 
-The ledger is intentionally not a background worker. A future supervisor requires separate process ownership and cancellation design before claiming persistent execution.
+The foreground ledger remains separate from the POSIX background supervisor. The supervisor uses live child handles and POSIX process groups rather than persisted PIDs. Default queued payloads remain ephemeral; explicit `--persist-payload` permits restart recovery only for work still known to be queued. Started work is never replayed.
 
 - [x] Validate approval parameters again before dispatch and bound ledger reads.
 - [x] Verify sequential CLI execution and failure stops with offline executables.
@@ -18,3 +18,6 @@ The ledger is intentionally not a background worker. A future supervisor require
 - [x] Report service diagnostics and test the wheel with OpenJarvis and FCC.
 - [ ] Validate native process and lock behavior on Windows and macOS.
 - [ ] Verify Freebuff host MCP configuration and account-backed results.
+
+Phase III follow-up added opt-in durable queue payloads with permissions, bounds,
+and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.

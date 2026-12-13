@@ -4,11 +4,11 @@
 - MCP launches still require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`.
 - The task keyed approval digest binds the ledger transition to platform, argv, working directory and task input. It does not authorize future work.
 - Persisted records are allow-listed, versioned, capped at 200, and written through the existing atomic JSON writer under an OS lock. The ledger refuses malformed or unknown versions without overwriting them.
-- Task text, directory, command arguments, process environment and output are not stored. Output remains visible in the invoking terminal as before.
+- Foreground task text, directory, command arguments, process environment and output are not stored. Output remains visible in the invoking terminal as before. Background task text and directory remain in memory by default; explicit `--persist-payload` is the documented exception.
 - Run history inspection uses a per-task OS lock to distinguish a live runner from a process that exited. Unlocked approved/running entries become interrupted and are never replayed.
 - `tasks show` exposes only the safe record fields. No raw prompt MCP status tool was added.
 
-Remaining review: exercise Windows `msvcrt` locking and Windows process interruption on a native runner. The new ledger is foreground-only and does not persist PIDs, so it cannot cancel work after its owning process exits.
+Remaining review: exercise Windows `msvcrt` locking and Windows process interruption on a native runner. The foreground ledger does not persist PIDs. The background supervisor is POSIX-only, tracks live process handles in its single-writer daemon, and does not signal a stored PID after restart.
 
 Workflow execution requires both the environment opt-in and an affirmative
 answer for each step. Input comes only from the original CLI arguments.
@@ -20,3 +20,17 @@ is the hub outcome (0 or 1), not the underlying provider process code.
 The background worker now observes launcher exit without reaping the leader.
 It terminates the process group before collecting the leader, preventing a
 same-group descendant from outliving a completed task or reusing the leader PID.
+
+## Durable background payload opt-in
+
+Background payload persistence requires `--persist-payload` in addition to
+`--approve` and `JARVIS_HUB_ALLOW_RUN=1`. It is limited to non-sensitive
+OpenJarvis requests accepted by the existing validator. The payload file is
+separate from safe history, atomically replaced under the private supervisor
+directory, required to be a private regular file owned by the current user,
+capped at 32 records/256 KiB, and removed after terminal state. The
+daemon reloads only payloads associated with rows still marked queued. Running
+and uncertain work is never replayed. A malformed file is preserved and
+causes startup to fail closed. Stored prompts remain readable to the same
+operating-system account; this is access restriction, not encryption. Avoid
+opting in for secrets or data you do not want persisted locally.

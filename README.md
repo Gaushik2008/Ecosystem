@@ -664,3 +664,31 @@ For an optional no-provider FCC integration check on Linux, add the Ecosystem
 and FCC launchers to PATH and run `python scripts/verify_fcc.py`. It uses a
 temporary home, selects a free loopback port and runs only the Claude version
 command. No task is sent to a model. FCC account configuration is isolated.
+
+### Run approved work in the background (POSIX)
+
+The local supervisor supports bounded OpenJarvis jobs. Starting it and
+submitting a task both require `JARVIS_HUB_ALLOW_RUN=1`; each task also requires
+`--approve`. By default, prompts and directories stay in memory, so queued
+ephemeral work is blocked after restart. Opt into durable recovery for work
+that has not started with `--persist-payload`:
+
+```bash
+export JARVIS_HUB_ALLOW_RUN=1
+jarvis-hub supervisor start --workers 2
+jarvis-hub tasks submit --platform openjarvis --approve "inspect the parser"
+jarvis-hub tasks submit --platform openjarvis --approve --persist-payload \
+  "inspect the parser after restart"
+jarvis-hub tasks list --json
+jarvis-hub tasks show TASK_ID --json
+jarvis-hub tasks cancel TASK_ID
+jarvis-hub supervisor status --json
+jarvis-hub supervisor stop
+```
+
+`--persist-payload` stores the approved prompt and working directory in a
+private local file while queued or running. It is removed when the task becomes
+terminal. A queued task with a valid saved payload can resume after supervisor
+restart; running tasks become interrupted and are never replayed. Inspect task
+history before retrying uncertain work. Provider output is not persisted.
+Background execution is POSIX-only and currently supports OpenJarvis.

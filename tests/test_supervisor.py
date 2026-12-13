@@ -61,9 +61,11 @@ def hub(client):
         eventually(lambda: invoke("supervisor", "status")["running"], False)
 
 
-def submit(hub, prompt, timeout=10):
-    return hub("tasks", "submit", "--platform", "openjarvis", "--approve",
-               "--timeout", str(timeout), prompt)["id"]
+def submit(hub, prompt, timeout=10, durable=False):
+    args = ["tasks", "submit", "--platform", "openjarvis", "--approve", "--timeout", str(timeout)]
+    if durable:
+        args.append("--persist-payload")
+    return hub(*args, prompt)["id"]
 
 
 def test_cross_terminal_cancel_preserves_other_processes(hub, tmp_path):
@@ -142,6 +144,48 @@ def test_abrupt_supervisor_exit_does_not_replay(client, tmp_path):
         hub("supervisor", "stop")
 
 
+def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
+    import fcntl
+    hub, env = client
+    (tmp_path / "state" / "supervisor").mkdir(parents=True, mode=0o700)
+    with subprocess.Popen([sys.executable, "-m", "jarvis_hub.supervisor", "1"],
+                          env=env, cwd=tmp_path) as owner:
+        try:
+            eventually(lambda: hub("supervisor", "status")["running"], True)
+            first = submit(hub, "wait for shutdown")
+            calls = tmp_path / "calls"
+            eventually(lambda: calls.exists() and calls.stat().st_size > 0, True)
+            second = submit(hub, "compare durable-example-72", durable=True)
+            payload_file = tmp_path / "state" / "supervisor" / "payloads.json"
+            assert hub("tasks", "show", second)["state"] == "queued"
+            assert payload_file.exists()
+            assert b"durable-example-72" in payload_file.read_bytes()
+            assert payload_file.stat().st_mode & 0o077 == 0
+        finally:
+            owner.kill()
+            owner.wait(timeout=5)
+
+    def released():
+        with calls.open() as stream:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+
+    eventually(released, True)
+    assert hub("tasks", "show", first)["state"] == "interrupted"
+    assert hub("tasks", "show", second)["state"] == "queued"
+    try:
+        hub("supervisor", "start")
+        eventually(lambda: hub("tasks", "show", second)["state"], "succeeded")
+        assert hub("tasks", "show", first)["state"] == "interrupted"
+        assert calls.read_text().splitlines() == ["started", "started"]
+        assert not payload_file.exists()
+    finally:
+        hub("supervisor", "stop")
+
+
 def test_submission_policy_and_changed_limits(hub, client, tmp_path):
     _, env = client
     for options, enabled in [([], "1"), (["--approve"], "0"), (["--approve", "--timeout", "0"], "1")]:
@@ -150,7 +194,13 @@ def test_submission_policy_and_changed_limits(hub, client, tmp_path):
                                 env=dict(env, JARVIS_HUB_ALLOW_RUN=enabled), cwd=tmp_path,
                                 capture_output=True, timeout=5)
         assert result.returncode != 0
+    private = subprocess.run([sys.executable, "-m", "jarvis_hub", "tasks", "submit",
+                              "--platform", "openjarvis", "--approve", "--persist-payload",
+                              "fix confidential code case42"], env=env, cwd=tmp_path,
+                             capture_output=True, timeout=5)
+    assert private.returncode != 0
     assert hub("tasks", "list") == []
+    assert not (tmp_path / "state" / "supervisor" / "payloads.json").exists()
     assert not (tmp_path / "calls").exists()
 
 
@@ -198,6 +248,31 @@ def test_history_failure_preserves_unknown_format(tmp_path):
     data = b'{"version":2,"tasks":[]}'
     path.write_bytes(data)
     with pytest.raises(ValueError, match="Invalid supervisor history"):
+        supervisor.Queue(1)
+    assert path.read_bytes() == data
+
+
+def test_malformed_durable_payloads_fail_closed_and_are_preserved(tmp_path, monkeypatch):
+    from jarvis_hub import supervisor
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    path = folder / "payloads.json"
+    data = b'{"version":2,"payloads":{}}'
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match="Invalid durable queue payloads"):
+        supervisor.Queue(1)
+    assert path.read_bytes() == data
+
+
+def test_durable_payload_permissions_fail_closed(tmp_path):
+    from jarvis_hub import supervisor
+    folder = supervisor.directory()
+    folder.mkdir(parents=True, mode=0o700)
+    path = folder / "payloads.json"
+    data = b'{"version":1,"payloads":{}}'
+    path.write_bytes(data)
+    path.chmod(0o644)
+    with pytest.raises(ValueError, match="Invalid durable queue payloads"):
         supervisor.Queue(1)
     assert path.read_bytes() == data
 

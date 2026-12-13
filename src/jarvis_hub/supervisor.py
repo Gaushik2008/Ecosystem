@@ -70,6 +70,56 @@ def history():
         raise ValueError("Invalid supervisor history. Preserve history.json for review.") from exc
 
 
+def _load_payloads():
+    folder = directory()
+    path = folder / "payloads.json"
+    try:
+        folder_info = folder.lstat()
+        if (not stat.S_ISDIR(folder_info.st_mode)
+                or (os.name == "posix" and (folder_info.st_uid != os.getuid() or folder_info.st_mode & 0o077))):
+            raise ValueError
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or (os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077))):
+            raise ValueError
+        with path.open("rb") as stream:
+            raw = stream.read(256 * 1024 + 1)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ValueError("Invalid durable queue payloads. Preserve payloads.json for review.") from exc
+    try:
+        if len(raw) > 256 * 1024:
+            raise ValueError
+        data = json.loads(raw)
+        values = data["payloads"]
+        if (set(data) != {"version", "payloads"} or type(data["version"]) is not int
+                or data["version"] != 1 or not isinstance(values, dict) or len(values) > 32):
+            raise ValueError
+        for task_id, req in values.items():
+            if (str(uuid.UUID(task_id)) != task_id
+                    or not isinstance(req, dict)
+                    or set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}
+                    or req["op"] != "submit" or req["platform"] != "openjarvis"
+                    or req["approve"] is not True or req["durable"] is not True
+                    or not isinstance(req["task"], str) or not 1 <= len(req["task"]) <= 4096
+                    or not req["task"].strip() or not req["task"].isprintable()
+                    or not isinstance(req["cwd"], str) or not os.path.isabs(req["cwd"])
+                    or type(req["timeout"]) is not int or not 1 <= req["timeout"] <= 3600
+                    or not isinstance(req["binding"], str) or len(req["binding"]) != 64):
+                raise ValueError
+        return values
+    except (TypeError, AttributeError, KeyError, ValueError, RecursionError) as exc:
+        raise ValueError("Invalid durable queue payloads. Preserve payloads.json for review.") from exc
+
+
+def _save_payloads(payloads):
+    if payloads:
+        save_json(directory() / "payloads.json", {"version": 1, "payloads": payloads})
+    else:
+        (directory() / "payloads.json").unlink(missing_ok=True)
+
+
 def _module(name, *args):
     # Resolve the installed package without importing modules from the submission directory.
     root = str(Path(__file__).resolve().parents[1])
@@ -83,13 +133,32 @@ class Queue:
     def __init__(self, workers):
         self.limit = workers
         self.rows = history()
+        self.payloads = _load_payloads()
         self.pending = {}
         self.active = {}
         self.workspaces = {}
         self.stopping = False
+        known = {row["id"] for row in self.rows}
+        for task_id in set(self.payloads) - known:
+            # A crash between writing an approved payload and its history record
+            # leaves an orphan. Erase it; never infer approval from payload data.
+            del self.payloads[task_id]
         for row in self.rows:
-            if row["state"] in ACTIVE:
-                self.move(row, "blocked" if row["state"] == "queued" else "interrupted")
+            if row["state"] == "queued" and row["id"] in self.payloads:
+                self.pending[row["id"]] = self.payloads[row["id"]]
+            elif row["state"] == "queued":
+                self.move(row, "blocked")
+            elif row["state"] in {"running", "cancellation_requested"}:
+                self.move(row, "interrupted")
+                self.payloads.pop(row["id"], None)
+            else:
+                # A crash can occur after the terminal history write but before
+                # payload cleanup. Terminal records never need a saved prompt.
+                self.payloads.pop(row["id"], None)
+        self._persist_payloads()
+
+    def _persist_payloads(self):
+        _save_payloads(self.payloads)
 
     def save(self):
         save_json(directory() / "history.json", {"version": 1, "tasks": self.rows})
@@ -100,12 +169,17 @@ class Queue:
         row.update(state=state, updated_at=time.time())
         row["events"].append({"state": state, "at": row["updated_at"]})
         self.save()
+        if state not in ACTIVE:
+            self.payloads.pop(row["id"], None)
+            self._persist_payloads()
 
     def submit(self, req):
         if self.stopping or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
             raise ValueError("Supervisor is not accepting work.")
-        if set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding"}:
+        if set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}:
             raise ValueError("Invalid submission.")
+        if type(req["durable"]) is not bool:
+            raise ValueError("Invalid persistence choice.")
         if validate(req)[1] != req["binding"]:
             raise ValueError("Launch parameters differ. Review before submitting again.")
         if len(self.pending) >= 32:
@@ -118,8 +192,22 @@ class Queue:
                    events=[dict(state=s, at=now) for s in ("submitted", "approved", "queued")])
         self.rows.append(row)
         self.save()
+        if req["durable"]:
+            if len(self.payloads) >= 32:
+                row["state"] = "blocked"
+                row["updated_at"] = time.time()
+                row["events"].append({"state": "blocked", "at": row["updated_at"]})
+                self.save()
+                raise ValueError("Durable queue is full.")
+            self.payloads[row["id"]] = req
+            try:
+                self._persist_payloads()
+            except OSError as exc:
+                self.payloads.pop(row["id"], None)
+                self.move(row, "blocked")
+                raise ValueError("Could not safely persist the approved task payload.") from exc
         self.pending[row["id"]] = req
-        return row
+        return dict(row, payload_persisted=bool(req["durable"]))
 
     def cancel(self, row):
         key = row["id"]
@@ -194,11 +282,15 @@ class Queue:
 def snapshot():
     """Read a bounded view. No recovery writes or process control from readers."""
     rows = history()
+    recoverable = set(_load_payloads())
     alive = not any(r["state"] in ACTIVE for r in rows) or status()["running"]
     now = time.time()
     for row in rows:
         if not alive and row["state"] in ACTIVE:
-            row["state"] = "blocked" if row["state"] == "queued" else "interrupted"
+            if row["state"] == "queued" and row["id"] in recoverable:
+                row["recovery_pending"] = True
+            else:
+                row["state"] = "blocked" if row["state"] == "queued" else "interrupted"
             row["recovery_pending"] = True
         times = {e["state"]: e["at"] for e in row["events"]}
         end = now if row["state"] in ACTIVE else row["updated_at"]
@@ -287,7 +379,7 @@ def serve(workers):
                         with conn.makefile("rb") as stream:
                             request = json.loads(stream.readline(65536))
                         reply = queue.handle(request)
-                    except (KeyError, TypeError, ValueError, RecursionError, socket.timeout, ConnectionError):
+                    except (KeyError, TypeError, ValueError, RecursionError, OSError, socket.timeout, ConnectionError):
                         reply = {"error": "Request refused. Check the approved plan, queue and task ID."}
                     try:
                         conn.sendall(json.dumps(reply).encode() + b"\n")
@@ -358,6 +450,8 @@ def register(sub, actions):
     submit.add_argument("--timeout", type=int, default=120)
     submit.add_argument("--cwd", default=os.getcwd())
     submit.add_argument("--approve", action="store_true")
+    submit.add_argument("--persist-payload", action="store_true",
+                        help="explicitly store this approved prompt and working directory until it finishes")
     cancel = actions.add_parser("cancel", help="request cancellation of a foreground or background task")
     cancel.add_argument("id")
     monitor = actions.add_parser("watch", help="stream background state changes as JSON lines")
@@ -376,7 +470,8 @@ def command(a):
     if not a.approve or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
         raise ValueError("Submission requires --approve and JARVIS_HUB_ALLOW_RUN=1.")
     request = dict(op="submit", approve=True, platform=a.platform, task=a.task,
-                   cwd=str(Path(a.cwd).resolve(strict=True)), timeout=a.timeout)
+                   cwd=str(Path(a.cwd).resolve(strict=True)), timeout=a.timeout,
+                   durable=a.persist_payload)
     request["binding"] = validate(request)[1]
     return rpc(request)
 
