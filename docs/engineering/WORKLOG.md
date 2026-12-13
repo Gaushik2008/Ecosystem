@@ -135,3 +135,13 @@ then terminates the group. Workflow resume requires review after a cancelled,
 started step. Tests cover second-terminal cancellation and descendant pipes.
 The full suite passed 198 Python tests and six Node tests. Native Windows
 process handling remains unverified.
+
+## Phase II final integration
+
+Commit `d02ee23` is pushed on `codex/ecosystem-autonomous-engine-v03`. CI run
+`49078665446` passed Python 3.10–3.12, Node 22, Windows checkpoint and macOS
+checkpoint jobs. Local pytest passed 198 tests. Node passed six. A fresh wheel
+and `scripts/check_install.py` passed. OpenJarvis and FCC isolated integrations
+passed. Four separate-process supervisor checks passed, including cancellation,
+timeout, unrelated process safety and no replay after daemon loss. PR #2 remains
+stacked on open PR #1. Next, review approval policy and merge ordering.
