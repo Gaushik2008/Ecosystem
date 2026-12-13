@@ -11,7 +11,8 @@ from jarvis_hub.cli import main
 
 def test_lifecycle_stores_no_task_path_or_output(tmp_path):
     task_id, digest = tasks.create("openjarvis", ["jarvis", "ask", "secret task"], "/private/path", "secret task")
-    assert tasks.get(task_id)["state"] == "created"
+    with tasks.execution_lock(task_id):
+        assert tasks.get(task_id)["state"] == "created"
     tasks.transition(task_id, "awaiting_approval")
     tasks.transition(task_id, "approved", digest=digest)
     tasks.transition(task_id, "running", digest=digest)
@@ -114,8 +115,9 @@ def test_history_is_bounded_and_never_prunes_active(tmp_path, monkeypatch):
         tasks.transition(task_id,"cancelled")
         ids.append(task_id)
     third,_=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
-    assert len(tasks.list_tasks()) == 2
-    assert tasks.get(ids[0]) is None
+    with tasks.execution_lock(third):
+        assert len(tasks.list_tasks()) == 2
+        assert tasks.get(ids[0]) is None
     tasks.transition(third,"awaiting_approval")
     fourth,_=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
     tasks.transition(fourth,"awaiting_approval")
@@ -133,15 +135,9 @@ def test_list_recovers_after_reload_without_replaying(monkeypatch):
 
 def test_concurrent_writers_keep_valid_records(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
-    from time import sleep
     def add(index):
-        for attempt in range(100):
-            try:
-                return tasks.create("openjarvis",["jarvis","ask",str(index)],".",str(index))[0]
-            except OSError as exc:
-                if "Cannot lock" not in str(exc): raise
-                sleep(0.005)
-        raise AssertionError("writer lock did not become available")
+        return tasks.create("openjarvis", ["jarvis", "ask", str(index)], ".", str(index))[0]
+
     with ThreadPoolExecutor(max_workers=8) as pool:
         ids=list(pool.map(add,range(8)))
     assert len(set(ids)) == 8
@@ -186,3 +182,17 @@ def test_changed_launch_is_cancelled(monkeypatch):
     monkeypatch.setattr("builtins.input", confirm)
     assert main(["run", "--platform", "openjarvis", "original"]) == 1
     assert tasks.list_tasks()[0]["state"] == "cancelled"
+
+
+def test_owner_covers_creation_and_abandoned_creation_recovers():
+    with tasks.foreground("openjarvis", ["jarvis", "ask", "x"], ".", "x") as (task_id, _):
+        assert tasks.get(task_id)["state"] == "created"
+    assert tasks.get(task_id)["state"] == "interrupted"
+
+
+def test_failed_registration_leaves_no_orphan_locks(tmp_path):
+    (tmp_path / "tasks.json").write_text("{")
+    with pytest.raises(ValueError, match="unreadable"):
+        with tasks.foreground("openjarvis", [], ".", "x"):
+            pytest.fail("unexpected launch")
+    assert not list((tmp_path / "task-locks").iterdir())

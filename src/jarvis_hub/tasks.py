@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from jarvis_hub.profiles import DEFAULT_PROFILES
-from jarvis_hub.storage import default_state_dir, save_json, writer_lock
+from jarvis_hub.storage import LockBusy, default_state_dir, save_json, writer_lock
 
 VERSION = 1
 MAX_TASKS = 200
@@ -83,14 +83,14 @@ def _valid(t):
 
 
 def _mutate(fn):
-    path=_path()
-    with writer_lock(path.with_suffix(".lock")):
-        data=_load()
-        value=fn(data["tasks"])
+    path = _path()
+    with writer_lock(path.with_suffix(".lock"), wait=1):
+        data = _load()
+        value = fn(data["tasks"])
         # Prune oldest terminal records only. Never evict active tasks.
         pruned = []
         while len(data["tasks"]) > MAX_TASKS:
-            index=next((i for i,t in enumerate(data["tasks"]) if t["state"] in TERMINAL), None)
+            index = next((i for i, t in enumerate(data["tasks"]) if t["state"] in TERMINAL), None)
             if index is None:
                 raise ValueError("Task ledger is full of active tasks. Finish or cancel one first.")
             pruned.append(data["tasks"].pop(index)["id"])
@@ -108,15 +108,34 @@ def binding(task_id, platform, argv, cwd, task, parameters=None):
     return hmac.digest(_APPROVAL_KEY, payload.encode(), "sha256").hex()
 
 
-def create(platform, argv, cwd, task, parameters=None):
+@contextmanager
+def foreground(*parameters):
+    task_id = str(uuid.uuid4())
+    recorded = False
+    try:
+        with execution_lock(task_id):
+            record = create(*parameters, task_id=task_id)
+            recorded = True
+            yield record
+    finally:
+        if not recorded:
+            (_path().parent / "task-locks" / f"{task_id}.lock").unlink(missing_ok=True)
+
+
+def create(platform, argv, cwd, task, parameters=None, *, task_id=None):
     if platform not in DEFAULT_PROFILES:
         raise ValueError("Unknown task platform.")
-    task_id = str(uuid.uuid4())
+    task_id = task_id or str(uuid.uuid4())
     digest = binding(task_id, platform, argv, cwd, task, parameters)
     now = _now()
     item = {"id": task_id, "state": "created", "platform": platform,
             "created_at": now, "updated_at": now, "approval_digest": digest, "exit_code": None}
-    _mutate(lambda rows: rows.append(item))
+    def add(rows):
+        if not _valid(item) or any(row["id"] == task_id for row in rows):
+            raise ValueError("Invalid or duplicate task ID.")
+        rows.append(item)
+
+    _mutate(add)
     return task_id, digest
 
 
@@ -137,31 +156,29 @@ def transition(task_id, state, *, digest=None, exit_code=None):
     return _mutate(apply)
 
 
-def recover():
-    """A process restart cannot resume side effects. Mark them interrupted for review."""
-    active = [t["id"] for t in _load()["tasks"]
-              if t["state"] in {"awaiting_approval", "approved", "running"}]
-    changed = []
-    for task_id in active:
-        try:
-            with execution_lock(task_id):
-                try:
-                    transition(task_id, "interrupted")
-                    changed.append(task_id)
-                except ValueError as exc:
-                    if "Invalid task transition" not in str(exc):
-                        raise
-        except OSError as exc:
-            if not str(exc).startswith("Cannot lock "):
-                raise
-    return changed
+def _history():
+    """Probe ownership while holding the ledger lock. Never wait for a runner."""
+    path = _path()
+    changed = False
+    with writer_lock(path.with_suffix(".lock"), wait=1):
+        data = _load()
+        for item in data["tasks"]:
+            if item["state"] in TERMINAL:
+                continue
+            try:
+                with execution_lock(item["id"]):
+                    item.update(state="interrupted", updated_at=_now())
+                    changed = True
+            except LockBusy:
+                continue
+        if changed:
+            save_json(path, data)
+    return data["tasks"]
 
 
 def list_tasks():
-    recover()
-    return list(reversed(_load()["tasks"]))
+    return list(reversed(_history()))
 
 
 def get(task_id):
-    recover()
-    return next((t for t in _load()["tasks"] if t["id"]==task_id),None)
+    return next((t for t in _history() if t["id"] == task_id), None)

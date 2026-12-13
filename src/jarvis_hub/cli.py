@@ -32,8 +32,7 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout])
 
-    task_id, digest = tasks.create(*parameters())
-    with tasks.execution_lock(task_id):
+    with tasks.foreground(*parameters()) as (task_id, digest):
         tasks.transition(task_id, "awaiting_approval")
         try:
             if not yes:

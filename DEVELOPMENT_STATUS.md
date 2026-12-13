@@ -163,3 +163,15 @@ The CLI checks the task UUID, command, directory, input, environment overrides a
 against the original keyed digest after confirmation. Changed plans are cancelled.
 `python3 -m pytest -q --tb=short` passed 150 tests and `git diff --check` passed.
 Native Windows locks remain unverified. Next, reuse the foreground path for sequential steps.
+
+## Phase 6 — DONE — bounded sequential workflows
+
+`6458fde` adds `src/jarvis_hub/workflow.py`, connects `cli.py`, adds
+`tests/test_workflow.py` and extends `scripts/check_install.py`, README,
+architecture and security notes. Up to five user-supplied steps share a
+directory and require separate approvals. Fixture executables verified
+sequence, partial completion and stopping on failure. A first test exposed
+private text in JSON. The corrected report omits the flagged input.
+Python passed 162 tests, Node passed six, compileall and fresh wheel install
+passed. No provider inference was used. Next, handle ledger contention in
+production instead of retrying only in tests.
