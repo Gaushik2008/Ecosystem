@@ -37,6 +37,8 @@ def check(wheel: Path, home: Path):
     assert preview["preview"] and preview["steps"][0]["action"] == "handoff"
     assert json.loads(run(hub, "tasks", "list", "--json")) == []
     assert json.loads(run(hub, "goal", "plan", "--json", "compare tools"))["preview"]
+    execute_help = run(hub, "goal", "execute", "--help")
+    assert "--cwd" in execute_help and "--json" in execute_help
     assert json.loads(run(hub, "workflows", "list", "--json")) == []
     if os.name == "posix":
         assert not json.loads(run(hub, "supervisor", "status", "--json"))["running"]
