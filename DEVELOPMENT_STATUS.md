@@ -349,4 +349,5 @@ when it changes and exits at a terminal state. It uses the non-mutating status
 reader, so watching does not perform recovery writes or launch/cancel tasks.
 Focused checkpoint tests pass 10; the full Python suite passes 214, Node passes
 six, compileall and diff checks pass, and the built wheel passes fresh install
-smoke. Remote CI is pending.
+smoke. PR #10 CI runs `49091200377` and `49091217845` passed Python 3.10–3.12,
+Node, and Windows/macOS checkpoint jobs.

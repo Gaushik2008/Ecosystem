@@ -125,4 +125,9 @@ post-merge main run `49090892316` passed.
 - Focused checkpoint suite: 10 passed.
 - Full Python suite: 214 passed; Node adapter: 6 passed.
 - Compileall, diff check, wheel build and isolated wheel install smoke: passed.
-- Remote CI: pending.
+- FCC fixture in disposable editable-install environment: startup, health,
+  routing, client version, and shutdown passed without model inference. A first
+  direct checkout invocation failed because the system interpreter lacked the
+  package; rerunning from the isolated environment passed.
+- Remote CI runs `49091200377` and `49091217845`: passed all configured checks,
+  including Python 3.10–3.12 and Windows/macOS checkpoint jobs.

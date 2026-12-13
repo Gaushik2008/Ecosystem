@@ -297,4 +297,7 @@ authenticated public snapshots and exits at a terminal state. The read path
 does not persist stale-owner observations and exposes no binding, prompt or
 provider output. The focused checkpoint suite passes 10 and the full Python
 suite passes 214. Node passed six; compileall, diff check, wheel build and fresh
-wheel install smoke passed. Remote CI is pending.
+wheel install smoke passed. CI runs `49091200377` and `49091217845` passed all
+configured jobs, including Python 3.10–3.12 and Windows/macOS checkpoint jobs.
+The FCC fixture also passed in a disposable editable-install environment: local
+startup, health, routing, client version and shutdown; no model inference.

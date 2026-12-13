@@ -32,4 +32,4 @@ and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.
 - [x] Verify cross-terminal workflow cancellation against a disposable subprocess.
 - [x] Verify full suite, package installation and CI for workflow cancellation.
 - [x] Add read-only workflow state watching.
-- [ ] Verify full suite, package installation and CI for workflow watching.
+- [x] Verify full suite, package installation and CI for workflow watching.
