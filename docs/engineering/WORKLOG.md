@@ -335,6 +335,10 @@ another dependent is still running, and then verifies the final terminal state.
 Focused workflow/checkpoint tests: 28 passed; full Python suite: 220 passed;
 Node adapter: 6 passed; compileall and diff checks passed. Main post-merge CI
 for DAG commit `9a96eb274592e5028a05628040a55754b5f23854` passed run
-`49093917691`. Packaging verification and PR CI for this correction are pending.
-Next: run wheel installation, push a small corrective PR, then continue the
-remaining Phase III reliability work.
+`49093917691`. Wheel build and isolated install smoke passed. PR #12 merged as
+`d05d315bf1a09ae88e6a02cc0d2d52c43b37fbae` after all 10 checks passed in
+runs `49094353637` and `49094373799`. Next: harden checkpoint schema validation.
+
+## Authenticated checkpoint schema validation
+
+Added strict structure and type validation for authenticated workflow rows and steps before recovery or lookup. Validation bounds step count, checks UUIDs, timestamps, state names, dependency references and duplicate edges, and rejects cycles. Three tests reseal malformed records with the local test key to prove valid authentication does not bypass structural checks. Focused checkpoint tests pass 14; the full suite passes 223 Python tests and six Node tests. Compileall, diff checks, wheel build and isolated wheel installation pass. PR CI remains pending. Next: push the schema validation change and observe CI.

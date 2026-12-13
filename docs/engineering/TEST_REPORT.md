@@ -158,4 +158,12 @@ post-merge main run `49090892316` passed.
   passed as run `49093917691`.
 - Wheel `jarvis_hub-0.2.0-py3-none-any.whl` built and passed isolated
   `scripts/check_install.py`.
-- CI for this follow-up has not run yet.
+- PR #12 merged as `d05d315bf1a09ae88e6a02cc0d2d52c43b37fbae`; CI runs
+  `49094353637` and `49094373799` passed all 10 checks.
+
+## Authenticated checkpoint schema validation
+
+- Focused checkpoint tests: 14 passed, including three authenticated malformed-record cases for missing fields, invalid state type, and cyclic dependencies.
+- Full Python suite: 223 passed; Node adapter: 6 passed.
+- Compileall, diff check, wheel build and isolated `scripts/check_install.py`: passed.
+- PR CI is pending for the schema validation change.

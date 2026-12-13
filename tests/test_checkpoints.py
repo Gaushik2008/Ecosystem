@@ -159,6 +159,28 @@ def test_changed_history_fails_closed(calls, tmp_path, capsys):
     assert calls == STEPS
 
 
+@pytest.mark.parametrize("corrupt", ["missing_step", "invalid_state", "cycle"])
+def test_authenticated_malformed_checkpoint_fails_closed(calls, capsys, tmp_path, corrupt):
+    wid = run(capsys, 0)
+    history_path = tmp_path / "workflows.json"
+    key = bytes.fromhex(json.loads((tmp_path / "workflows.key").read_text()))
+    data = json.loads(history_path.read_text())
+    row = data["workflows"][0]
+    if corrupt == "missing_step":
+        del row["steps"][0]["status"]
+    elif corrupt == "invalid_state":
+        row["state"] = {"unexpected": "object"}
+    else:
+        row["steps"][0]["depends_on"] = [2]
+        row["steps"][1]["depends_on"] = [1]
+    data["mac"] = checkpoints._digest(key, [1, data["workflows"]])
+    history_path.write_text(json.dumps(data))
+
+    with pytest.raises(ValueError, match="Cannot verify workflow history"):
+        checkpoints.public_rows(wid)
+    assert history_path.read_text() == json.dumps(data)
+
+
 def test_no_storage_on_preview_and_bounded_history(calls, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(checkpoints, "MAX_WORKFLOWS", 1)
     assert cli.main(["workflow", *STEPS]) == 0

@@ -71,3 +71,6 @@ uses the existing per-step approval path. Version 1 JSON reports preserve input
 step order and include the scheduled 1-based IDs in `execution_order`.
 Workflow success is recorded only when every persisted step has succeeded; the
 highest input step ID may complete before another dependent step in a DAG.
+
+
+Authenticated workflow checkpoint rows are checked against the bounded version 1 schema before recovery, display, or resume; malformed records fail closed.

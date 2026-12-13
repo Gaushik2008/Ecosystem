@@ -376,3 +376,5 @@ before its lower-numbered dependent. The checkpoint now requires every step
 to succeed before the workflow is terminal. The regression is covered; the
 220-test Python suite, six Node tests, compileall and diff checks pass. Wheel
 verification and CI for the correction are pending.
+
+PR #12 merged to main as `d05d315bf1a09ae88e6a02cc0d2d52c43b37fbae`. CI runs `49094353637` and `49094373799` passed all 10 checks. A follow-up validates authenticated checkpoint schema before recovery or lookup; malformed records with missing fields, invalid state types, or dependency cycles fail closed. Focused checkpoint tests pass 14; the full suite passes 223 Python tests and six Node tests. Compileall, diff checks, wheel build and isolated wheel installation pass. PR CI is pending.
