@@ -356,7 +356,9 @@ status. Inspect it with `jarvis-hub tasks list` or `jarvis-hub tasks show <id>`.
 The ledger records state, platform, timestamps and exit status. It does not store
 the prompt, working directory or output. After a process restart, approved or
 running records are marked interrupted for review. They are never re-run
-automatically. This is history for foreground runs, not a background worker.
+automatically. A live run holds an OS lock so another hub process inspecting
+history does not misreport it as interrupted. This is history for foreground
+runs, not a background worker.
 
 ### Teach the router your preferences
 

@@ -31,7 +31,17 @@
 - Finding: `platform_recommend` intentionally omits feedback score adjustments for unavailable platforms. The test relied on Freebuff being available on the CI host, although local recommendation tests already inject availability.
 - Change: make the MCP assertion inject the same deterministic availability probes. Product behavior and MCP contracts are unchanged.
 - Files: `tests/test_feedback.py`.
-- Evidence: focused feedback suite 5 passed; full suite 142 passed (Python 3.10.12, local loopback enabled); Node adapter suite 6 passed; `compileall` and `git diff --check` passed. The first Python CI run had 1 failure and 141 passes; a new run for the fix has not yet been observed.
+- Evidence: focused feedback suite 5 passed; full suite 142 passed (Python 3.10.12, local loopback enabled); Node adapter suite 6 passed; `compileall` and `git diff --check` passed. Initial Python CI had 1 failure and 141 passes; the follow-up CI run passed Python 3.10, 3.11, 3.12 and Node.
 - Commit: `fe5e335` (pushed to `codex/ecosystem-autonomous-20261212`).
-- Remaining: observe the new PR CI run; Windows/macOS behavior and live providers remain unverified.
-- Next: verify remote checks and ensure docs and PR reflect the final state.
+- Remaining: Windows/macOS behavior and live providers remain unverified.
+- Next: prevent concurrent history inspection from misclassifying a live run as interrupted.
+
+## Phase 4 — distinguish active work from abandoned records
+
+- Goal: make recovery truthful when a second CLI process lists task history during a foreground run.
+- Change: hold a per-task OS lock from approval through the terminal transition. Recovery marks an active-looking record interrupted only after acquiring its lock; restart releases the operating system lock automatically. Lock files for pruned terminal history are cleaned best-effort.
+- Files: `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py`, README and engineering architecture/security/worklog/status docs.
+- Evidence: targeted task+feedback tests 18 passed; full Python suite 143 passed; Node adapter 6 passed; `compileall` and `git diff --check` passed. Latest remote CI at `f21ead1` passed Python 3.10–3.12 and Node before this change.
+- Remaining: the cross-platform locking API uses existing `storage.writer_lock`; native Windows behavior remains unverified here.
+- Commit: pending.
+- Next: commit/push and verify new remote CI.

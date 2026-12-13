@@ -158,28 +158,33 @@ def main(argv=None) -> int:
             return 1
         try:
             task_id, digest = tasks.create(a.platform, plan.argv, a.cwd, a.task)
-            tasks.transition(task_id, "awaiting_approval")
         except (OSError, ValueError) as exc:
             print(f"Could not record task: {exc}", file=sys.stderr)
             return 1
         try:
-            confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
-        except (EOFError, KeyboardInterrupt):
-            confirmed = False
-        if not confirmed:
-            tasks.transition(task_id, "cancelled")
-            print(f"Cancelled. Task ID: {task_id}")
+            with tasks.execution_lock(task_id):
+                tasks.transition(task_id, "awaiting_approval")
+                try:
+                    confirmed = a.yes or input("Run this now? [y/N] ").strip().lower() in ("y", "yes")
+                except (EOFError, KeyboardInterrupt):
+                    confirmed = False
+                if not confirmed:
+                    tasks.transition(task_id, "cancelled")
+                    print(f"Cancelled. Task ID: {task_id}")
+                    return 1
+                tasks.transition(task_id, "approved", digest=digest)
+                tasks.transition(task_id, "running", digest=digest)
+                try:
+                    res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
+                except KeyboardInterrupt:
+                    tasks.transition(task_id, "interrupted", digest=digest)
+                    print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
+                    return 130
+                state = "succeeded" if res.ok else "failed"
+                tasks.transition(task_id, state, digest=digest, exit_code=0 if res.ok else 1)
+        except (OSError, ValueError) as exc:
+            print(f"Could not update task history: {exc}", file=sys.stderr)
             return 1
-        tasks.transition(task_id, "approved", digest=digest)
-        tasks.transition(task_id, "running", digest=digest)
-        try:
-            res = run_plan(plan, cwd=a.cwd, timeout=a.timeout)
-        except KeyboardInterrupt:
-            tasks.transition(task_id, "interrupted", digest=digest)
-            print(f"Interrupted. Task ID: {task_id}", file=sys.stderr)
-            return 130
-        state = "succeeded" if res.ok else "failed"
-        tasks.transition(task_id, state, digest=digest, exit_code=0 if res.ok else 1)
         print(f"Task {task_id} {state}.")
         print(res.output)
         if not res.ok:

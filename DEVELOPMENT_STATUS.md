@@ -149,4 +149,8 @@ Verification: Python suite 142 passed, including 12 task-ledger tests. Node adap
 
 ## Phase 3 — stabilize CI feedback coverage
 
-The initial remote matrix exposed a test that implicitly depended on the CI host detecting Freebuff. The recommendation correctly excludes unavailable platforms from feedback scoring; the test now injects deterministic availability for its MCP assertion. Focused feedback tests passed 5/5 and the complete Python suite passed 142/142; Node passed 6/6. Commit `fe5e335` is pushed. Remote CI for this head is pending/not yet reported. No product behavior changed.
+The initial remote matrix exposed a test that implicitly depended on the CI host detecting Freebuff. The recommendation correctly excludes unavailable platforms from feedback scoring; the test now injects deterministic availability for its MCP assertion. Focused feedback tests passed 5/5 and the complete Python suite passed 142/142; Node passed 6/6. Commit `fe5e335` is pushed. Follow-up CI at `f21ead1` passed Python 3.10, 3.11, 3.12 and Node. No product behavior changed.
+
+## Phase 4 — truthful concurrent task recovery
+
+Task runs now hold an OS lock from approval through completion. Listing history from another process leaves a live task in `running`; an unlocked active record is marked interrupted after a restart and is never replayed. Added regression coverage for live-run inspection. The full suite passed 143 tests, Node passed 6, and compileall/diff checks passed. Changes are awaiting commit and a new remote CI run. No stored PID or task input was added.

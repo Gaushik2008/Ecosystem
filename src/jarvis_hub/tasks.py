@@ -6,6 +6,7 @@ import hmac
 import secrets
 import json
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from jarvis_hub.storage import default_state_dir, save_json, writer_lock
@@ -15,9 +16,9 @@ MAX_TASKS = 200
 _APPROVAL_KEY = secrets.token_bytes(32)
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted"}
 TRANSITIONS = {
-    "created": {"awaiting_approval", "cancelled"},
-    "awaiting_approval": {"approved", "cancelled"},
-    "approved": {"running", "cancelled"},
+    "created": {"awaiting_approval", "cancelled", "interrupted"},
+    "awaiting_approval": {"approved", "cancelled", "interrupted"},
+    "approved": {"running", "cancelled", "interrupted"},
     "running": {"succeeded", "failed", "interrupted"},
 }
 
@@ -28,6 +29,16 @@ def _now():
 
 def _path():
     return default_state_dir() / "tasks.json"
+
+
+@contextmanager
+def execution_lock(task_id):
+    # The OS releases this lock if the foreground runner exits unexpectedly.
+    path = _path()
+    if str(uuid.UUID(task_id)) != task_id:
+        raise ValueError("Invalid task ID.")
+    with writer_lock(path.parent / "task-locks" / f"{task_id}.lock"):
+        yield
 
 
 def _load():
@@ -58,12 +69,18 @@ def _mutate(fn):
         data=_load()
         value=fn(data["tasks"])
         # Prune oldest terminal records only. Never evict active tasks.
+        pruned = []
         while len(data["tasks"]) > MAX_TASKS:
             index=next((i for i,t in enumerate(data["tasks"]) if t["state"] in TERMINAL), None)
             if index is None:
                 raise ValueError("Task ledger is full of active tasks. Finish or cancel one first.")
-            data["tasks"].pop(index)
+            pruned.append(data["tasks"].pop(index)["id"])
         save_json(path, data)
+        for task_id in pruned:
+            try:
+                (path.parent / "task-locks" / f"{task_id}.lock").unlink(missing_ok=True)
+            except OSError:
+                pass  # Windows may still have a completed record's lock open in another reader.
         return value
 
 
@@ -74,10 +91,6 @@ def create(platform, argv, cwd, task):
     item={"id": str(uuid.uuid4()), "state":"created", "platform":platform,
           "created_at":now,"updated_at":now,"approval_digest":digest,"exit_code":None}
     def add(rows):
-        if len(rows)>=MAX_TASKS:
-            index=next((i for i,t in enumerate(rows) if t["state"] in TERMINAL),None)
-            if index is None: raise ValueError("Task ledger is full of active tasks.")
-            rows.pop(index)
         rows.append(item)
     _mutate(add)
     return item["id"], digest
@@ -99,14 +112,22 @@ def transition(task_id, state, *, digest=None, exit_code=None):
 
 def recover():
     """A process restart cannot resume side effects. Mark them interrupted for review."""
-    def apply(rows):
-        changed=[]
-        for item in rows:
-            if item["state"] in {"approved", "running"}:
-                item["state"]="interrupted"; item["updated_at"]=_now()
-                changed.append(item["id"])
-        return changed
-    return _mutate(apply)
+    active = [t["id"] for t in _load()["tasks"]
+              if t["state"] in {"awaiting_approval", "approved", "running"}]
+    changed = []
+    for task_id in active:
+        try:
+            with execution_lock(task_id):
+                try:
+                    transition(task_id, "interrupted")
+                    changed.append(task_id)
+                except ValueError as exc:
+                    if "Invalid task transition" not in str(exc):
+                        raise
+        except OSError as exc:
+            if not str(exc).startswith("Cannot lock "):
+                raise
+    return changed
 
 
 def list_tasks():

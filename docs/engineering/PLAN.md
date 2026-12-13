@@ -7,6 +7,7 @@
 - [x] Review cancellation ownership, lifecycle edge cases, package smoke tests, and compatibility.
 - [x] Add concise architecture/security/operations notes and final test report.
 - [x] Push feature branch and open a PR targeting main.
-- [ ] Observe green remote CI for the latest feature branch commit.
+- [x] Observe green remote CI for the test stabilization checkpoint (`f21ead1`).
+- [ ] Observe green remote CI for the latest task-lock recovery commit.
 
 The ledger is intentionally not a background worker. A future supervisor requires separate process ownership and cancellation design before claiming persistent execution.

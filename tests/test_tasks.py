@@ -96,6 +96,15 @@ def test_restart_marks_running_and_approved_as_interrupted(tmp_path):
     assert {item["state"] for item in tasks.list_tasks()} == {"interrupted"}
 
 
+def test_listing_does_not_interrupt_a_live_foreground_run(tmp_path):
+    task_id, digest = tasks.create("openjarvis", ["jarvis", "ask", "live"], ".", "live")
+    with tasks.execution_lock(task_id):
+        tasks.transition(task_id, "awaiting_approval")
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+        assert tasks.get(task_id)["state"] == "running"
+
+
 def test_history_is_bounded_and_never_prunes_active(tmp_path, monkeypatch):
     monkeypatch.setattr(tasks, "MAX_TASKS", 2)
     ids=[]
