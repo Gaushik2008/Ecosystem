@@ -17,10 +17,11 @@ def test_lifecycle_stores_no_task_path_or_output(tmp_path):
     tasks.transition(task_id, "approved", digest=digest)
     tasks.transition(task_id, "running", digest=digest)
     done = tasks.transition(task_id, "succeeded", digest=digest, exit_code=0)
-    raw = (tmp_path / "tasks.json").read_text()
+    db_file = tmp_path / "ecosystem.db"
+    raw = db_file.read_bytes()
     assert done["state"] == "succeeded"
-    assert all(text not in raw for text in ("secret task", "/private/path", "output"))
-    assert stat.S_IMODE((tmp_path / "tasks.json").stat().st_mode) == 0o600
+    assert all(text.encode() not in raw for text in ("secret task", "/private/path", "output"))
+    assert stat.S_IMODE(db_file.stat().st_mode) == 0o600
 
 
 def test_invalid_or_changed_approval_cannot_transition(tmp_path):
@@ -149,9 +150,9 @@ def test_approval_digest_is_keyed_and_not_reusable_across_processes():
     first, digest_a=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
     second, digest_b=tasks.create("openjarvis",["jarvis","ask","x"],".","x")
     assert digest_a != digest_b
-    saved=tasks._path().read_text()
-    assert "\"task\"" not in saved and "\"cwd\"" not in saved
-    assert "\"argv\"" not in saved and "\"output\"" not in saved
+    saved = tasks._path().read_bytes()
+    assert b'"task"' not in saved and b'"cwd"' not in saved
+    assert b'"argv"' not in saved and b'"output"' not in saved
 
 
 @pytest.mark.parametrize("field,value", [
@@ -159,9 +160,13 @@ def test_approval_digest_is_keyed_and_not_reusable_across_processes():
     ("approval_digest", "z" * 64), ("exit_code", True),
 ])
 def test_malformed_history_is_preserved(tmp_path, field, value):
-    tasks.create("openjarvis", [], ".", "task")
+    import uuid
     path = tmp_path / "tasks.json"
-    data = json.loads(path.read_text())
+    stamp = "2026-12-13T10:00:00+00:00"
+    data = {"version": 1, "tasks": [{
+        "id": str(uuid.uuid4()), "state": "succeeded", "platform": "openjarvis",
+        "created_at": stamp, "updated_at": stamp, "approval_digest": "a" * 64, "exit_code": 0,
+    }]}
     data["tasks"][0][field] = value
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="invalid format"):

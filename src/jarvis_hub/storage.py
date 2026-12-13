@@ -17,9 +17,20 @@ class LockBusy(OSError):
     """A concurrent process holds the requested lock."""
 
 
+def ensure_private_dir(path: Path) -> None:
+    base = default_state_dir().expanduser().absolute()
+    if not base.exists():
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "posix":
+            os.chmod(base, 0o700)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and path.expanduser().absolute().is_relative_to(base):
+        os.chmod(path, 0o700)
+
+
 @contextmanager
 def writer_lock(path: Path, *, wait: float = 0):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ensure_private_dir(path.parent)
     with path.open("a+b") as handle:
         deadline = time.monotonic() + wait
         while True:
@@ -42,7 +53,7 @@ def writer_lock(path: Path, *, wait: float = 0):
 
 
 def save_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ensure_private_dir(path.parent)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as f:
         tmp = Path(f.name)
         try:

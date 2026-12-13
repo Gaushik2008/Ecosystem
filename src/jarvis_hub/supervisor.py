@@ -1,8 +1,7 @@
-"""Single-writer background queue daemon with private, memory-only launch inputs."""
+"""Single-writer background queue daemon backed by transactional SQLite storage."""
 from __future__ import annotations
 
 import json
-import math
 import os
 import signal
 import socket
@@ -15,13 +14,15 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
+from jarvis_hub import db, migrations
 from jarvis_hub.dispatch import _clean_env
-from jarvis_hub.storage import LockBusy, default_state_dir, save_json, writer_lock
+from jarvis_hub.storage import LockBusy, default_state_dir, writer_lock
 from jarvis_hub.worker import validate
 
-ACTIVE = {"queued", "running", "cancellation_requested"}
+ACTIVE = {"queued", "claimed", "running", "cancellation_requested"}
 EDGES = {
-    "queued": {"running", "cancelled", "blocked"},
+    "queued": {"claimed", "running", "cancelled", "blocked"},
+    "claimed": {"running", "cancelled", "blocked", "interrupted"},
     "running": {"succeeded", "failed", "timed_out", "interrupted", "blocked", "cancellation_requested"},
     "cancellation_requested": {"cancelled", "interrupted", "failed", "succeeded", "timed_out", "blocked"},
 }
@@ -33,180 +34,75 @@ def directory():
 
 
 def history():
-    folder = directory()
-    path = folder / "history.json"
-    try:
-        folder_info = folder.lstat()
-        if (not stat.S_ISDIR(folder_info.st_mode)
-                or (os.name == "posix" and
-                    (folder_info.st_uid != os.getuid() or folder_info.st_mode & 0o077))):
-            raise ValueError
-        info = path.lstat()
-        if (not stat.S_ISREG(info.st_mode)
-                or (os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077))):
-            raise ValueError
-        with path.open("rb") as f:
-            raw = f.read(512 * 1024 + 1)
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError) as exc:
-        raise ValueError("Invalid supervisor history. Preserve history.json for review.") from exc
-    try:
-        if len(raw) > 512 * 1024:
-            raise ValueError
-        data = json.loads(raw)
-        rows = data["tasks"]
-        version = data["version"]
-        if (set(data) != {"version", "tasks"} or type(data["version"]) is not int
-                or version not in {1, 2} or not isinstance(rows, list) or len(rows) > 200):
-            raise ValueError
-        for r in rows:
-            fields = {"id", "platform", "state", "created_at", "updated_at", "events", "timeout"}
-            if version == 2:
-                fields.add("priority")
-            if set(r) != fields:
-                raise ValueError
-            if version == 1:
-                r["priority"] = 0
-            if (str(uuid.UUID(r["id"])) != r["id"]
-                    or r["platform"] != "openjarvis"
-                    or r["state"] not in STATES or type(r["timeout"]) is not int
-                    or type(r["priority"]) is not int or not 0 <= r["priority"] <= 9
-                    or not 1 <= r["timeout"] <= 3600 or not isinstance(r["events"], list)
-                    or not 3 <= len(r["events"]) <= 6
-                    or any(type(r[key]) is not float or not math.isfinite(r[key]) for key in ("created_at", "updated_at"))):
-                raise ValueError
-            for event in r["events"]:
-                if (set(event) != {"state", "at"} or type(event["at"]) is not float or not math.isfinite(event["at"])
-                        or event["state"] not in STATES | {"submitted", "approved"}):
-                    raise ValueError
-            states = [e["state"] for e in r["events"]]
-            if (states[:3] != ["submitted", "approved", "queued"] or states[-1] != r["state"]
-                    or any(b not in EDGES.get(a, ()) for a, b in zip(states[2:], states[3:]))):
-                raise ValueError
-        if len({r["id"] for r in rows}) != len(rows):
-            raise ValueError
-        return rows
-    except (TypeError, AttributeError, KeyError, ValueError, RecursionError) as exc:
-        raise ValueError("Invalid supervisor history. Preserve history.json for review.") from exc
+    return migrations.load_legacy_supervisor_history(directory())
 
 
 def _load_payloads():
-    folder = directory()
-    path = folder / "payloads.json"
-    try:
-        folder_info = folder.lstat()
-        if (not stat.S_ISDIR(folder_info.st_mode)
-                or (os.name == "posix" and (folder_info.st_uid != os.getuid() or folder_info.st_mode & 0o077))):
-            raise ValueError
-        info = path.lstat()
-        if (not stat.S_ISREG(info.st_mode)
-                or (os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077))):
-            raise ValueError
-        with path.open("rb") as stream:
-            raw = stream.read(256 * 1024 + 1)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        raise ValueError("Invalid durable queue payloads. Preserve payloads.json for review.") from exc
-    try:
-        if len(raw) > 256 * 1024:
-            raise ValueError
-        data = json.loads(raw)
-        values = data["payloads"]
-        version = data["version"]
-        if (set(data) != {"version", "payloads"} or type(version) is not int
-                or version not in {1, 2} or not isinstance(values, dict) or len(values) > 32):
-            raise ValueError
-        for task_id, req in values.items():
-            old_fields = {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}
-            fields = old_fields | {"priority"}
-            if version == 1:
-                if not isinstance(req, dict) or set(req) != old_fields:
-                    raise ValueError
-                req["priority"] = 0
-            if (str(uuid.UUID(task_id)) != task_id
-                    or not isinstance(req, dict)
-                    or set(req) != fields
-                    or req["op"] != "submit" or req["platform"] != "openjarvis"
-                    or req["approve"] is not True or req["durable"] is not True
-                    or type(req["priority"]) is not int or not 0 <= req["priority"] <= 9
-                    or not isinstance(req["task"], str) or not 1 <= len(req["task"]) <= 4096
-                    or not req["task"].strip() or not req["task"].isprintable()
-                    or not isinstance(req["cwd"], str) or not os.path.isabs(req["cwd"])
-                    or type(req["timeout"]) is not int or not 1 <= req["timeout"] <= 3600
-                    or not isinstance(req["binding"], str) or len(req["binding"]) != 64):
-                raise ValueError
-        return values
-    except (TypeError, AttributeError, KeyError, ValueError, RecursionError) as exc:
-        raise ValueError("Invalid durable queue payloads. Preserve payloads.json for review.") from exc
-
-
-def _save_payloads(payloads):
-    if payloads:
-        save_json(directory() / "payloads.json", {"version": 2, "payloads": payloads})
-    else:
-        (directory() / "payloads.json").unlink(missing_ok=True)
+    return migrations.load_legacy_supervisor_payloads(directory())
 
 
 def _module(name, *args):
     # Resolve the installed package without importing modules from the submission directory.
     root = str(Path(__file__).resolve().parents[1])
-    return [sys.executable, "-I", "-c",
-            "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); "
-            "runpy.run_module(sys.argv.pop(1),run_name='__main__')",
-            root, "jarvis_hub." + name, *args]
+    return [
+        sys.executable, "-I", "-c",
+        "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); "
+        "runpy.run_module(sys.argv.pop(1),run_name='__main__')",
+        root, "jarvis_hub." + name, *args,
+    ]
+
+
+def _format_bg_row(conn, task: dict) -> dict:
+    return {
+        "id": task["id"],
+        "platform": task["platform"],
+        "state": task["state"],
+        "created_at": task["created_ts"],
+        "updated_at": task["updated_ts"],
+        "events": db.get_task_events(conn, task["id"]),
+        "timeout": task["timeout"],
+        "priority": task["priority"],
+    }
 
 
 class Queue:
     def __init__(self, workers):
         self.limit = workers
-        self.rows = history()
-        self.payloads = _load_payloads()
-        self.pending = {}
-        self.active = {}
-        self.workspaces = {}
-        self.stopping = False
-        known = {row["id"] for row in self.rows}
-        for task_id in set(self.payloads) - known:
-            # A crash between writing an approved payload and its history record
-            # leaves an orphan. Erase it; never infer approval from payload data.
-            del self.payloads[task_id]
-        for row in self.rows:
-            if row["state"] == "queued" and row["id"] in self.payloads:
-                self.pending[row["id"]] = self.payloads[row["id"]]
-            elif row["state"] == "queued":
-                self.move(row, "blocked")
-            elif row["state"] in {"running", "cancellation_requested"}:
-                self.move(row, "interrupted")
-                self.payloads.pop(row["id"], None)
-            else:
-                # A crash can occur after the terminal history write but before
-                # payload cleanup. Terminal records never need a saved prompt.
-                self.payloads.pop(row["id"], None)
-        self._persist_payloads()
-        # Loading history performs a read-only v1-to-v2 normalization. The
-        # daemon owns migration and persists it atomically before accepting work.
-        self.save()
+        self._ctx = db.connect(check_integrity=True)
+        self.conn = self._ctx.__enter__()
+        try:
+            folder = directory()
+            migrations.migrate_legacy_supervisor(self.conn, folder)
+            recoverable, _ = db.recover_background_tasks(self.conn)
+            self.pending = recoverable
+            self.active = {}
+            self.workspaces = {}
+            self.stopping = False
+            self.rows = [_format_bg_row(self.conn, r) for r in db.list_tasks(self.conn, kind="background")]
+            self.payloads = db.list_durable_payloads(self.conn)
+        except BaseException:
+            self._ctx.__exit__(*sys.exc_info())
+            raise
 
-    def _persist_payloads(self):
-        _save_payloads(self.payloads)
+    def close(self):
+        if self._ctx is not None:
+            self._ctx.__exit__(None, None, None)
+            self._ctx = None
 
-    def save(self):
-        save_json(directory() / "history.json", {"version": 2, "tasks": self.rows})
+    def _refresh(self):
+        self.rows = [_format_bg_row(self.conn, r) for r in db.list_tasks(self.conn, kind="background")]
+        self.payloads = db.list_durable_payloads(self.conn)
 
     def move(self, row, state):
         if state not in EDGES.get(row["state"], ()):
             raise ValueError("Invalid queue transition.")
-        row.update(state=state, updated_at=time.time())
-        row["events"].append({"state": state, "at": row["updated_at"]})
-        if state not in ACTIVE:
-            self.payloads.pop(row["id"], None)
-            self._persist_payloads()
-        # A reader must not observe a terminal state while its durable prompt
-        # remains on disk. If the process crashes between files, recovery sees
-        # the older active state and still applies the no-replay policy.
-        self.save()
+        updated = db.transition_task(self.conn, row["id"], state)
+        row.update(
+            state=updated["state"],
+            updated_at=updated["updated_ts"],
+            events=db.get_task_events(self.conn, row["id"]),
+        )
+        self.payloads = db.list_durable_payloads(self.conn)
 
     def submit(self, req):
         if self.stopping or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
@@ -221,44 +117,38 @@ class Queue:
             raise ValueError("Launch parameters differ. Review before submitting again.")
         if len(self.pending) >= 32:
             raise ValueError("Queue full.")
-        if len(self.rows) >= 200:
-            self.rows.remove(next(r for r in self.rows if r["state"] not in ACTIVE))
-        now = time.time()
-        row = dict(id=str(uuid.uuid4()), platform="openjarvis", state="queued", timeout=req["timeout"],
-                   priority=req["priority"],
-                   created_at=now, updated_at=now,
-                   events=[dict(state=s, at=now) for s in ("submitted", "approved", "queued")])
-        self.rows.append(row)
-        self.save()
-        if req["durable"]:
-            if len(self.payloads) >= 32:
-                row["state"] = "blocked"
-                row["updated_at"] = time.time()
-                row["events"].append({"state": "blocked", "at": row["updated_at"]})
-                self.save()
-                raise ValueError("Durable queue is full.")
-            self.payloads[row["id"]] = req
-            try:
-                self._persist_payloads()
-            except OSError as exc:
-                self.payloads.pop(row["id"], None)
-                self.move(row, "blocked")
-                raise ValueError("Could not safely persist the approved task payload.") from exc
-        self.pending[row["id"]] = req
+        tid, _ = db.create_task(
+            self.conn,
+            kind="background",
+            platform=req["platform"],
+            state="queued",
+            digest=req["binding"],
+            priority=req["priority"],
+            timeout=req["timeout"],
+            durable_payload=req if req["durable"] else None,
+            max_tasks=db.MAX_BACKGROUND_TASKS,
+            max_payloads=db.MAX_DURABLE_PAYLOADS,
+            initial_events=("submitted", "approved", "queued"),
+        )
+        self.pending[tid] = req
+        self._refresh()
+        row = next(r for r in self.rows if r["id"] == tid)
         return dict(row, payload_persisted=bool(req["durable"]))
 
     def cancel(self, row):
         key = row["id"]
         if row["state"] == "queued":
-            self.pending.pop(key)
+            self.pending.pop(key, None)
             self.move(row, "cancelled")
-        elif row["state"] == "running":
+        elif row["state"] in {"claimed", "running"}:
             self.move(row, "cancellation_requested")
-            self.active[key].stdin.close()
+            proc = self.active.get(key)
+            if proc is not None:
+                proc.stdin.close()
         return row
 
     def tick(self):
-        for row in self.rows:
+        for row in list(self.rows):
             key = row["id"]
             if key in self.active:
                 proc = self.active[key]
@@ -269,32 +159,44 @@ class Queue:
                 del self.active[key]
                 del self.workspaces[key]
                 state = {0: "succeeded", 1: "failed", 2: "cancelled", 3: "timed_out", 4: "blocked"}
-                self.move(row, state.get(code, "interrupted"))
-        queued = sorted((row for row in self.rows if row["state"] == "queued"),
-                        key=lambda row: (-row["priority"], row["created_at"]))
-        for row in queued:
-            if self.stopping or len(self.active) >= self.limit:
+                terminal = state.get(code, "interrupted")
+                db.transition_task(self.conn, key, terminal, exit_code=code)
+        self._refresh()
+        row_map = {r["id"]: r for r in self.rows}
+        worker_id = f"supervisor-{os.getpid()}"
+        while not self.stopping and len(self.active) < self.limit:
+            claimed = db.claim_next_queued_task(
+                self.conn,
+                worker_id,
+                busy_workspaces=tuple(self.workspaces.values()),
+                in_memory_payloads=self.pending,
+            )
+            if claimed is None:
                 break
-            key = row["id"]
-            workspace = Path(self.pending[key]["cwd"])
-            if any(workspace.is_relative_to(other) or other.is_relative_to(workspace)
-                   for other in self.workspaces.values()):
-                continue
-            req = self.pending.pop(key)
-            self.move(row, "running")
+            task_row, req = claimed
+            key = task_row["id"]
+            self.pending.pop(key, None)
+            workspace = Path(os.path.realpath(req["cwd"]))
+            db.transition_task(self.conn, key, "running", worker_id=worker_id)
             try:
-                proc = subprocess.Popen(_module("worker"), stdin=subprocess.PIPE,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                        start_new_session=True)
+                proc = subprocess.Popen(
+                    _module("worker"),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
                 self.active[key] = proc
                 self.workspaces[key] = workspace
                 proc.stdin.write(json.dumps(req).encode() + b"\n")
                 proc.stdin.flush()
             except OSError:
                 if key not in self.active:
-                    self.move(row, "blocked")
+                    db.transition_task(self.conn, key, "blocked", worker_id=worker_id)
                 else:
                     raise
+        if row_map is not None:
+            self._refresh()
 
     def handle(self, req):
         op = req["op"]
@@ -311,16 +213,39 @@ class Queue:
                 self.cancel(row)
         elif op != "status":
             raise ValueError("Unknown supervisor operation.")
-        return dict(running=True, accepting=not self.stopping, workers=self.limit,
-                    active=len(self.active), queued=len(self.pending),
-                    utilization=len(self.active) / self.limit,
-                    counts=dict(Counter(r["state"] for r in self.rows)))
+        return dict(
+            running=True,
+            accepting=not self.stopping,
+            workers=self.limit,
+            active=len(self.active),
+            queued=len(self.pending),
+            utilization=len(self.active) / self.limit,
+            counts=dict(Counter(r["state"] for r in self.rows)),
+        )
 
 
 def snapshot():
     """Read a bounded view. No recovery writes or process control from readers."""
-    rows = history()
-    recoverable = set(_load_payloads())
+    folder = directory()
+    if os.path.lexists(folder / "history.json"):
+        legacy_rows = migrations.load_legacy_supervisor_history(folder)
+    else:
+        legacy_rows = []
+    if os.path.lexists(folder / "payloads.json"):
+        legacy_payloads = set(migrations.load_legacy_supervisor_payloads(folder))
+    else:
+        legacy_payloads = set()
+
+    if db.db_path().exists():
+        with db.connect(read_only=True) as conn:
+            rows = [_format_bg_row(conn, t) for t in db.list_tasks(conn, kind="background")]
+            recoverable = set(db.list_durable_payloads(conn))
+    elif legacy_rows:
+        rows = legacy_rows
+        recoverable = legacy_payloads
+    else:
+        return []
+
     alive = not any(r["state"] in ACTIVE for r in rows) or status()["running"]
     now = time.time()
     for row in rows:
@@ -382,11 +307,23 @@ def rpc(request):
         return reply
 
 
+def _ensure_private_dirs():
+    state_dir = directory().parent
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and state_dir.stat().st_mode & 0o077:
+        os.chmod(state_dir, 0o700)
+    directory().mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and directory().stat().st_mode & 0o077:
+        os.chmod(directory(), 0o700)
+
+
 def serve(workers):
     os.umask(0o077)
+    _ensure_private_dirs()
     with endpoint() as address, writer_lock(directory() / "owner.lock"), socket.socket(socket.AF_UNIX) as server:
         queue = Queue(workers)
         if os.path.lexists(address) and not stat.S_ISSOCK(os.lstat(address).st_mode):
+            queue.close()
             raise ValueError("Unexpected supervisor socket path.")
         Path(address).unlink(missing_ok=True)
         server.bind(address)
@@ -427,6 +364,7 @@ def serve(workers):
             Path(address).unlink(missing_ok=True)
             for proc in queue.active.values():
                 proc.stdin.close()
+            queue.close()
 
 
 def status():
@@ -449,11 +387,16 @@ def control(op, workers=1):
             return current
         if os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
             raise ValueError("Set JARVIS_HUB_ALLOW_RUN=1 to start background execution.")
-        directory().mkdir(mode=0o700, parents=True, exist_ok=True)
+        _ensure_private_dirs()
         env = _clean_env({"JARVIS_HUB_ALLOW_RUN": "1", "JARVIS_HUB_HOME": str(directory().parent)})
-        proc = subprocess.Popen(_module("supervisor", str(workers)), env=env,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
+        proc = subprocess.Popen(
+            _module("supervisor", str(workers)),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     elif current["running"]:
         rpc({"op": "stop"})
         # The socket can close while the final worker exits. Wait on ownership instead.
@@ -486,12 +429,16 @@ def register(sub, actions):
     submit.add_argument("task")
     submit.add_argument("--platform", choices=["openjarvis"], required=True)
     submit.add_argument("--timeout", type=int, default=120)
-    submit.add_argument("--priority", type=int, choices=range(10), default=0,
-                        help="queue priority from 0 (normal) to 9 (highest); FIFO within each priority")
+    submit.add_argument(
+        "--priority", type=int, choices=range(10), default=0,
+        help="queue priority from 0 (normal) to 9 (highest); FIFO within each priority",
+    )
     submit.add_argument("--cwd", default=os.getcwd())
     submit.add_argument("--approve", action="store_true")
-    submit.add_argument("--persist-payload", action="store_true",
-                        help="explicitly store this approved prompt and working directory until it finishes")
+    submit.add_argument(
+        "--persist-payload", action="store_true",
+        help="explicitly store this approved prompt and working directory until it finishes",
+    )
     cancel = actions.add_parser("cancel", help="request cancellation of a foreground or background task")
     cancel.add_argument("id")
     monitor = actions.add_parser("watch", help="stream background state changes as JSON lines")
@@ -509,15 +456,25 @@ def command(a):
         return rpc(dict(op="cancel", id=a.id))
     if not a.approve or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
         raise ValueError("Submission requires --approve and JARVIS_HUB_ALLOW_RUN=1.")
-    request = dict(op="submit", approve=True, platform=a.platform, task=a.task,
-                   cwd=str(Path(a.cwd).resolve(strict=True)), timeout=a.timeout,
-                   durable=a.persist_payload, priority=a.priority)
+    request = dict(
+        op="submit",
+        approve=True,
+        platform=a.platform,
+        task=a.task,
+        cwd=str(Path(a.cwd).resolve(strict=True)),
+        timeout=a.timeout,
+        durable=a.persist_payload,
+        priority=a.priority,
+    )
     request["binding"] = validate(request)[1]
     return rpc(request)
 
 
 if __name__ == "__main__":
-    if (os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1" or len(sys.argv) != 2
-            or sys.argv[1] not in {"1", "2", "3", "4"}):
+    if (
+        os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1"
+        or len(sys.argv) != 2
+        or sys.argv[1] not in {"1", "2", "3", "4"}
+    ):
         sys.exit(2)
     serve(int(sys.argv[1]))

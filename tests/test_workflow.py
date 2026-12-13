@@ -88,7 +88,8 @@ sys.exit({code})
                                            else ["succeeded"] * 3)
     assert (tmp_path / "calls").read_text().splitlines() == prompts[:2 if exit_code else 3]
     assert [s["task_id"] for s in rows if s["task_id"]] == [r["id"] for r in reversed(tasks.list_tasks())]
-    assert "untrusted" not in (tmp_path / "tasks.json").read_text()
+    for p in tmp_path.glob("ecosystem.db*"):
+        assert b"untrusted" not in p.read_bytes()
 
 
 @pytest.mark.parametrize("task,state", [

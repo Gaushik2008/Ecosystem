@@ -40,8 +40,9 @@ def test_resume_requires_original_inputs_and_fresh_consent(calls, capsys, monkey
     assert row["id"] == wid and row["state"] == "cancelled"
     assert row["steps"][1]["depends_on"] == [1]
     assert "binding" not in raw
-    data = (tmp_path / "workflows.json").read_text()
-    assert all(x not in data for x in [*STEPS, "provider response", "argv", "cwd"])
+    for p in tmp_path.glob("ecosystem.db*"):
+        data = p.read_bytes()
+        assert all(x.encode() not in data for x in [*STEPS, "provider response", "argv", "cwd"])
     resume = ["workflows", "resume", wid]
     assert cli.main([*resume, *STEPS, "--cwd", str(tmp_path)]) == 1
     assert cli.main([*resume, *reversed(STEPS)]) == 1
@@ -151,11 +152,12 @@ def test_abandoned_attempt_requires_review(calls, monkeypatch, capsys):
 
 def test_changed_history_fails_closed(calls, tmp_path, capsys):
     wid = run(capsys, 0)
-    path = tmp_path / "workflows.json"
-    tampered = path.read_text().replace("succeeded", "cancelled")
-    path.write_text(tampered)
+    db_file = tmp_path / "ecosystem.db"
+    before = db_file.read_bytes()
+    tampered = before.replace(b"succeeded", b"cancelled")
+    db_file.write_bytes(tampered)
     assert cli.main(["workflows", "resume", wid, *STEPS]) == 1
-    assert path.read_text() == tampered
+    assert db_file.read_bytes() == tampered
     assert calls == STEPS
 
 
@@ -164,8 +166,9 @@ def test_authenticated_malformed_checkpoint_fails_closed(calls, capsys, tmp_path
     wid = run(capsys, 0)
     history_path = tmp_path / "workflows.json"
     key = bytes.fromhex(json.loads((tmp_path / "workflows.key").read_text()))
-    data = json.loads(history_path.read_text())
-    row = data["workflows"][0]
+    row = checkpoints.public_rows(wid)[0]
+    row["binding"] = "a" * 64
+    data = {"version": 1, "workflows": [row]}
     if corrupt == "missing_step":
         del row["steps"][0]["status"]
     elif corrupt == "invalid_state":

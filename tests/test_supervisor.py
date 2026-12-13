@@ -158,13 +158,15 @@ def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
             calls = tmp_path / "calls"
             eventually(lambda: calls.exists() and calls.stat().st_size > 0, True)
             second = submit(hub, "compare durable-example-72", durable=True, priority=7)
-            payload_file = tmp_path / "state" / "supervisor" / "payloads.json"
+            db_file = tmp_path / "state" / "ecosystem.db"
             assert hub("tasks", "show", second)["state"] == "queued"
             assert hub("tasks", "show", second)["priority"] == 7
-            assert json.loads(payload_file.read_text())["version"] == 2
-            assert payload_file.exists()
-            assert b"durable-example-72" in payload_file.read_bytes()
-            assert payload_file.stat().st_mode & 0o077 == 0
+            assert db_file.exists()
+            import sqlite3
+            with sqlite3.connect(db_file) as conn:
+                stored = conn.execute("SELECT payload_json FROM task_payloads WHERE task_id=?", (second,)).fetchone()
+            assert stored is not None and "durable-example-72" in stored[0]
+            assert db_file.stat().st_mode & 0o077 == 0
         finally:
             owner.kill()
             owner.wait(timeout=5)
@@ -186,7 +188,8 @@ def test_opt_in_durable_queue_recovers_only_unstarted_work(client, tmp_path):
         eventually(lambda: hub("tasks", "show", second)["state"], "succeeded")
         assert hub("tasks", "show", first)["state"] == "interrupted"
         assert calls.read_text().splitlines() == ["started", "started"]
-        assert not payload_file.exists()
+        with sqlite3.connect(db_file) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM task_payloads WHERE task_id=?", (second,)).fetchone()[0] == 0
     finally:
         hub("supervisor", "stop")
 
@@ -306,32 +309,33 @@ def test_history_rejects_permissive_file_and_symlink(tmp_path):
     assert path.is_symlink()
 
 
-def test_terminal_history_is_saved_after_durable_payload_cleanup(tmp_path, monkeypatch):
-    from jarvis_hub import supervisor
+def test_terminal_history_is_saved_after_durable_payload_cleanup(tmp_path):
+    from jarvis_hub import db, supervisor
     queue = supervisor.Queue(1)
-    task_id = str(uuid.uuid4())
-    states = ["submitted", "approved", "queued", "running"]
-    events = [{"state": state, "at": float(index + 1)} for index, state in enumerate(states)]
-    row = {"id": task_id, "platform": "openjarvis", "state": "running",
-           "created_at": 1.0, "updated_at": 4.0, "events": events,
-           "timeout": 120, "priority": 0}
-    queue.rows.append(row)
-    queue.payloads[task_id] = {"task": "private queued prompt"}
-    queue._persist_payloads()
-    payload_path = supervisor.directory() / "payloads.json"
-    observed = []
-
-    def save_history():
-        assert not payload_path.exists()
-        observed.append(row["state"])
-
-    monkeypatch.setattr(queue, "save", save_history)
-    queue.move(row, "succeeded")
-    assert observed == ["succeeded"]
+    try:
+        task_id, _ = db.create_task(
+            queue.conn,
+            kind="background",
+            platform="openjarvis",
+            state="running",
+            digest="0" * 64,
+            timeout=120,
+            durable_payload={"task": "private queued prompt", "cwd": str(tmp_path)},
+            initial_events=("submitted", "approved", "queued", "running"),
+        )
+        queue._refresh()
+        row = next(r for r in queue.rows if r["id"] == task_id)
+        assert task_id in queue.payloads
+        queue.move(row, "succeeded")
+        assert task_id not in queue.payloads
+        assert db.get_task(queue.conn, task_id)["state"] == "succeeded"
+        assert db.list_durable_payloads(queue.conn) == {}
+    finally:
+        queue.close()
 
 
 def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
-    from jarvis_hub import supervisor
+    from jarvis_hub import db, supervisor
     task_id = str(uuid.uuid4())
     states = ["submitted", "approved", "queued", "running", "succeeded"]
     events = [{"state": state, "at": float(index + 1)} for index, state in enumerate(states)]
@@ -343,14 +347,16 @@ def test_history_v1_migrates_to_v2_with_default_priority(tmp_path):
     path.write_text(json.dumps({"version": 1, "tasks": [row]}))
     path.chmod(0o600)
     assert supervisor.history()[0]["priority"] == 0
-    supervisor.Queue(1)
-    migrated = json.loads(path.read_text())
-    assert migrated["version"] == 2
-    assert migrated["tasks"][0]["priority"] == 0
+    queue = supervisor.Queue(1)
+    try:
+        assert queue.rows[0]["priority"] == 0
+        assert db.get_task(queue.conn, task_id)["priority"] == 0
+    finally:
+        queue.close()
 
 
 def test_pre_priority_durable_payload_migrates_without_losing_queued_work(tmp_path):
-    from jarvis_hub import supervisor
+    from jarvis_hub import db, supervisor
     task_id = str(uuid.uuid4())
     events = [{"state": state, "at": float(index + 1)}
               for index, state in enumerate(("submitted", "approved", "queued"))]
@@ -367,10 +373,12 @@ def test_pre_priority_durable_payload_migrates_without_losing_queued_work(tmp_pa
     payload_path.write_text(json.dumps({"version": 1, "payloads": {task_id: request}}))
     payload_path.chmod(0o600)
     queue = supervisor.Queue(1)
-    assert queue.pending[task_id]["priority"] == 0
-    assert queue.rows[0]["priority"] == 0
-    payloads = json.loads(payload_path.read_text())
-    assert payloads["payloads"][task_id]["priority"] == 0
+    try:
+        assert queue.pending[task_id]["priority"] == 0
+        assert queue.rows[0]["priority"] == 0
+        assert db.list_durable_payloads(queue.conn)[task_id]["priority"] == 0
+    finally:
+        queue.close()
 
 
 @pytest.mark.parametrize(("version", "include_priority"), [(1, True), (2, False)])

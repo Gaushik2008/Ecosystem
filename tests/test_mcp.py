@@ -130,7 +130,7 @@ def test_task_list_is_read_only_and_redacts_private_fields(tmp_path):
         tasks.transition(task_id, "awaiting_approval")
         tasks.transition(task_id, "approved", digest=digest)
         tasks.transition(task_id, "running", digest=digest)
-        path = tmp_path / "tasks.json"
+        path = tmp_path / "ecosystem.db"
         before = path.read_bytes()
         report = srv.call_tool("task_list", {})
         assert not report["isError"]
@@ -174,7 +174,7 @@ def test_workflow_status_tools_are_read_only_and_hide_prompt(tmp_path, monkeypat
     step = SimpleNamespace(number=1, depends_on=(), proposal=SimpleNamespace(platform="openjarvis"))
     with checkpoints.execution(["private-status-example-42"], str(tmp_path), [step], 120, None, False) as wid:
         pass
-    path = tmp_path / "workflows.json"
+    path = tmp_path / "ecosystem.db"
     before = path.read_bytes()
 
     listed = srv.call_tool("workflow_list", {})
