@@ -310,7 +310,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 | 1 | Hub installed | `jarvis-hub --version` | `0.2.0` |
 | 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
 | 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
-| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing 5 tools |
+| 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing the platform, task, workflow, supervisor and doctor tools |
 | 5 | OpenJarvis sees it | Ask Jarvis: "use platform_recommend for: open spotify" | Ranked table in the reply |
 | 6 | Launch plan | `jarvis-hub plan --platform claude_code_fcc "say hello"` | Command shown, nothing run |
 | 7 | Claude Code via FCC | `fcc-claude -p "say hello"` | A text reply |
