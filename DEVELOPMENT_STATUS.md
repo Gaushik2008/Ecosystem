@@ -136,9 +136,9 @@ Working branch: `codex/ecosystem-autonomous-20261212`, based on `origin/main` at
 
 ## Phase 1 — foreground task ledger (implementation on feature branch)
 
-Added an atomic, versioned ledger for CLI `run` with awaiting approval, approved, running and terminal outcomes. It binds state transitions to a digest of task/platform/argv/directory while keeping those values out of storage. CLI `tasks list` and `tasks show` inspect safe records. Restart inspection marks approved/running entries interrupted and never retries them.
+Added an atomic, versioned ledger for CLI `run` with awaiting approval, approved, running and terminal outcomes. It binds state transitions to task/platform/argv/directory while keeping those values out of storage. CLI `tasks list` and `tasks show` inspect safe records. Inspection marks unlocked active records interrupted and never retries them; OS locks preserve a live foreground run.
 
-Evidence: task tests 8 passed; full suite 142 passed on Python 3.10.12. Node adapter tests passed 6/6. Compilation and the fresh wheel install check passed. Modified `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py` and `tests/test_tasks.py`, with engineering docs added. The existing confirmation and MCP environment opt-in remain in place. This is foreground history, not persistent supervision or post-exit cancellation. Feature branch commit and push are the next step. PR creation is pending.
+Evidence: task tests 13 passed; full suite 143 passed on Python 3.10.12. Node adapter tests passed 6/6. Compilation and fresh wheel install checks passed. Modified `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py` and engineering docs. Existing confirmation and MCP environment opt-in remain in place. This is foreground history, not persistent supervision or post-exit cancellation. The branch is pushed and PR #1 is open.
 
 
 ## Phase 2 — strengthen approval binding and concurrency evidence
@@ -153,4 +153,4 @@ The initial remote matrix exposed a test that implicitly depended on the CI host
 
 ## Phase 4 — truthful concurrent task recovery
 
-Task runs now hold an OS lock from approval through completion. Listing history from another process leaves a live task in `running`; an unlocked active record is marked interrupted after a restart and is never replayed. Added regression coverage for live-run inspection. The full suite passed 143 tests, Node passed 6, and compileall/diff checks passed. Changes are awaiting commit and a new remote CI run. No stored PID or task input was added.
+Task runs now hold an OS lock from approval through completion. Listing history from another process leaves a live task in `running`; an unlocked active record is marked interrupted after a restart and is never replayed. Added regression coverage for live-run inspection. The full suite passed 143 tests, Node passed 6, wheel/install smoke passed, and compileall/diff checks passed. Commit `b58e81b` is pushed; remote CI passed all four Python 3.10–3.12 and Node jobs. No stored PID or task input was added.

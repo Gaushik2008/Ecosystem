@@ -12,6 +12,6 @@
 - Node adapter suite: `node --test tests/freebuff.test.mjs` — 6 passed.
 - `python3 -m compileall -q src` and `git diff --check` passed.
 - Wheel build and `scripts/check_install.py` passed for `jarvis_hub-0.2.0-py3-none-any.whl` in an isolated installation check.
-- Remote CI for `f21ead1` passed the Python 3.10, 3.11, 3.12 and Node jobs. This run includes the host-independent feedback test fix; it predates the final task-lock recovery adjustment.
+- Remote CI for `b58e81b` passed all four jobs: Python 3.10, 3.11, 3.12 and Node. The 3.10–3.12 jobs also run compileall, wheel build, and installation smoke checks.
 
 Loopback fixture tests require local socket permission. A sandboxed full test run is not representative because it blocks local sockets; the escalated local run above passed. No real provider inference or account was used.

@@ -11,7 +11,7 @@
 
 - Goal: make confirmed CLI runs inspectable while retaining current authorization.
 - Files: `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py`, engineering docs, and `.github/workflows/tests.yml`.
-- Behavior: versioned, bounded JSON ledger; stable UUID; explicit legal transitions; parameter digest; CLI list/show; restart recovery marks approved/running records interrupted and never retries them. Prompts, paths, environment, and command output are excluded.
+- Behavior: versioned, bounded JSON ledger; stable UUID; explicit legal transitions; parameter digest; CLI list/show; recovery marks unlocked active records interrupted and never retries them. Prompts, paths, environment, and command output are excluded.
 - Verification: ledger tests 8 passed; full pytest 138 passed.
 - Remaining: not a supervisor. Cancellation while running stops through the existing subprocess timeout/interruption handling and records interrupted. No `tasks cancel` operation claims control of another process.
 - Commit: see the feature branch history after commit.
@@ -41,7 +41,7 @@
 - Goal: make recovery truthful when a second CLI process lists task history during a foreground run.
 - Change: hold a per-task OS lock from approval through the terminal transition. Recovery marks an active-looking record interrupted only after acquiring its lock; restart releases the operating system lock automatically. Lock files for pruned terminal history are cleaned best-effort.
 - Files: `src/jarvis_hub/tasks.py`, `src/jarvis_hub/cli.py`, `tests/test_tasks.py`, README and engineering architecture/security/worklog/status docs.
-- Evidence: targeted task+feedback tests 18 passed; full Python suite 143 passed; Node adapter 6 passed; `compileall` and `git diff --check` passed. Latest remote CI at `f21ead1` passed Python 3.10–3.12 and Node before this change.
+- Evidence: targeted task+feedback tests 18 passed; full Python suite 143 passed; Node adapter 6 passed; `compileall`, wheel installation smoke and `git diff --check` passed. Remote CI for `b58e81b` passed Python 3.10–3.12 and Node.
 - Remaining: the cross-platform locking API uses existing `storage.writer_lock`; native Windows behavior remains unverified here.
-- Commit: pending.
-- Next: commit/push and verify new remote CI.
+- Commit: `b58e81b1bc846bb0af016bf410bdc38e31bcec9a` (pushed to the PR branch).
+- Next: final docs consistency review and verify CI on the documentation checkpoint.
