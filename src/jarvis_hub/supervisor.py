@@ -33,12 +33,24 @@ def directory():
 
 
 def history():
-    path = directory() / "history.json"
+    folder = directory()
+    path = folder / "history.json"
     try:
+        folder_info = folder.lstat()
+        if (not stat.S_ISDIR(folder_info.st_mode)
+                or (os.name == "posix" and
+                    (folder_info.st_uid != os.getuid() or folder_info.st_mode & 0o077))):
+            raise ValueError
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or (os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077))):
+            raise ValueError
         with path.open("rb") as f:
             raw = f.read(512 * 1024 + 1)
     except FileNotFoundError:
         return []
+    except (OSError, ValueError) as exc:
+        raise ValueError("Invalid supervisor history. Preserve history.json for review.") from exc
     try:
         if len(raw) > 512 * 1024:
             raise ValueError

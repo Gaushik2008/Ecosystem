@@ -73,3 +73,9 @@ parallel workspace access or skip individual launch approvals.
 only. The goal is carried in memory as part of each step and remains subject to
 the ordinary per-step approval; workflow checkpoints retain no raw goal text or
 provider response. Execution still requires `JARVIS_HUB_ALLOW_RUN=1`.
+
+Supervisor task history is now checked with `lstat` and rejected unless the
+file is regular, owned by the current POSIX user, and has no group/other
+permissions. Its containing directory receives the same ownership and privacy
+check. This prevents symlink traversal and accidental exposure of local queue
+metadata; legacy JSON schema migration remains supported for private files.

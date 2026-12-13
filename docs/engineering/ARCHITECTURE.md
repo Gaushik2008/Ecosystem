@@ -82,3 +82,7 @@ each generated step. Each launch still goes through provider readiness,
 approval, task history and workflow checkpoints. Private and manual-handoff
 plans are refused by the execution path; `goal plan` and MCP `workflow_plan`
 remain preview-only.
+
+The background supervisor validates `history.json` as an owned regular file in
+an owned private directory before reading it. POSIX group/other permissions
+and symlinks fail closed, matching the existing durable payload storage policy.
