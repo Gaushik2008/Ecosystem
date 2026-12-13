@@ -44,13 +44,22 @@ def history():
             raise ValueError
         data = json.loads(raw)
         rows = data["tasks"]
+        version = data["version"]
         if (set(data) != {"version", "tasks"} or type(data["version"]) is not int
-                or data["version"] != 1 or not isinstance(rows, list) or len(rows) > 200):
+                or version not in {1, 2} or not isinstance(rows, list) or len(rows) > 200):
             raise ValueError
         for r in rows:
-            if (set(r) != {"id", "platform", "state", "created_at", "updated_at", "events", "timeout"}
-                    or str(uuid.UUID(r["id"])) != r["id"] or r["platform"] != "openjarvis"
+            fields = {"id", "platform", "state", "created_at", "updated_at", "events", "timeout"}
+            if version == 2:
+                fields.add("priority")
+            if set(r) != fields:
+                raise ValueError
+            if version == 1:
+                r["priority"] = 0
+            if (str(uuid.UUID(r["id"])) != r["id"]
+                    or r["platform"] != "openjarvis"
                     or r["state"] not in STATES or type(r["timeout"]) is not int
+                    or type(r["priority"]) is not int or not 0 <= r["priority"] <= 9
                     or not 1 <= r["timeout"] <= 3600 or not isinstance(r["events"], list)
                     or not 3 <= len(r["events"]) <= 6
                     or any(type(r[key]) is not float or not math.isfinite(r[key]) for key in ("created_at", "updated_at"))):
@@ -97,11 +106,16 @@ def _load_payloads():
                 or data["version"] != 1 or not isinstance(values, dict) or len(values) > 32):
             raise ValueError
         for task_id, req in values.items():
+            old_fields = {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}
+            fields = old_fields | {"priority"}
+            if isinstance(req, dict) and set(req) == old_fields:
+                req["priority"] = 0
             if (str(uuid.UUID(task_id)) != task_id
                     or not isinstance(req, dict)
-                    or set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}
+                    or set(req) != fields
                     or req["op"] != "submit" or req["platform"] != "openjarvis"
                     or req["approve"] is not True or req["durable"] is not True
+                    or type(req["priority"]) is not int or not 0 <= req["priority"] <= 9
                     or not isinstance(req["task"], str) or not 1 <= len(req["task"]) <= 4096
                     or not req["task"].strip() or not req["task"].isprintable()
                     or not isinstance(req["cwd"], str) or not os.path.isabs(req["cwd"])
@@ -156,12 +170,15 @@ class Queue:
                 # payload cleanup. Terminal records never need a saved prompt.
                 self.payloads.pop(row["id"], None)
         self._persist_payloads()
+        # Loading history performs a read-only v1-to-v2 normalization. The
+        # daemon owns migration and persists it atomically before accepting work.
+        self.save()
 
     def _persist_payloads(self):
         _save_payloads(self.payloads)
 
     def save(self):
-        save_json(directory() / "history.json", {"version": 1, "tasks": self.rows})
+        save_json(directory() / "history.json", {"version": 2, "tasks": self.rows})
 
     def move(self, row, state):
         if state not in EDGES.get(row["state"], ()):
@@ -176,10 +193,12 @@ class Queue:
     def submit(self, req):
         if self.stopping or os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
             raise ValueError("Supervisor is not accepting work.")
-        if set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable"}:
+        if set(req) != {"op", "platform", "approve", "task", "cwd", "timeout", "binding", "durable", "priority"}:
             raise ValueError("Invalid submission.")
         if type(req["durable"]) is not bool:
             raise ValueError("Invalid persistence choice.")
+        if type(req["priority"]) is not int or not 0 <= req["priority"] <= 9:
+            raise ValueError("Priority must be an integer from 0 through 9.")
         if validate(req)[1] != req["binding"]:
             raise ValueError("Launch parameters differ. Review before submitting again.")
         if len(self.pending) >= 32:
@@ -188,6 +207,7 @@ class Queue:
             self.rows.remove(next(r for r in self.rows if r["state"] not in ACTIVE))
         now = time.time()
         row = dict(id=str(uuid.uuid4()), platform="openjarvis", state="queued", timeout=req["timeout"],
+                   priority=req["priority"],
                    created_at=now, updated_at=now,
                    events=[dict(state=s, at=now) for s in ("submitted", "approved", "queued")])
         self.rows.append(row)
@@ -232,11 +252,11 @@ class Queue:
                 del self.workspaces[key]
                 state = {0: "succeeded", 1: "failed", 2: "cancelled", 3: "timed_out", 4: "blocked"}
                 self.move(row, state.get(code, "interrupted"))
-        for row in self.rows:
+        queued = sorted((row for row in self.rows if row["state"] == "queued"),
+                        key=lambda row: (-row["priority"], row["created_at"]))
+        for row in queued:
             if self.stopping or len(self.active) >= self.limit:
                 break
-            if row["state"] != "queued":
-                continue
             key = row["id"]
             workspace = Path(self.pending[key]["cwd"])
             if any(workspace.is_relative_to(other) or other.is_relative_to(workspace)
@@ -448,6 +468,8 @@ def register(sub, actions):
     submit.add_argument("task")
     submit.add_argument("--platform", choices=["openjarvis"], required=True)
     submit.add_argument("--timeout", type=int, default=120)
+    submit.add_argument("--priority", type=int, choices=range(10), default=0,
+                        help="queue priority from 0 (normal) to 9 (highest); FIFO within each priority")
     submit.add_argument("--cwd", default=os.getcwd())
     submit.add_argument("--approve", action="store_true")
     submit.add_argument("--persist-payload", action="store_true",
@@ -471,7 +493,7 @@ def command(a):
         raise ValueError("Submission requires --approve and JARVIS_HUB_ALLOW_RUN=1.")
     request = dict(op="submit", approve=True, platform=a.platform, task=a.task,
                    cwd=str(Path(a.cwd).resolve(strict=True)), timeout=a.timeout,
-                   durable=a.persist_payload)
+                   durable=a.persist_payload, priority=a.priority)
     request["binding"] = validate(request)[1]
     return rpc(request)
 

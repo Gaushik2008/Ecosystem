@@ -24,3 +24,5 @@ and fail-closed recovery. See `WORKLOG.md` and `TEST_REPORT.md` for evidence.
 
 - [x] Expose authenticated workflow checkpoint list/status over read-only MCP tools.
 - [x] Expose safe foreground/background task list over read-only MCP.
+- [x] Add bounded background task priority with FIFO tie-breaking and v1 history/payload migration.
+- [ ] Verify full suite, packaging, and remote CI for queue priority.

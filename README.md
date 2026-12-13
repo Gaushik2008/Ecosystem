@@ -684,7 +684,7 @@ export JARVIS_HUB_ALLOW_RUN=1
 jarvis-hub supervisor start --workers 2
 jarvis-hub tasks submit --platform openjarvis --approve "inspect the parser"
 jarvis-hub tasks submit --platform openjarvis --approve --persist-payload \
-  "inspect the parser after restart"
+  --priority 7 "inspect the parser after restart"
 jarvis-hub tasks list --json
 jarvis-hub tasks show TASK_ID --json
 jarvis-hub tasks cancel TASK_ID
@@ -697,4 +697,7 @@ private local file while queued or running. It is removed when the task becomes
 terminal. A queued task with a valid saved payload can resume after supervisor
 restart; running tasks become interrupted and are never replayed. Inspect task
 history before retrying uncertain work. Provider output is not persisted.
+Priority ranges from 0 (normal) to 9 (highest); tasks at equal priority run in
+submission order. Existing history version 1 is migrated to version 2 with
+priority 0 for older tasks.
 Background execution is POSIX-only and currently supports OpenJarvis.

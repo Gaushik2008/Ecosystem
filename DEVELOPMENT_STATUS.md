@@ -301,3 +301,16 @@ package-install checks passed. Live OpenJarvis remains unverified because the
 `03a479749cafe14f27376ac487f1f3abfbd5af7a` is pushed on
 `codex/ecosystem-mcp-task-list`; PR #6 targets main. CI run `49088270349`
 passed all six jobs on head `91823045121cbe42402c84e3e00b1b097c15063a`.
+
+## Phase III queue scheduling — priority and history migration
+
+Added an optional 0–9 priority to approved background task submissions. The
+scheduler dispatches higher-priority queued work first and preserves submission
+order for ties. History format v2 stores priority; v1 history and older durable
+payload requests migrate with priority 0. Priority affects dispatch order only
+and grants no additional execution authority. Focused supervisor tests pass
+(15); full Python suite passed 209 tests, Node passed six, compileall and diff
+checks passed, and the built wheel passed isolated installation verification.
+PR #7 targets `main`; GitHub Actions runs `49089312927` and `49089332353`
+passed all configured jobs including Python 3.10–3.12, Node and portable
+checkpoint jobs on Windows/macOS. A final documentation update is pending CI.

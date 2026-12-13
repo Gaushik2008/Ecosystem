@@ -1,5 +1,8 @@
 # Next steps
 
+0. Complete full-suite, packaging, install and CI checks for queue priority on
+   `codex/ecosystem-supervisor-priority`.
+
 1. Extend durable, approved queue recovery only with a transactional store that
    keeps metadata and private payload state consistent. Current behavior fails
    closed if a crash leaves a queued row without its payload.

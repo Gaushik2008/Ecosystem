@@ -38,3 +38,12 @@ records are read from the validated local ledger; the response strips the
 approval digest and reports abandoned ownership from a copied snapshot.
 Inspection does not write recovery transitions, and neither task nor workflow
 status tools can execute or cancel work.
+
+## Background queue priority
+
+Background OpenJarvis submissions may select priority 0 through 9 (default 0).
+The supervisor dispatches queued tasks by descending priority, then submission
+time; stable ordering retains FIFO order for ties. Priority is scheduling
+metadata only and grants no execution authority. Version 1 history and
+pre-priority durable payloads normalize to priority 0 and are rewritten in
+version 2. Started work remains subject to the existing no-replay policy.
