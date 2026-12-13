@@ -185,3 +185,15 @@ including creation, and saves one consistent snapshot. Eight simultaneous
 writers now succeed without test-side retries. Python passed 164 tests and
 diff checks passed. Workflow commit `6458fde` passed remote CI. Long-running
 contention can still prevent a status update. Next, add service probe details.
+
+## Phase 8 — DONE — service diagnostics and installed integration checks
+
+`62e1a22` extends `doctor.py`, `cli.py`, `tests/test_diagnostics.py` and README
+with service probe timing, HTTP status, error codes and remediation while
+preserving the original JSON fields. All 165 Python tests passed, including
+ten diagnostics checks. Compilation, fresh wheel installation and MCP smoke
+passed. Installed OpenJarvis passed against a local deterministic model and FCC
+passed isolated service checks. Startup preview reported a missing jarvis binary
+on the default PATH and passed with the sibling OpenJarvis environment on PATH.
+CI for `26459e3` passed. Next, review PR #1 and exercise native OS behavior.
+Live inference and GUI automation remain unverified.

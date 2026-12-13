@@ -11,3 +11,10 @@
 - [x] Verify the documentation checkpoint (`2e00c66`) on all four CI jobs.
 
 The ledger is intentionally not a background worker. A future supervisor requires separate process ownership and cancellation design before claiming persistent execution.
+
+- [x] Validate approval parameters again before dispatch and bound ledger reads.
+- [x] Verify sequential CLI execution and failure stops with offline executables.
+- [x] Exercise eight concurrent writers and recover abandoned creation.
+- [x] Report service diagnostics and test the wheel with OpenJarvis and FCC.
+- [ ] Validate native process and lock behavior on Windows and macOS.
+- [ ] Verify Freebuff host MCP configuration and account-backed results.

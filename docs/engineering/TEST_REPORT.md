@@ -6,8 +6,8 @@
 
 ## Feature branch
 
-- Task ledger: 13 tests cover legal transitions, approval binding, active-run inspection, cancellation, restart recovery, corruption/version rejection, privacy, file permissions, concurrent writers, and CLI result/history inspection.
-- Full Python suite after implementation: `python3 -m pytest -q` — 143 passed (Python 3.10.12, local loopback enabled).
+- Task ledger: 22 tests cover legal transitions, approval binding, active-run inspection, cancellation, restart recovery, corruption/version rejection, privacy, file permissions, concurrent writers, and CLI result/history inspection.
+- Full Python suite after implementation: `python3 -m pytest -q` — 165 passed (Python 3.10.12, local loopback enabled).
 - Focused feedback regression after stabilizing the CI host probe: `python3 -m pytest -q tests/test_feedback.py` — 5 passed.
 - Node adapter suite: `node --test tests/freebuff.test.mjs` — 6 passed.
 - `python3 -m compileall -q src` and `git diff --check` passed.
@@ -15,3 +15,18 @@
 - Remote CI for `b58e81b` passed all four jobs: Python 3.10, 3.11, 3.12 and Node. The 3.10–3.12 jobs also run compileall, wheel build, and installation smoke checks.
 
 Loopback fixture tests require local socket permission. A sandboxed full test run is not representative because it blocks local sockets; the escalated local run above passed. No real provider inference or account was used.
+
+## Installed integration checkpoint at `62e1a22`
+
+- `python3 -m pytest -q tests/test_diagnostics.py` passed ten checks. Service
+  outcomes distinguish unreachable, HTTP failure and success with one probe each.
+- The twelve workflow tests include real disposable subprocesses for two platform
+  commands, a nonzero second exit, cancellation, private input, handoff and
+  missing-provider stops. CI for `6458fde` and `26459e3` passed.
+- Installed wheel in a fresh Python 3.10 environment. Help, doctor, workflow
+  preview and recommendation returned zero. Startup preview returned one when
+  jarvis was absent from PATH. With the sibling OpenJarvis environment included,
+  FCC and jarvis both had zero preview issues and the command returned zero.
+- `scripts/verify_openjarvis.py` passed MCP, CLI, lifecycle and local classifier
+  checks. `scripts/verify_fcc.py` passed startup, health, duplicate startup,
+  routing, native client version and shutdown. Both services stopped cleanly.
