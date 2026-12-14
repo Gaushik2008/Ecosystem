@@ -68,6 +68,8 @@ def _valid_legacy_task(t: Any) -> bool:
 
 def load_legacy_tasks(path: Path) -> list[dict[str, Any]]:
     try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError("Invalid task ledger file")
         with path.open("rb") as stream:
             raw = stream.read(256 * 1024 + 1)
         if len(raw) > 256 * 1024:
@@ -459,23 +461,23 @@ def migrate_legacy_workflows(conn: sqlite3.Connection, state_dir: Path | None = 
         return 0
     rows = load_legacy_workflows(base)
     fp = db.file_fingerprint(path)
-    if db.get_legacy_import(conn, "workflows.json") == fp:
-        return 0
-    imported = 0
-    for row in rows:
-        if db.get_workflow(conn, row["id"]) is not None:
-            continue
-        db.create_workflow(
-            conn,
-            wid=row["id"],
-            binding=row["binding"],
-            timeout_per_step=row["timeout_per_step"],
-            steps=row["steps"],
-            state=row["state"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
-        imported += 1
     with db.transaction(conn):
+        if db.get_legacy_import(conn, "workflows.json") == fp:
+            return 0
+        imported = 0
+        for row in rows:
+            if db.get_workflow(conn, row["id"]) is not None:
+                continue
+            db.create_workflow(
+                conn,
+                wid=row["id"],
+                binding=row["binding"],
+                timeout_per_step=row["timeout_per_step"],
+                steps=row["steps"],
+                state=row["state"],
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+            )
+            imported += 1
         db.mark_legacy_import(conn, "workflows.json", fp)
     return imported

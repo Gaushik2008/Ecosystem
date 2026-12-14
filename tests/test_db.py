@@ -307,3 +307,89 @@ def test_secure_sidecars_still_rejects_unexpected_sidecar_type(tmp_path):
     Path(f"{path}-wal").mkdir()
     with pytest.raises(ValueError):
         db._secure_sidecars(path)
+
+
+def test_connection_does_not_change_process_umask(monkeypatch):
+    monkeypatch.setattr(os, "umask", lambda _: pytest.fail("process-wide umask changed"))
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        if os.name == "posix":
+            assert stat.S_IMODE(db.db_path().stat().st_mode) == 0o600
+
+
+def test_recovered_state_in_public_history():
+    with db.connect() as conn:
+        tid, _ = db.create_task(conn, kind="background", state="queued",
+                                platform="openjarvis", digest="a" * 64)
+        db.recover_background_tasks(conn)
+        assert db.get_task_events(conn, tid)[-1]["state"] == "blocked"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX symlink fixture")
+def test_legacy_task_symlink_rejected(tmp_path):
+    target = tmp_path / "other"
+    target.write_text('{"version":1,"tasks":[]}')
+    path = tmp_path / "tasks.json"
+    path.symlink_to(target)
+    with pytest.raises(ValueError, match="ledger"):
+        migrations.load_legacy_tasks(path)
+
+
+@pytest.fixture
+def legacy_workflows(tmp_path):
+    from jarvis_hub import checkpoints
+    key = checkpoints._load_key(tmp_path, create=True)
+    stamp = db.now_iso()
+    rows = [dict(id=str(uuid.uuid4()), version=1, binding="a" * 64, created_at=stamp,
+                 updated_at=stamp, timeout_per_step=60, state="failed",
+                 steps=[dict(step=1, depends_on=[], status="failed", platform="openjarvis",
+                             task_id=None, started_at=None, finished_at=None)]) for _ in range(2)]
+    data = dict(version=1, workflows=rows, mac=checkpoints._digest(key, [1, rows]))
+    (tmp_path / "workflows.json").write_text(json.dumps(data))
+    return rows
+
+
+def test_workflow_import_rollback_and_retry(legacy_workflows):
+    with db.connect() as conn:
+        conn.execute("""CREATE TEMP TRIGGER fail_second BEFORE INSERT ON workflows
+                        WHEN (SELECT COUNT(*) FROM workflows) = 1
+                        BEGIN SELECT RAISE(ABORT, 'second row'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="second row"):
+            migrations.migrate_legacy_workflows(conn)
+        assert db.list_workflows(conn) == []
+        assert db.get_legacy_import(conn, "workflows.json") is None
+        assert not conn.execute("SELECT * FROM approval_bindings").fetchall()
+        conn.execute("DROP TRIGGER fail_second")
+        assert migrations.migrate_legacy_workflows(conn) == 2
+        assert migrations.migrate_legacy_workflows(conn) == 0
+        assert db.list_workflows(conn) == legacy_workflows
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_legacy_inspection_and_first_mutation(existing, legacy_workflows):
+    from jarvis_hub import checkpoints
+    if existing:
+        with db.connect():
+            pass
+    assert len(checkpoints.public_rows()) == 2
+    assert db.db_path().exists() == existing
+    with checkpoints._store() as (rows, _):
+        rows[0]["state"] = "cancelled"
+    with db.connect(read_only=True) as conn:
+        assert db.get_workflow(conn, legacy_workflows[0]["id"])["state"] == "cancelled"
+
+
+def test_workflow_hydration_uses_one_snapshot(monkeypatch, legacy_workflows):
+    with db.connect() as writer, db.connect(read_only=True) as reader:
+        migrations.migrate_legacy_workflows(writer)
+        original = db._hydrate_workflow
+
+        def concurrent_change(conn, row):
+            with db.transaction(writer):
+                writer.execute("UPDATE workflows SET state='cancelled'")
+                writer.execute("UPDATE workflow_steps SET status='cancelled'")
+            return original(conn, row)
+
+        monkeypatch.setattr(db, "_hydrate_workflow", concurrent_change)
+        assert db.list_workflows(reader) == legacy_workflows
+        assert not reader.in_transaction
