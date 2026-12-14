@@ -33,7 +33,7 @@ def _metadata(info):
     return _identity(info), info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def _read(root, path, expected_root):
+def _read(root, path, expected_root, *, capture=False, max_bytes=MAX_BYTES):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     parts = validate_path(path).split("/")
     with ExitStack() as stack:
@@ -43,6 +43,8 @@ def _read(root, path, expected_root):
             return fd
 
         parent = open_at(root, None, directory=True)
+        if capture and os.name == "posix" and os.fstat(parent).st_uid != os.getuid():
+            raise VerificationError("unsafe")
         workspace = _identity(os.fstat(parent))
         if expected_root is not None and workspace != expected_root:
             raise VerificationError("unstable")
@@ -61,16 +63,21 @@ def _read(root, path, expected_root):
         except FileNotFoundError:
             return workspace, None
         before = _metadata(info)
+        if capture and os.name == "posix" and info.st_uid != os.getuid():
+            raise VerificationError("unsafe")
         fd = open_at(name, parent)
         if _metadata(os.fstat(fd)) != before:
             raise VerificationError("unstable")
         digest = hashlib.sha256()
+        content = bytearray() if capture else None
         size = 0
-        while chunk := os.read(fd, min(65536, MAX_BYTES + 1 - size)):
+        while chunk := os.read(fd, min(65536, max_bytes + 1 - size)):
             size += len(chunk)
-            if size > MAX_BYTES:
+            if size > max_bytes:
                 raise VerificationError("too_large")
             digest.update(chunk)
+            if content is not None:
+                content.extend(chunk)
         # A writer may replace the file or a parent while the descriptor stays valid.
         if (size != info.st_size or _metadata(os.fstat(fd)) != before
                 or _metadata(os.stat(name, dir_fd=parent, follow_symlinks=False)) != before):
@@ -79,7 +86,10 @@ def _read(root, path, expected_root):
             current = os.stat(component, dir_fd=base, follow_symlinks=False)
             if not stat.S_ISDIR(current.st_mode) or _identity(current) != identity:
                 raise VerificationError("unstable")
-        return workspace, {"sha256": digest.hexdigest(), "size_bytes": size}
+        result = {"sha256": digest.hexdigest(), "size_bytes": size}
+        if content is not None:
+            result["content"] = bytes(content)
+        return workspace, result
 
 
 def _snapshot(root, path, expected_root=None):
@@ -104,3 +114,15 @@ class ArtifactCheck:
         if after == self.before:
             raise VerificationError("unchanged")
         return {"status": "passed", **after}
+
+
+def read_artifact(root: str, path: str, expected_sha256: str, *, max_bytes: int = 65536) -> bytes:
+    """Read verified output bytes using the same no-follow checks as evidence collection."""
+    try:
+        _, artifact = _read(root, path, None, capture=True, max_bytes=max_bytes)
+    except (OSError, NotImplementedError, AttributeError):
+        raise VerificationError("unsafe") from None
+    if (artifact is None or not artifact["size_bytes"] or
+            artifact["sha256"] != expected_sha256):
+        raise VerificationError("changed")
+    return artifact["content"]

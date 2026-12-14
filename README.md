@@ -620,6 +620,7 @@ Example files in `config/`:
 - **Freebuff CLI has no headless mode**; automation needs its SDK and an API key.
 - **Free tiers change.** FCC's providers and Freebuff's terms and regions can change at any time.
 - **FCC is an independent project**, not affiliated with or endorsed by Anthropic.
+- Approved parallel workflows can share only verified, small text artifacts with direct dependent steps. Transfer limits and its prompt-injection boundary are documented in [ARTIFACTS.md](docs/engineering/ARTIFACTS.md).
 
 ---
 

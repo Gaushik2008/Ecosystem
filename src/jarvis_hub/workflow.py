@@ -7,8 +7,9 @@ import sys
 import time
 from dataclasses import dataclass
 
-from jarvis_hub import checkpoints, policy
+from jarvis_hub import artifacts, checkpoints, db, policy
 from jarvis_hub.delegate import Proposal, propose
+from jarvis_hub.providers import build_plan
 
 MAX_STEPS = 5
 STEP_TIMEOUT = 120
@@ -194,8 +195,12 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
             options = {}
             if guard:
                 options = {"yes": True, "deadline": deadline, "guard": guard}
+            with db.connect(read_only=True) as conn:
+                task_input = step.task + artifacts.context_for_step(conn, wid, step)
+            plan = p.plan if task_input == step.task else build_plan(p.platform, task_input, p.plan.cwd)
+            plan.expected_artifact = p.plan.expected_artifact
             step.task_id, step.status, result = launch(
-                p.plan, step.task, STEP_TIMEOUT, require_output=True, before_run=before_run, **options)
+                plan, task_input, STEP_TIMEOUT, require_output=True, before_run=before_run, **options)
         except (ValueError, OSError):
             print("Could not record workflow progress. Inspect tasks before retrying.", file=sys.stderr)
             step.status = "unknown"
@@ -204,6 +209,13 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
             continue
         if not checkpoints.checkpoint(wid, step, step.status):
             code = 1
+        if step.status == "succeeded":
+            try:
+                artifacts.publish_for_dependents(wid, step, steps, result)
+            except (OSError, ValueError):
+                step.status = "failed"
+                checkpoints.checkpoint(wid, step, step.status)
+                code = 1
         if result:
             # Keep provider text visibly separate from the next approval prompt.
             print("Runner result", json.dumps(result.output if result.ok else result.note), file=sys.stderr)

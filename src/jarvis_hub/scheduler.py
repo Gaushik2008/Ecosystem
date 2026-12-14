@@ -4,7 +4,8 @@ from __future__ import annotations
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
-from jarvis_hub import checkpoints
+from jarvis_hub import artifacts, checkpoints, db
+from jarvis_hub.providers import build_plan
 
 
 def schedule(steps, limits, run, cancel):
@@ -60,12 +61,23 @@ def execute(wid, steps, limits, launch, timeout, guard, deadline):
             return bool(guard()) and record("running", task_id)
 
         try:
-            step.task_id, step.status, _ = launch(
-                step.proposal.plan, step.task, timeout, yes=True, require_output=True,
+            with db.connect(read_only=True) as conn:
+                task_input = step.task + artifacts.context_for_step(conn, wid, step)
+            plan = (step.proposal.plan if task_input == step.task else
+                    build_plan(step.proposal.platform, task_input, step.proposal.plan.cwd))
+            plan.expected_artifact = step.proposal.plan.expected_artifact
+            step.task_id, step.status, result = launch(
+                plan, task_input, timeout, yes=True, require_output=True,
                 before_run=before_run, guard=guard, deadline=deadline, retries=limits["max_retries"])
         except (ValueError, OSError):
             step.status = "unknown"
         record(step.status)
+        if step.status == "succeeded":
+            try:
+                artifacts.publish_for_dependents(wid, step, steps, result)
+            except (OSError, ValueError):
+                step.status = "failed"
+                record(step.status)
         return step
 
     try:

@@ -26,7 +26,7 @@ from typing import Any, Iterator
 
 from jarvis_hub.storage import default_state_dir
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_FOREGROUND_TASKS = 200
 MAX_BACKGROUND_TASKS = 200
 MAX_DURABLE_PAYLOADS = 32
@@ -180,6 +180,25 @@ CREATE TABLE IF NOT EXISTS workflow_dependencies (
         REFERENCES workflow_steps(workflow_id, step_number) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS workflow_artifacts (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+    producer_step INTEGER NOT NULL,
+    consumer_step INTEGER NOT NULL,
+    provider_id TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    auth_mac TEXT NOT NULL,
+    content BLOB NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 65536),
+    created_ts REAL NOT NULL,
+    expires_ts REAL NOT NULL,
+    FOREIGN KEY (workflow_id, producer_step)
+        REFERENCES workflow_steps(workflow_id, step_number) ON DELETE CASCADE,
+    FOREIGN KEY (workflow_id, consumer_step)
+        REFERENCES workflow_steps(workflow_id, step_number) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_artifacts_expiry ON workflow_artifacts (expires_ts);
+
 CREATE TABLE IF NOT EXISTS runtime_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_type TEXT NOT NULL CHECK (entity_type IN ('task', 'workflow', 'supervisor', 'migration')),
@@ -276,6 +295,12 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                 (1, "initial_phase4_execution_store", now_iso()),
+            )
+        existing = conn.execute("SELECT 1 FROM schema_migrations WHERE version = 2").fetchone()
+        if not existing:
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (2, "workflow_artifacts", now_iso()),
             )
         conn.execute("COMMIT")
     except BaseException:
@@ -744,6 +769,7 @@ def create_workflow(
     c_at = created_at or now
     u_at = updated_at or now
     with transaction(conn):
+        conn.execute("DELETE FROM workflow_artifacts WHERE expires_ts <= ?", (time.time(),))
         total = conn.execute("SELECT COUNT(*) FROM workflows").fetchone()[0]
         pruned: list[str] = []
         if total >= max_workflows:

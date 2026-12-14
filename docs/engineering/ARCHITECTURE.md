@@ -89,11 +89,19 @@ and symlinks fail closed, matching the existing durable payload storage policy.
 
 ## Transactional execution and provider boundary
 
-SQLite schema 1 stores execution metadata, durable queue payloads and workflow
-dependencies. A single write transaction covers terminal task state and payload
+SQLite schema 2 stores execution metadata, durable queue payloads, workflow
+dependencies and expiring dependency-scoped artifacts. A single write transaction covers terminal task state and payload
 removal. Related workflow reads share a snapshot. Legacy workflow import uses
 nested savepoints under one transaction including its import marker. Foreground
 ownership is rechecked after lock acquisition.
+
+Approved parallel workflow policies can name expected artifact paths. A
+successfully verified UTF-8 output may be copied into private SQLite once per
+direct consumer. The local workflow key authenticates artifact provenance;
+reads recheck the dependency, producer state, expiry and content digest.
+Sensitive task/content heuristics, current-user ownership checks, symlink-safe
+path reads and a 64 KiB limit apply. Consumers receive escaped JSON data in an
+untrusted context block. See [ARTIFACTS.md](ARTIFACTS.md).
 
 [Provider adapters](PROVIDERS.md) own launch planning and availability checks.
 The runner handles subprocesses and timing. The optional [workflow policy](POLICY.md)
