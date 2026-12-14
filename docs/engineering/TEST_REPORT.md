@@ -194,3 +194,12 @@ post-merge main run `49090892316` passed.
 - Corrected PR #15 head passed all 10 checks in runs `49105425668` and
   `49105429265`; merged as `abd1fc1bb72c501e377c6f0346151bfc7883ba57`.
 - Post-merge main run `49105589847` passed.
+
+## SQLite recovery and provider contracts
+
+Linux offline suites passed 256 tests for PR #20 and 258 for #21. Main after
+#20 exposed WAL initialization contention. The fix reduced observed lock errors
+from 9 to 0 in separate runs of 800 concurrent writes. The provider suite passed
+279 tests with the storage changes and 298 with the serial workflow policy.
+Six Node tests, compilation, wheel and isolated installation passed. Installed
+FCC passed the disposable health and version smoke without inference.

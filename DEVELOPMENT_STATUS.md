@@ -389,3 +389,11 @@ Packaged `goal execute` help is included in `scripts/check_install.py`; a fresh 
 Supervisor metadata history now rejects symlinked, non-regular, foreign-owned, or group/other-readable POSIX storage before parsing. Regression coverage verifies permissive mode and symlink rejection while preserving files; legacy migration fixtures are explicitly private. The terminal transition removes the durable prompt before writing terminal history. Focused supervisor suite passes 20; full Python suite passes 229 tests, Node passes six, compileall, diff checks, wheel build and isolated installation pass. Corrected PR #15 passed all 10 checks in runs `49105425668` and `49105429265`, then merged as `abd1fc1bb72c501e377c6f0346151bfc7883ba57`. Post-merge main CI `49105589847` passed.
 
 Phase III latest integration: PR #15 merged to main at `abd1fc1bb72c501e377c6f0346151bfc7883ba57`; its corrected head passed all 10 checks in runs `49105425668` and `49105429265`. The prior run `49104941210` failed on a reproduced cross-file prompt-cleanup race, which is fixed and covered. Local verification is green at 229 Python tests, six Node tests, compileall, wheel installation smoke and diff check. Post-merge main CI `49105589847` passed.
+
+## SQLite and provider execution
+
+PRs #19–21 address sidecar races, transactional workflow migration, recovery
+snapshots and first-open WAL contention. The [current checkpoint](docs/engineering/AUTONOMOUS_PROGRESS.md)
+tracks subsequent implementation and integration. The registry and optional
+CLI workflow policy are documented in docs/engineering. Live inference,
+network isolation and production behavior remain unverified.

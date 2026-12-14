@@ -79,3 +79,14 @@ file is regular, owned by the current POSIX user, and has no group/other
 permissions. Its containing directory receives the same ownership and privacy
 check. This prevents symlink traversal and accidental exposure of local queue
 metadata; legacy JSON schema migration remains supported for private files.
+
+## Serial workflow authorization
+
+The operator explicitly supplies the reviewed fingerprint and execution gate.
+The policy rejects sensitive keyword matches, changes in executable content or
+directory identity, unapproved categories, fallback and retries. It rechecks
+the policy file before each launch. The executable and working directory are
+resolved to absolute paths. This assumes a trusted host, policy and provider.
+Concurrent hostile filesystem replacement, provider configuration changes and
+unrecognized sensitive data remain risks. No network or filesystem sandbox is
+provided. See [policy limits](POLICY.md).

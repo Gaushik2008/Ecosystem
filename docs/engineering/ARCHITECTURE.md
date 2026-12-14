@@ -86,3 +86,16 @@ remain preview-only.
 The background supervisor validates `history.json` as an owned regular file in
 an owned private directory before reading it. POSIX group/other permissions
 and symlinks fail closed, matching the existing durable payload storage policy.
+
+## Transactional execution and provider boundary
+
+SQLite schema 1 stores execution metadata, durable queue payloads and workflow
+dependencies. A single write transaction covers terminal task state and payload
+removal. Related workflow reads share a snapshot. Legacy workflow import uses
+nested savepoints under one transaction including its import marker. Foreground
+ownership is rechecked after lock acquisition.
+
+[Provider adapters](PROVIDERS.md) own launch planning and availability checks.
+The runner handles subprocesses and timing. The optional [workflow policy](POLICY.md)
+checks complete step graphs before dispatch. Provider output never supplies
+permissions or commands to that policy.
