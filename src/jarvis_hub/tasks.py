@@ -144,7 +144,12 @@ def _history():
             if row["state"] not in TERMINAL:
                 try:
                     with execution_lock(row["id"]):
-                        row = db.transition_task(conn, row["id"], "interrupted", exit_code=row["exit_code"])
+                        # The owner may have finished and released the lock since the scan.
+                        row = db.get_task(conn, row["id"])
+                        if row is None or row["kind"] != "foreground":
+                            continue
+                        if row["state"] not in TERMINAL:
+                            row = db.transition_task(conn, row["id"], "interrupted", exit_code=row["exit_code"])
                 except LockBusy:
                     pass
             result.append(_format_row(conn, row))
@@ -177,18 +182,28 @@ def list_tasks():
 
 def snapshot_tasks():
     """Read task history without persisting recovery transitions."""
-    records: list[dict]
-    if _path().exists():
-        with db.connect(read_only=True) as conn:
-            records = [_format_row(conn, row) for row in db.list_tasks(conn, kind="foreground")]
-        if os.path.lexists(_legacy_path()):
-            # Still validate legacy file if present so tampering fails closed.
-            migrations.load_legacy_tasks(_legacy_path())
-    elif os.path.lexists(_legacy_path()):
-        records = [dict(r) for r in migrations.load_legacy_tasks(_legacy_path())]
-    else:
-        return []
+    legacy = migrations.load_legacy_tasks(_legacy_path()) if os.path.lexists(_legacy_path()) else []
+    if not _path().exists():
+        _observe_owners(legacy)
+        return list(reversed(legacy))
 
+    with db.connect(read_only=True) as conn:
+        records = [_format_row(conn, row) for row in db.list_tasks(conn, kind="foreground")]
+        _observe_owners(records)
+        result = []
+        for item in reversed(records):
+            if item.get("recovery_pending"):
+                # A free or missing lock can also mean completion followed by pruning.
+                current = db.get_task(conn, item["id"])
+                if current is None or current["kind"] != "foreground":
+                    continue
+                if current["state"] in TERMINAL:
+                    item = _format_row(conn, current)
+            result.append(item)
+        return result
+
+
+def _observe_owners(records):
     lock_dir = default_state_dir() / "task-locks"
     try:
         dir_info = lock_dir.lstat()
@@ -218,7 +233,6 @@ def snapshot_tasks():
             item.update(state="interrupted", updated_at=_now(), recovery_pending=True)
         except OSError:
             item["ownership_unverified"] = True
-    return list(reversed(records))
 
 
 def get(task_id):

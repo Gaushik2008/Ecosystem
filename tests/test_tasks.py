@@ -201,3 +201,32 @@ def test_failed_registration_leaves_no_orphan_locks(tmp_path):
         with tasks.foreground("openjarvis", [], ".", "x"):
             pytest.fail("unexpected launch")
     assert not list((tmp_path / "task-locks").iterdir())
+
+
+@pytest.mark.parametrize("read_history", [tasks.list_tasks, tasks.snapshot_tasks])
+@pytest.mark.parametrize("prune", [False, True])
+def test_owner_finishes_between_scan_and_lock_probe(read_history, prune, monkeypatch):
+    monkeypatch.setattr(tasks, "MAX_TASKS", 1)
+    with tasks.foreground("openjarvis", ["jarvis", "ask", "x"], ".", "x") as (task_id, digest):
+        tasks.transition(task_id, "awaiting_approval")
+        tasks.transition(task_id, "approved", digest=digest)
+        tasks.transition(task_id, "running", digest=digest)
+
+    scan = tasks.db.list_tasks
+
+    def finish_after_scan(conn, *, kind):
+        rows = scan(conn, kind=kind)
+        tasks.transition(task_id, "succeeded", digest=digest, exit_code=0)
+        if prune:
+            tasks.create("openjarvis", [], ".", "new")
+        return rows
+
+    monkeypatch.setattr(tasks.db, "list_tasks", finish_after_scan)
+    rows = read_history()
+    if prune:
+        assert not any(item["id"] == task_id for item in rows)
+    else:
+        row, = rows
+        assert row["state"] == "succeeded"
+        assert row["exit_code"] == 0
+        assert "recovery_pending" not in row
