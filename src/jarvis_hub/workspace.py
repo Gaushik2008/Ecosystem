@@ -41,7 +41,7 @@ def _identity(path: Path) -> tuple[int, int]:
 
 
 @contextmanager
-def workspace_lock(cwd: str | Path):
+def workspace_lock(cwd: str | Path, *, inherited_fds: list[int] | None = None):
     """Hold shared locks on ancestors and an exclusive lock on the target.
 
     Never unlink a lock file. Another process could still hold its inode.
@@ -62,6 +62,8 @@ def workspace_lock(cwd: str | Path):
                          os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
                          0o600, dir_fd=folder)
             stack.callback(os.close, fd)
+            if inherited_fds is not None:
+                inherited_fds.append(fd)
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise ValueError("Expected a regular workspace lock file.")

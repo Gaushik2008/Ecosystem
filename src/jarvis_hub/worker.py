@@ -44,19 +44,22 @@ def run():
     plan, binding = validate(request)
     if binding != request["binding"]:
         return 4
-    with workspace_lock(plan.cwd) as target:
+    lock_fds = []
+    with workspace_lock(plan.cwd, inherited_fds=lock_fds if os.name == "posix" else None) as target:
         # The directory or executable may have changed during acquisition.
         if validate(request)[1] != binding:
             return 4
-        return _run_child(plan.argv, target, request["timeout"])
+        return _run_child(plan.argv, target, request["timeout"], lock_fds)
 
 
-def _run_child(argv, cwd, timeout):
+def _run_child(argv, cwd, timeout, lock_fds=()):
     if select.select([0], [], [], 0)[0]:
         return 2
+    process_options = {"pass_fds": tuple(lock_fds)} if os.name == "posix" else {}
     child = subprocess.Popen(argv, cwd=cwd, env=_clean_env({}),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+                             stderr=subprocess.DEVNULL, start_new_session=True,
+                             **process_options)
     deadline = time.monotonic() + timeout
     try:
         while True:

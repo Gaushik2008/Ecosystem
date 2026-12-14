@@ -172,6 +172,29 @@ Node tests, compileall, wheel build, isolated wheel installation checks and
 diff check. Two existing future-schema test fixtures were updated to change
 only the latest version row after schema v2 made version uniqueness relevant.
 A focused run caught the initial token-MAC comparison error; it was fixed and
-covered. Branch is not yet committed or pushed. Next: commit/push and open PR,
-then continue safe provider failover only if explicit policy support can be
-added without relaxing current default restrictions. Phases C/D remain.
+covered. PR #28 merged and CI verified, as recorded below. Next: finish the
+crash-safe process work and assess bounded failover and verification agents.
+
+Phase A was committed as bd71f7742374b559499baf1a190970093cacec7b and merged
+by PR #28 at 9c93cba36f3dbb1a4dd542deb34296dd4a995c5c. Both PR runs
+49221221472 and 49221227921 passed all 10 checks. Post-merge main CI
+49221426204 passed. Latest main is 9c93cba.
+
+### Phase D implementation update · codex/inherited-workspace-locks
+
+POSIX workspace lock descriptors now pass into foreground provider processes
+and supervised worker provider processes. A launcher hard kill therefore
+leaves the lock held while the direct provider still has its inherited file
+descriptors. Tests hard-kill each launcher and confirm a competing launch is
+blocked until the disposable provider group exits. Focused workspace,
+supervisor and artifact suite passed 42 tests before the new hard-kill tests;
+workspace tests including both hard-kill cases pass 11. Full regression and
+cross-platform CI remain pending. This cannot guarantee containment if a
+provider closes inherited descriptors or detaches descendants. Next: run all
+checks, commit and PR; then assess bounded failover and verification-agent work.
+
+Phase D local verification passed: 444 Python tests, six Node tests, compileall,
+wheel build, isolated wheel installation smoke and diff check. The post-merge
+main run for Phase A, 49221426204, completed successfully. Phase D changes are
+not yet committed or pushed; CI and Windows/macOS-specific behavior are not
+verified. Provider failover and independent reviewer agents remain unstarted.

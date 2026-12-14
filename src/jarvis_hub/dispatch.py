@@ -141,15 +141,18 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     try:
         if plan.cancelled and plan.cancelled():
             raise _Cancelled
-        with workspace_lock(workdir) as target:
+        lock_fds = []
+        with workspace_lock(workdir, inherited_fds=lock_fds if os.name == "posix" else None) as target:
             check = ArtifactCheck(target, plan.expected_artifact) if plan.expected_artifact is not None else None
             if plan.cancelled and plan.cancelled():
                 raise _Cancelled
+            process_options = {"pass_fds": tuple(lock_fds)} if os.name == "posix" else {}
             proc = subprocess.Popen(
                 [os.path.abspath(exe), *plan.argv[1:]],
                 stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
                 cwd=target, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
+                **process_options,
             )
             out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
             evidence = check.verify() if check and proc.returncode == 0 else None
