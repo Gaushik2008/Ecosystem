@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "providers": ["openjarvis", "claude_code_fcc"],
+  "fallback_providers": ["claude_code_fcc"],
+  "categories": ["coding", "refactor"],
+  "directories": ["/projects/a", "/projects/b"],
+  "workspaces": ["/projects/a", "/projects/b"],
+  "priorities": [0, 0],
+  "max_steps": 2,
+  "max_workers": 1,
+  "provider_limit": 1,
+  "max_seconds": 240,
+  "max_retries": 1,
+  "network": "allow",
+  "sensitivity": "public",
+  "fallback": true
+}

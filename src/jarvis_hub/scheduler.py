@@ -66,9 +66,13 @@ def execute(wid, steps, limits, launch, timeout, guard, deadline):
             plan = (step.proposal.plan if task_input == step.task else
                     build_plan(step.proposal.platform, task_input, step.proposal.plan.cwd))
             plan.expected_artifact = step.proposal.plan.expected_artifact
+            options = {"before_run": before_run, "guard": guard, "deadline": deadline,
+                       "retries": limits["max_retries"]}
+            if limits.get("fallback_providers"):
+                options.update(fallback_providers=limits["fallback_providers"],
+                               retry_budget=limits["max_retries"])
             step.task_id, step.status, result = launch(
-                plan, task_input, timeout, yes=True, require_output=True,
-                before_run=before_run, guard=guard, deadline=deadline, retries=limits["max_retries"])
+                plan, task_input, timeout, yes=True, require_output=True, **options)
         except (ValueError, OSError):
             step.status = "unknown"
         record(step.status)

@@ -416,3 +416,9 @@ launched through foreground and supervised paths. This keeps cooperating
 launchers excluded if their immediate launcher is hard-killed, until the
 provider exits. It cannot cover providers that close the descriptor or
 detached descendants; see docs/engineering/WORKSPACE_LOCKS.md.
+
+Version 3 CLI workflow policies now support explicitly listed headless provider
+fallbacks after a classified pre-launch `provider_unavailable` result. The
+reviewed fingerprint includes provider binaries and fallback environment
+configuration. This is in development; see docs/engineering/POLICY.md and
+config/failover-policy.json.example. Post-launch failures are not replayed.

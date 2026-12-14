@@ -14,6 +14,7 @@ from jarvis_hub import __version__, feedback, tasks
 from jarvis_hub.dispatch import LaunchPlan, RunResult, build_plan, run_plan
 from jarvis_hub.doctor import render, run_checks
 from jarvis_hub.profiles import DEFAULT_PROFILES
+from jarvis_hub.providers import PROVIDERS
 from jarvis_hub.router import analyze_task, recommend
 
 
@@ -37,7 +38,9 @@ def _dispatch(task_id, plan, timeout, deadline, guard, retries):
     while True:
         executable = guard()
         remaining = end - time.monotonic()
-        if not executable or plan.cancelled() or remaining <= 0:
+        if isinstance(executable, dict):
+            executable = executable.get("paths", executable).get(plan.platform_id)
+        if not executable or (plan.cancelled and plan.cancelled()) or remaining <= 0:
             return RunResult(False, "", cancelled=True, error_code="cancelled")
         pinned = replace(plan, argv=[executable, *plan.argv[1:]], cwd=os.path.realpath(plan.cwd))
         result = run_plan(pinned, cwd=pinned.cwd, timeout=remaining)
@@ -53,7 +56,9 @@ def _dispatch(task_id, plan, timeout, deadline, guard, retries):
         time.sleep(delay)
 
 
-def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None, deadline=None, guard=None, retries=0):
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False,
+                before_run=None, deadline=None, guard=None, retries=0,
+                fallback_providers=(), retry_budget=0):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout, plan.expected_artifact])
@@ -74,7 +79,12 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         tasks.transition(task_id, "approved", digest=digest)
         tasks.transition(task_id, "running", digest=digest)
         try:
-            result = _dispatch(task_id, plan, timeout, deadline, guard, retries)
+            executables = guard() if guard else None
+            approved_path = (executables.get("paths", executables).get(plan.platform_id)
+                             if isinstance(executables, dict) else executables)
+            result = (RunResult(False, "", error_code="provider_unavailable")
+                      if guard and not approved_path and fallback_providers else
+                      _dispatch(task_id, plan, timeout, deadline, guard, retries))
         except KeyboardInterrupt:
             tasks.transition(task_id, "interrupted", digest=digest)
             return task_id, "interrupted", None
@@ -86,9 +96,49 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
                                verification={"status": "failed", "reason": "missing"})
         if require_output and result.ok and not result.output.strip() and not plan.expected_artifact:
             result = RunResult(False, "", "Empty response from runner.", error_code="invalid_output")
+        final_platform = plan.platform_id
+        if (result.error_code == "provider_unavailable" and yes and guard and fallback_providers
+                and type(retry_budget) is int and retry_budget > 0):
+            remaining = retry_budget
+            for provider_id in fallback_providers:
+                if remaining <= 0:
+                    break
+                remaining -= 1
+                if provider_id == final_platform:
+                    continue
+                provider = PROVIDERS.get(provider_id)
+                try:
+                    ready = bool(provider and provider.available())
+                    alternative = build_plan(provider_id, task, plan.cwd) if ready else None
+                except (OSError, RuntimeError, ValueError):
+                    ready, alternative = False, None
+                if not ready or not alternative or not alternative.argv:
+                    try:
+                        tasks.record_provider_failover(task_id, final_platform, provider_id, "unavailable")
+                    except (OSError, ValueError):
+                        result = RunResult(False, "", "Could not persist failover decision.",
+                                           error_code="unknown_failure")
+                        break
+                    continue
+                alternative.expected_artifact = plan.expected_artifact
+                alternative.cancelled = plan.cancelled
+                try:
+                    tasks.record_provider_failover(task_id, final_platform, provider_id, "attempted")
+                except (OSError, ValueError):
+                    result = RunResult(False, "", "Could not persist failover decision.",
+                                       error_code="unknown_failure")
+                    break
+                final_platform = provider_id
+                result = _dispatch(task_id, alternative, timeout, deadline, guard, 0)
+                if result.cancelled:
+                    tasks.transition(task_id, "cancelled", digest=digest)
+                    return task_id, "cancelled", result
+                if result.error_code != "provider_unavailable":
+                    break
         state = "succeeded" if result.ok else "failed"
         tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok),
-                         failure_class=result.error_code, verification=result.verification)
+                         failure_class=result.error_code, verification=result.verification,
+                         platform=final_platform)
         return task_id, state, result
 
 
