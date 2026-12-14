@@ -766,3 +766,11 @@ Run `jarvis-hub metrics --json` or call the MCP tool `execution_metrics`
 with an empty object. The [aggregate report](docs/engineering/METRICS.md)
 counts retained task and workflow states, provider outcomes, and available
 timing samples. It does not inspect live processes or trigger recovery.
+
+### Parallel workflows on POSIX
+
+[Version 2 policy](docs/engineering/POLICY.md#version-2-on-posix) schedules
+independent OpenJarvis steps in explicitly reviewed working directories.
+[Workspace locks](docs/engineering/WORKSPACE_LOCKS.md) protect cooperating
+launches that share a state directory. They cannot confine writes to a folder.
+Use isolated projects and check for surviving processes after a crash.
