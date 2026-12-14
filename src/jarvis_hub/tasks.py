@@ -39,14 +39,12 @@ def _legacy_path():
 
 
 def _format_row(conn, row: dict) -> dict:
-    binding = db.get_approval_binding(conn, "task", row["id"])
     return {
         "id": row["id"],
         "state": row["state"],
         "platform": row["platform"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
-        "approval_digest": binding["digest"] if binding else ("0" * 64),
         "exit_code": row["exit_code"],
     }
 
@@ -117,7 +115,7 @@ def record_retry(task_id, attempt, delay):
                         detail={"retry": attempt, "delay_ms": round(delay * 1000)})
 
 
-def transition(task_id, state, *, digest=None, exit_code=None, failure_class=None):
+def transition(task_id, state, *, digest=None, exit_code=None, failure_class=None, verification=None):
     if exit_code is not None and (type(exit_code) is not int or exit_code not in (0, 1)):
         raise ValueError("Invalid task exit code.")
     with db.connect() as conn:
@@ -135,6 +133,7 @@ def transition(task_id, state, *, digest=None, exit_code=None, failure_class=Non
             require_digest=(digest is not None or state in {"approved", "running"}),
             exit_code=exit_code,
             failure_class=failure_class,
+            verification=verification,
         )
         return _format_row(conn, updated)
 
@@ -191,6 +190,8 @@ def snapshot_tasks():
     """Read task history without persisting recovery transitions."""
     legacy = migrations.load_legacy_tasks(_legacy_path()) if os.path.lexists(_legacy_path()) else []
     if not _path().exists():
+        for item in legacy:
+            item.pop("approval_digest", None)
         _observe_owners(legacy)
         return list(reversed(legacy))
 

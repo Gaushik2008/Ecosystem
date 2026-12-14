@@ -108,6 +108,10 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
     parallel = limits is not None and limits["version"] == 2
     steps = [Step(index, task, propose(task, directories[index - 1], no_llm=True), remapped[index - 1])
              for index, task in enumerate(inputs, 1)]
+    if parallel and "artifacts" in limits:
+        for step, artifact in zip(steps, limits["artifacts"]):
+            if step.proposal.plan:
+                step.proposal.plan.expected_artifact = artifact
     guard = deadline = None
     if policy_path is not None or approval is not None:
         try:

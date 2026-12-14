@@ -101,3 +101,22 @@ supervisor restart race while a previous worker drained its process group.
 The replacement now checks workspace ownership before claiming queued work.
 Its worker still acquires the authoritative lock before launching. The new
 durable queue regression and original restart case both passed locally.
+
+
+## Phase 8 and 6 slices · codex/verified-planning
+
+PR #25 merged as 5e5c5d771e89ffa0d0bcd8bed2dc44047d424979. Main CI run
+49212682896 passed. The artifact verification and assisted planning commits
+are local on codex/verified-planning. Verification checks one operator-specified
+relative artifact under the POSIX workspace lock, records bounded digest and
+size evidence, and fails task completion if the check fails. Assisted goal
+planning is a CLI preview using a configured loopback endpoint. The strict
+parser rejects malformed or unsafe suggestions and every accepted step remains
+review_only. No model plan can enter goal execution.
+
+Linux full suite passed 423 tests, Node passed 6, compileall, wheel build,
+isolated install check and diff check passed. No live model inference was run.
+Next run GitHub checks for this branch. Routing reliability aggregation is
+implemented and tests pass in codex/reliability-routing, but is not yet integrated
+into this branch. Multi-agent artifact transfer, reviewer verification,
+provider fallback and crash-safe orphan leases remain incomplete.

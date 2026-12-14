@@ -506,6 +506,7 @@ def transition_task(
     worker_id: str | None = None,
     failure_class: str | None = None,
     erase_payload: bool | None = None,
+    verification: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     tid = _valid_uuid(task_id)
     if new_state not in TASK_STATES:
@@ -561,6 +562,9 @@ def transition_task(
         should_erase = (new_state in TASK_TERMINAL) if erase_payload is None else erase_payload
         if should_erase:
             conn.execute("DELETE FROM task_payloads WHERE task_id = ?", (tid,))
+        if verification is not None:
+            record_event(conn, "task", tid, "verification", state=verification["status"],
+                         detail=verification, now_ts=ts)
         record_event(conn, "task", tid, "state", state=new_state, now_ts=ts)
         updated = conn.execute("SELECT * FROM tasks WHERE id = ?", (tid,)).fetchone()
     return dict(updated)
