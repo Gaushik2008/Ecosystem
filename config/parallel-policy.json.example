@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "providers": ["openjarvis"],
+  "categories": ["coding"],
+  "directories": ["/projects/a", "/projects/b"],
+  "workspaces": ["/projects/a", "/projects/b", "/projects/a"],
+  "priorities": [0, 1, 0],
+  "max_steps": 3,
+  "max_workers": 2,
+  "provider_limit": 2,
+  "max_seconds": 360,
+  "max_retries": 0,
+  "network": "allow",
+  "sensitivity": "public",
+  "fallback": false
+}

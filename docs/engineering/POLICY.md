@@ -37,3 +37,36 @@ contents, directory identity and selected environment paths before each launch.
 Edits to provider configuration, dependencies or files inside the directory
 may still change behavior. Revocation prevents subsequent launches and does
 not stop an already running process. Use workflows cancel to request a stop.
+
+## Version 2 on POSIX
+
+Use config/parallel-policy.json.example for independent work in prepared,
+trusted directories. Supply one canonical workspace and priority (0–9) per
+step in input order. All workspaces must appear in directories. These paths
+replace the global working directory for provider launches. They are part
+of the reviewed fingerprint. No worktrees are created or merged automatically.
+Use separate projects or isolated copies when file changes could overlap.
+
+```sh
+jarvis-hub workflow --policy "$HOME/parallel.json" --json --depends-on 3=1,2 \
+  "implement parser tests" "implement API tests" "review code"
+```
+
+Review the JSON including each launch directory. Repeat with the execution
+gate, --execute and --approve-scope as in version 1. Without dependency
+declarations steps remain sequential. The scheduler orders ready steps by
+descending priority then step number. The lower of max_workers and
+provider_limit bounds concurrent launches (both 1–4). Overlapping working
+directories serialize. [POSIX workspace locks](WORKSPACE_LOCKS.md) coordinate
+cooperating processes. The preview reports topological_order. Execution reports
+submission_order, including submitted work cancelled before launch.
+
+A failure stops new submissions once observed. Running siblings drain before
+the final state is published. Remaining unstarted steps become blocked.
+Cancel via workflows cancel or Ctrl+C. If interrupted, inspect task history,
+live processes and workspace effects before starting a fresh reviewed workflow.
+There is no automatic replay or serial resume of version 2 runs. A dead parent
+may leave a provider running after its locks release. Workflow status reflects
+process outcomes and nonempty responses, without independent validation of
+the resulting files. Dependencies impose ordering only. They do not transfer
+provider responses or changes across directories.
