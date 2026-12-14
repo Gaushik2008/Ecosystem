@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from dataclasses import dataclass
 
-from jarvis_hub import checkpoints
+from jarvis_hub import checkpoints, policy
 from jarvis_hub.delegate import Proposal, propose
 
 MAX_STEPS = 5
@@ -79,7 +80,7 @@ def dependency_order(count: int, declarations=None):
 
 
 def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launch,
-             resume=None, reviewed=False, dependencies=None) -> int:
+             resume=None, reviewed=False, dependencies=None, policy_path=None, approval=None) -> int:
     if not 1 <= len(inputs) <= MAX_STEPS or any(
             not t.strip() or len(t) > 4096 or "\0" in t or not t.isprintable() for t in inputs):
         print("Provide 1–5 printable, non-empty steps of up to 4096 characters each.", file=sys.stderr)
@@ -95,18 +96,42 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         return 2
     steps = [Step(index, task, propose(task, cwd, no_llm=True), remapped[index - 1])
              for index, task in enumerate(inputs, 1)]
+    guard = deadline = None
+    if policy_path is not None or approval is not None:
+        try:
+            if not policy_path or resume or (execute != (approval is not None)):
+                raise ValueError("Use --policy for preview, then --execute with --policy and --approve-scope.")
+            limits = policy.load(policy_path)
+            fingerprint, executable = policy.scope(limits, steps, STEP_TIMEOUT)
+            if not execute:
+                return _run(steps, as_json, launch, None, order, fingerprint=fingerprint)
+            if fingerprint != approval:
+                raise ValueError("Workflow scope changed. Review a new policy preview.")
+            deadline = time.monotonic() + limits["max_seconds"]
+
+            def guard():
+                try:
+                    current = policy.scope(policy.load(policy_path), steps, STEP_TIMEOUT)
+                except (ValueError, OSError, RuntimeError):
+                    return None
+                return executable if current == (approval, executable) and time.monotonic() < deadline else None
+        except (ValueError, OSError, RuntimeError):
+            print("Policy denied. Review the policy and exact workflow preview.", file=sys.stderr)
+            return 2
     if not execute:
         return _run(steps, as_json, launch, None, order)
     try:
         with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, resume, reviewed) as wid:
             print(f"Workflow {wid}", file=sys.stderr)
-            return _run(steps, as_json, launch, wid, order)
+            return _run(steps, as_json, launch, wid, order, guard=guard, deadline=deadline)
     except (OSError, ValueError) as exc:
         print(f"Workflow checkpoint error. {exc}", file=sys.stderr)
         return 1
 
 
-def _run(steps, as_json, launch, wid, order=None):
+def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None):
+    if fingerprint and not as_json:
+        print("Approval scope", fingerprint)
     execute = wid is not None
     code = 0
     schedule = steps if order is None else [steps[index - 1] for index in order]
@@ -138,9 +163,16 @@ def _run(steps, as_json, launch, wid, order=None):
             code = 1
             continue
         try:
+            def before_run(task_id):
+                if guard and not guard():
+                    return False
+                return checkpoints.checkpoint(wid, step, "running", task_id)
+
+            options = {}
+            if guard:
+                options = {"yes": True, "deadline": deadline, "guard": guard}
             step.task_id, step.status, result = launch(
-                p.plan, step.task, STEP_TIMEOUT, require_output=True,
-                before_run=lambda task_id: checkpoints.checkpoint(wid, step, "running", task_id))
+                p.plan, step.task, STEP_TIMEOUT, require_output=True, before_run=before_run, **options)
         except (ValueError, OSError):
             print("Could not record workflow progress. Inspect tasks before retrying.", file=sys.stderr)
             step.status = "unknown"
@@ -156,7 +188,8 @@ def _run(steps, as_json, launch, wid, order=None):
             code = 130 if step.status == "interrupted" else 1
 
     if as_json:
-        print(json.dumps({"version": 1, "workflow_id": wid, "preview": not execute,
+        print(json.dumps({**({"approval_scope": fingerprint} if fingerprint else {}),
+                          "version": 1, "workflow_id": wid, "preview": not execute,
                           "execution_order": order or [step.number for step in steps],
                           "timeout_per_step": STEP_TIMEOUT,
                           "steps": [s.report() for s in steps]}, indent=2))

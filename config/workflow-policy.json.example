@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "providers": ["openjarvis"],
+  "categories": ["research", "coding"],
+  "directories": ["/absolute/path/to/reviewed/project"],
+  "max_steps": 2,
+  "max_workers": 1,
+  "max_seconds": 240,
+  "max_retries": 0,
+  "network": "allow",
+  "sensitivity": "public",
+  "fallback": false
+}

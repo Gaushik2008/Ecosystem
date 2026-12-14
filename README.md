@@ -751,3 +751,11 @@ files are retained, including any legacy durable prompts. Protect those backups.
 If validation fails, stop writers and preserve the directory including SQLite
 sidecars and workflow key for inspection. Review external effects before retrying
 interrupted work. Removing a database row does not guarantee physical erasure.
+
+## Provider contracts and workflow approval
+
+See [provider capabilities](docs/engineering/PROVIDERS.md) for readiness signals
+and structured failure codes. To pre-authorize a serial OpenJarvis workflow,
+review the [policy guide](docs/engineering/POLICY.md) and
+[example](config/workflow-policy.json.example). Approval remains interactive by
+default. DO.IT remains a manual handoff.

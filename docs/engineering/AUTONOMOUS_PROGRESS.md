@@ -46,3 +46,15 @@ databases. Nine of 800 operations failed before the fix and zero failed after.
 The focused database and concurrent-writer suite passed 26 tests. Next verify
 the full suite and main CI, then integrate the provider registry and scoped
 workflow approval from the isolated worktrees.
+
+## Phases 2–3 · codex/provider-policy
+
+PR #21 merged at 419d980 after ten green checks. Main run 49210893980 is
+pending verification. Provider planning and readiness moved into providers.py.
+Dispatch reports structured outcomes. Workflow, CLI and policy.py add explicit
+scope approval for serial public OpenJarvis tasks. See PROVIDERS.md, POLICY.md,
+tests/test_providers.py and tests/test_policy.py. Combined local suite passed
+298 Python and six Node tests, compilation, wheel and isolated installation.
+Next verify main CI and this branch, then integrate metrics and workspace
+exclusion before enabling any parallel workflow scheduler. No new approval
+mode applies to MCP, background tasks or resumes.
