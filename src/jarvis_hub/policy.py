@@ -35,6 +35,15 @@ def load(path):
         fields.update({"workspaces", "priorities", "provider_limit"})
         limits.update(version=(2, 2), max_workers=(1, 4), provider_limit=(1, 4), max_retries=(0, 3))
         dirs = policy.get("workspaces")
+        if "artifacts" in policy:
+            from jarvis_hub.verification import validate_path
+            fields.add("artifacts")
+            artifacts = policy["artifacts"]
+            if not isinstance(artifacts, list) or not isinstance(dirs, list) or len(artifacts) != len(dirs):
+                raise ValueError("Expected one artifact entry per workspace.")
+            for path in artifacts:
+                if path is not None:
+                    validate_path(path)
         ranks = policy.get("priorities")
         if (os.name != "posix" or not isinstance(dirs, list) or not 1 <= len(dirs) <= 5
                 or not all(isinstance(d, str) and d for d in dirs)

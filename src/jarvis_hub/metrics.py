@@ -34,6 +34,7 @@ def _collect(conn):
     steps = _counts(checkpoints.STEP_STATES)
     waits, durations = [], []
     recoveries = retries = 0
+    verified = {"passed": 0, "failed": 0}
     if conn is not None:
         conn.execute("BEGIN")
         version = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
@@ -43,6 +44,15 @@ def _collect(conn):
             workflows[_label(row[0], workflows)] += 1
         for row in conn.execute("SELECT status FROM workflow_steps"):
             steps[_label(row[0], steps)] += 1
+
+        for status, count in conn.execute("""
+            SELECT e.state, COUNT(*) FROM runtime_events e
+            JOIN tasks t ON t.id=e.entity_id
+            WHERE e.entity_type='task' AND e.category='verification'
+            GROUP BY e.state
+        """):
+            if status in verified:
+                verified[status] = count
 
         # Join retained events to retained tasks. A pruned start never counts as zero time.
         rows = conn.execute("""
@@ -77,6 +87,7 @@ def _collect(conn):
     return {
         "version": 1, "database_present": conn is not None,
         "tasks": tasks, "workflows": workflows, "workflow_steps": steps,
+        "verification": verified,
         "providers": providers, "queue_wait": _timing(waits),
         "execution": _timing(durations), "task_recovery_events": recoveries, "retry_events": retries,
     }

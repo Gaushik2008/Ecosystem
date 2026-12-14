@@ -40,10 +40,12 @@ class LaunchPlan:
 
     cwd: Optional[str] = None
     cancelled: Optional[Callable[[], bool]] = field(default=None, repr=False)
+    expected_artifact: str | None = None
 
     def to_dict(self) -> dict:
         """Public fields only. Keep SDK input and environment out of plans."""
-        return {"platform": self.platform_id, "mode": self.mode, "argv": self.argv,
+        return {**({"expected_artifact": self.expected_artifact} if self.expected_artifact is not None else {}),
+                "platform": self.platform_id, "mode": self.mode, "argv": self.argv,
                 "cwd": self.cwd or os.getcwd(), "instructions": self.instructions, "verified": self.verified}
 
     def describe(self) -> str:
@@ -51,7 +53,8 @@ class LaunchPlan:
         cmd = "(no command)"
         if self.argv:
             cmd = subprocess.list2cmdline(self.argv) if os.name == "nt" else shlex.join(self.argv)
-        return f"[{self.platform_id}] mode={self.mode}{tag}\ndirectory: {self.cwd or os.getcwd()}\ncommand: {cmd}\n{self.instructions}"
+        artifact = f"\nExpected artifact: {self.expected_artifact!r}" if self.expected_artifact is not None else ""
+        return f"[{self.platform_id}] mode={self.mode}{tag}\ndirectory: {self.cwd or os.getcwd()}\ncommand: {cmd}\n{self.instructions}{artifact}"
 
 
 @dataclass(frozen=True)

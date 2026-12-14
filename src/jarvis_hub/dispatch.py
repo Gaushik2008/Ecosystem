@@ -17,6 +17,7 @@ from typing import Dict, Optional
 
 from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, sdk_ready
 from jarvis_hub.storage import LockBusy
+from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
 
 MAX_OUTPUT = 100_000
@@ -33,6 +34,7 @@ class RunResult:
     error_code: str | None = None
     duration_ms: int | None = None
     exit_code: int | None = None
+    verification: dict | None = None
 
 
 def _clean_env(extra: Dict[str, str]) -> Dict[str, str]:
@@ -140,6 +142,7 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
         if plan.cancelled and plan.cancelled():
             raise _Cancelled
         with workspace_lock(workdir) as target:
+            check = ArtifactCheck(target, plan.expected_artifact) if plan.expected_artifact is not None else None
             if plan.cancelled and plan.cancelled():
                 raise _Cancelled
             proc = subprocess.Popen(
@@ -149,6 +152,11 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
                 cwd=target, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
             )
             out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
+            evidence = check.verify() if check and proc.returncode == 0 else None
+    except VerificationError as exc:
+        return RunResult(False, "", "Expected artifact verification failed.", error_code="verification_failed",
+                         exit_code=proc.returncode if proc is not None else None,
+                         verification={"status": "failed", "reason": str(exc)})
     except LockBusy:
         return RunResult(False, "", "An overlapping workspace is already in use.", error_code="workspace_busy")
     except _Cancelled:
@@ -163,4 +171,4 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     if proc.returncode != 0:
         return RunResult(False, out, err or f"Exit code {proc.returncode}",
                          error_code="task_failure", exit_code=proc.returncode)
-    return RunResult(True, out, exit_code=proc.returncode)
+    return RunResult(True, out, exit_code=proc.returncode, verification=evidence)

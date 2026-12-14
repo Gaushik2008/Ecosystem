@@ -56,7 +56,7 @@ def _dispatch(task_id, plan, timeout, deadline, guard, retries):
 def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None, deadline=None, guard=None, retries=0):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
-                [plan.mode, plan.stdin, plan.env_extra, timeout])
+                [plan.mode, plan.stdin, plan.env_extra, timeout, plan.expected_artifact])
 
     with tasks.foreground(*parameters()) as (task_id, digest):
         tasks.transition(task_id, "awaiting_approval")
@@ -81,11 +81,14 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         if result.cancelled:
             tasks.transition(task_id, "cancelled", digest=digest)
             return task_id, "cancelled", None
-        if require_output and result.ok and not result.output.strip():
+        if plan.expected_artifact and result.ok and (result.verification or {}).get("status") != "passed":
+            result = RunResult(False, "", "Verification evidence missing.", error_code="verification_failed",
+                               verification={"status": "failed", "reason": "missing"})
+        if require_output and result.ok and not result.output.strip() and not plan.expected_artifact:
             result = RunResult(False, "", "Empty response from runner.", error_code="invalid_output")
         state = "succeeded" if result.ok else "failed"
         tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok),
-                         failure_class=result.error_code)
+                         failure_class=result.error_code, verification=result.verification)
         return task_id, state, result
 
 
@@ -150,6 +153,7 @@ def main(argv=None) -> int:
         p.add_argument("--platform", required=True, choices=list(DEFAULT_PROFILES))
         p.add_argument("--cwd", default=os.getcwd())
         p.add_argument("task")
+        p.add_argument("--expect-artifact", help="verify a new or changed relative file on POSIX")
         if name == "plan":
             p.add_argument("--json", action="store_true", help="emit a public launch plan")
         if name == "run":
@@ -227,8 +231,18 @@ def main(argv=None) -> int:
         from jarvis_hub.workflow import workflow
         return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground,
                         dependencies=a.depends_on, policy_path=a.policy, approval=a.approve_scope)
-    if a.cmd == "plan":
+    if a.cmd in ("plan", "run"):
         plan = build_plan(a.platform, a.task, a.cwd)
+        if a.expect_artifact is not None:
+            from jarvis_hub.verification import validate_path
+            try:
+                if not plan.argv:
+                    raise ValueError
+                plan.expected_artifact = validate_path(a.expect_artifact)
+            except ValueError:
+                print("Invalid or unsupported artifact check.", file=sys.stderr)
+                return 2
+    if a.cmd == "plan":
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
         return 0
     if a.cmd == "supervisor" or (a.cmd == "tasks" and a.task_action in ("submit", "cancel")):
@@ -264,7 +278,6 @@ def main(argv=None) -> int:
             print(exc, file=sys.stderr)
             return 1
     if a.cmd == "run":
-        plan = build_plan(a.platform, a.task, a.cwd)
         print(plan.describe())
         if plan.argv is None:
             return 1
@@ -280,6 +293,8 @@ def main(argv=None) -> int:
             print(f"Cancelled. Task ID: {task_id}")
             return 1
         print(f"Task {task_id} {state}.")
+        if res.verification:
+            print("Verification", json.dumps(res.verification))
         print(res.output)
         if not res.ok:
             print(res.note, file=sys.stderr)
