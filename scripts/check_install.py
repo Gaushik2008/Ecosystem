@@ -36,6 +36,7 @@ def check(wheel: Path, home: Path):
     preview = json.loads(run(hub, "workflow", "--json", "open Spotify", "compare tools"))
     assert preview["preview"] and preview["steps"][0]["action"] == "handoff"
     assert json.loads(run(hub, "tasks", "list", "--json")) == []
+    assert json.loads(run(hub, "metrics", "--json"))["database_present"] is False
     assert json.loads(run(hub, "goal", "plan", "--json", "compare tools"))["preview"]
     execute_help = run(hub, "goal", "execute", "--help")
     assert "--cwd" in execute_help and "--json" in execute_help

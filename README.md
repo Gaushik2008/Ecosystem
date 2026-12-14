@@ -759,3 +759,10 @@ and structured failure codes. To pre-authorize a serial OpenJarvis workflow,
 review the [policy guide](docs/engineering/POLICY.md) and
 [example](config/workflow-policy.json.example). Approval remains interactive by
 default. DO.IT remains a manual handoff.
+
+### Execution metrics
+
+Run `jarvis-hub metrics --json` or call the MCP tool `execution_metrics`
+with an empty object. The [aggregate report](docs/engineering/METRICS.md)
+counts retained task and workflow states, provider outcomes, and available
+timing samples. It does not inspect live processes or trigger recovery.

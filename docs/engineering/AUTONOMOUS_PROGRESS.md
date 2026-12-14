@@ -58,3 +58,13 @@ tests/test_providers.py and tests/test_policy.py. Combined local suite passed
 Next verify main CI and this branch, then integrate metrics and workspace
 exclusion before enabling any parallel workflow scheduler. No new approval
 mode applies to MCP, background tasks or resumes.
+
+## Phase 10 slice · codex/observability
+
+Main 433739441150ebacbd0e9dc7ce97750a6c4efb90 includes [PR #22](https://github.com/Gaushik2008/Ecosystem/pull/22).
+[Main CI passed](https://github.com/Gaushik2008/Ecosystem/actions/runs/49211165563).
+CLI metrics and MCP execution_metrics use a single read-only snapshot. See
+metrics.py, tests/test_metrics.py and METRICS.md. Initial combined run exposed
+a doctor renderer name collision. Aliased the metrics import and added an
+installed CLI smoke. Next integrate POSIX workspace locks and policy-v2
+parallel scheduling from codex/bounded-scheduler after their checks pass.

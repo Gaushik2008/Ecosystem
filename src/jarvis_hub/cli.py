@@ -97,6 +97,9 @@ def main(argv=None) -> int:
     clear = actions.add_parser("clear", help="delete all saved counts")
     clear.add_argument("--yes", action="store_true", help="confirm deletion")
 
+    metrics = sub.add_parser("metrics", help="aggregate retained execution history without recovery")
+    metrics.add_argument("--json", action="store_true", help="emit the versioned aggregate report")
+
     t = sub.add_parser("tasks", help="inspect safe local execution history")
     t.add_argument("--json", action="store_true")
     ta=t.add_subparsers(dest="task_action", required=True)
@@ -160,6 +163,15 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "metrics":
+        from jarvis_hub.metrics import render as render_metrics, snapshot
+        try:
+            report = snapshot()
+        except (OSError, ValueError):
+            print("Execution metrics unavailable.", file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2) if a.json else render_metrics(report))
+        return 0
     if a.cmd == "workflows":
         return checkpoints.command(a, _foreground)
     if a.cmd == "goal":
