@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, sdk_ready
+from jarvis_hub.storage import LockBusy
+from jarvis_hub.workspace import workspace_lock
 
 MAX_OUTPUT = 100_000
 _ENV_KEYS = ("PATH", "HOME", "USER", "LANG", "TERM", "SystemRoot", "USERPROFILE",
@@ -137,13 +139,18 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     try:
         if plan.cancelled and plan.cancelled():
             raise _Cancelled
-        proc = subprocess.Popen(
-            [os.path.abspath(exe), *plan.argv[1:]],
-            stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-            cwd=workdir, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
-        )
-        out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
+        with workspace_lock(workdir) as target:
+            if plan.cancelled and plan.cancelled():
+                raise _Cancelled
+            proc = subprocess.Popen(
+                [os.path.abspath(exe), *plan.argv[1:]],
+                stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                cwd=target, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
+            )
+            out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
+    except LockBusy:
+        return RunResult(False, "", "An overlapping workspace is already in use.", error_code="workspace_busy")
     except _Cancelled:
         return RunResult(False, "", "Cancelled by request.", cancelled=True, error_code="cancelled")
     except subprocess.TimeoutExpired:

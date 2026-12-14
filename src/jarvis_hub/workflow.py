@@ -94,17 +94,28 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    steps = [Step(index, task, propose(task, cwd, no_llm=True), remapped[index - 1])
+    limits = None
+    directories = [cwd] * len(inputs)
+    if policy_path is not None:
+        try:
+            limits = policy.load(policy_path)
+            directories = limits.get("workspaces", directories)
+            if len(directories) != len(inputs):
+                raise ValueError("Missing step workspace.")
+        except (ValueError, OSError):
+            print("Invalid workflow policy.", file=sys.stderr)
+            return 2
+    parallel = limits is not None and limits["version"] == 2
+    steps = [Step(index, task, propose(task, directories[index - 1], no_llm=True), remapped[index - 1])
              for index, task in enumerate(inputs, 1)]
     guard = deadline = None
     if policy_path is not None or approval is not None:
         try:
             if not policy_path or resume or (execute != (approval is not None)):
                 raise ValueError("Use --policy for preview, then --execute with --policy and --approve-scope.")
-            limits = policy.load(policy_path)
             fingerprint, executable = policy.scope(limits, steps, STEP_TIMEOUT)
             if not execute:
-                return _run(steps, as_json, launch, None, order, fingerprint=fingerprint)
+                return _run(steps, as_json, launch, None, order, fingerprint=fingerprint, parallel=parallel)
             if fingerprint != approval:
                 raise ValueError("Workflow scope changed. Review a new policy preview.")
             deadline = time.monotonic() + limits["max_seconds"]
@@ -121,15 +132,23 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
     if not execute:
         return _run(steps, as_json, launch, None, order)
     try:
-        with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, resume, reviewed) as wid:
+        with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, resume, reviewed,
+                                   parallel_scope=approval if parallel else None) as wid:
             print(f"Workflow {wid}", file=sys.stderr)
+            if parallel:
+                from jarvis_hub import scheduler
+                actual, state = scheduler.execute(wid, steps, limits, launch, STEP_TIMEOUT, guard, deadline)
+                _report(steps, as_json, wid, actual, state=state)
+                return 0 if state == "succeeded" else 1
             return _run(steps, as_json, launch, wid, order, guard=guard, deadline=deadline)
+    except KeyboardInterrupt:
+        return 130
     except (OSError, ValueError) as exc:
         print(f"Workflow checkpoint error. {exc}", file=sys.stderr)
         return 1
 
 
-def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None):
+def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None, parallel=False):
     if fingerprint and not as_json:
         print("Approval scope", fingerprint)
     execute = wid is not None
@@ -187,13 +206,19 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
         if step.status != "succeeded":
             code = 130 if step.status == "interrupted" else 1
 
+    _report(steps, as_json, wid, order, fingerprint=fingerprint, parallel=parallel)
+    return code
+
+
+def _report(steps, as_json, wid, order, *, fingerprint=None, state=None, parallel=False):
     if as_json:
-        print(json.dumps({**({"approval_scope": fingerprint} if fingerprint else {}),
-                          "version": 1, "workflow_id": wid, "preview": not execute,
-                          "execution_order": order or [step.number for step in steps],
+        order_field = "submission_order" if state else "topological_order" if parallel else "execution_order"
+        print(json.dumps({**({"state": state} if state else {}),
+                          **({"approval_scope": fingerprint} if fingerprint else {}),
+                          "version": 1, "workflow_id": wid, "preview": wid is None,
+                          order_field: order if order is not None else [step.number for step in steps],
                           "timeout_per_step": STEP_TIMEOUT,
                           "steps": [s.report() for s in steps]}, indent=2))
-    elif execute:
+    elif wid is not None:
         for step in steps:
             print(f"Step {step.number}  {step.status}  {step.task_id or ''}")
-    return code

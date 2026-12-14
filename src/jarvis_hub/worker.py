@@ -12,6 +12,7 @@ from pathlib import Path
 
 from jarvis_hub.dispatch import _clean_env, build_plan
 from jarvis_hub.router import analyze_task
+from jarvis_hub.workspace import workspace_lock
 
 
 def validate(request):
@@ -43,12 +44,20 @@ def run():
     plan, binding = validate(request)
     if binding != request["binding"]:
         return 4
+    with workspace_lock(plan.cwd) as target:
+        # The directory or executable may have changed during acquisition.
+        if validate(request)[1] != binding:
+            return 4
+        return _run_child(plan.argv, target, request["timeout"])
+
+
+def _run_child(argv, cwd, timeout):
     if select.select([0], [], [], 0)[0]:
         return 2
-    child = subprocess.Popen(plan.argv, cwd=plan.cwd, env=_clean_env({}),
+    child = subprocess.Popen(argv, cwd=cwd, env=_clean_env({}),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
-    deadline = time.monotonic() + request["timeout"]
+    deadline = time.monotonic() + timeout
     try:
         while True:
             left = deadline - time.monotonic()

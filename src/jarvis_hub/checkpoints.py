@@ -230,7 +230,7 @@ def _new_step(step):
 
 
 @contextmanager
-def execution(inputs, cwd, steps, timeout, resume, reviewed):
+def execution(inputs, cwd, steps, timeout, resume, reviewed, *, parallel_scope=None):
     wid = resume or str(uuid.uuid4())
     if resume is not None:
         with _store() as (rows, _):
@@ -240,6 +240,9 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
         with writer_lock(_lock_path(wid)):
             with _store(create=resume is None) as (rows, key):
                 binding = _digest(key, [wid, inputs, os.path.realpath(cwd), timeout])
+                if parallel_scope:
+                    # Prevent serial resume with a different workspace map.
+                    binding = _digest(key, [wid, "parallel", parallel_scope])
                 if resume is None:
                     if len(rows) == MAX_WORKFLOWS:
                         old = next((r for r in rows if r["state"] not in ACTIVE), None)
@@ -285,12 +288,12 @@ def execution(inputs, cwd, steps, timeout, resume, reviewed):
             _lock_path(wid).unlink(missing_ok=True)
 
 
-def checkpoint(wid, step, status, task_id=None):
+def checkpoint(wid, step, status, task_id=None, *, defer_terminal=False):
     with _store() as (rows, _):
         row = _find(rows, wid)
         saved = row["steps"][step.number - 1]
         if status in {"awaiting_approval", "running"} and row["state"] == "cancelling":
-            if status == "awaiting_approval":
+            if status == "awaiting_approval" and not defer_terminal:
                 row.update(state="cancelled", updated_at=_now())
             return False
         if any(row["steps"][dependency - 1]["status"] != "succeeded" for dependency in saved["depends_on"]):
@@ -307,6 +310,8 @@ def checkpoint(wid, step, status, task_id=None):
             task_id=task_id or step.task_id or saved["task_id"],
             platform=step.proposal.platform,
         )
+        if defer_terminal:
+            return row["state"] == "running"
         if status == "succeeded" and all(item["status"] == "succeeded" for item in row["steps"]):
             row["state"] = "succeeded"
         elif row["state"] == "cancelling":
@@ -314,6 +319,29 @@ def checkpoint(wid, step, status, task_id=None):
         elif status not in {"awaiting_approval", "running", "succeeded"}:
             row["state"] = status
         return row["state"] != "cancelled"
+
+
+def finish_parallel(wid):
+    """Only the coordinator publishes terminal state, after all workers exit."""
+    with _store() as (rows, _):
+        row = _find(rows, wid)
+        cancelled = row["state"] == "cancelling"
+        now = row["updated_at"] = _now()
+        for saved in row["steps"]:
+            if saved["status"] in {"planned", "awaiting_approval"}:
+                saved.update(status="cancelled" if cancelled else "blocked", finished_at=now)
+            elif saved["status"] == "running":
+                saved.update(status="interrupted", finished_at=now)
+        states = {s["status"] for s in row["steps"]}
+        if cancelled:
+            row["state"] = "cancelled"
+        elif states == {"succeeded"}:
+            row["state"] = "succeeded"
+        elif states & {"unknown", "interrupted"}:
+            row["state"] = "interrupted"
+        else:
+            row["state"] = "failed"
+        return row
 
 
 def register(sub):
@@ -339,6 +367,28 @@ def register(sub):
             action.add_argument("steps", nargs="+", help="all original steps, in order")
 
 
+def request_cancel(wid):
+    from jarvis_hub import tasks
+    with _store() as (rows, _):
+        row = _find(rows, wid)
+        if row["state"] not in ACTIVE:
+            return row
+        row.update(state="cancelling", updated_at=_now())
+        ids = [s["task_id"] for s in row["steps"] if s["status"] == "running" and s["task_id"]]
+    # Release the workflow lock before signalling tasks. A failed signal must
+    # not leave another child running without a cancellation request.
+    failed = False
+    for task_id in ids:
+        try:
+            if tasks.request_cancel(task_id) is None:
+                failed = True
+        except (OSError, ValueError):
+            failed = True
+    if failed:
+        raise ValueError("Some cancellation requests failed. Inspect task history and retry cancellation.")
+    return row
+
+
 def command(a, launch):
     from jarvis_hub.workflow import workflow
     if a.operation == "resume":
@@ -349,22 +399,11 @@ def command(a, launch):
     try:
         if a.operation == "watch":
             return watch(a.workflow_id)
-        cancel_task_ids = []
-        with _store() as (rows, _):
-            result = list(reversed(rows)) if a.operation == "list" else [_find(rows, a.workflow_id)]
-            if a.operation == "cancel" and result[0]["state"] == "running":
-                result[0].update(state="cancelling", updated_at=_now())
-                cancel_task_ids = [
-                    step["task_id"] for step in result[0]["steps"]
-                    if step["status"] == "running" and step["task_id"]
-                ]
-        if cancel_task_ids:
-            # Do not hold the workflow lock while requesting task cancellation:
-            # the executing workflow records task progress in the reverse order.
-            from jarvis_hub import tasks
-            for task_id in cancel_task_ids:
-                if tasks.request_cancel(task_id) is None:
-                    raise ValueError("Active workflow task record is missing; inspect task history.")
+        if a.operation == "cancel":
+            result = [request_cancel(a.workflow_id)]
+        else:
+            with _store() as (rows, _):
+                result = list(reversed(rows)) if a.operation == "list" else [_find(rows, a.workflow_id)]
         public = [{k: v for k, v in r.items() if k != "binding"} for r in result]
         if a.json or a.operation != "list":
             print(json.dumps(public if a.operation == "list" else public[0], indent=2))

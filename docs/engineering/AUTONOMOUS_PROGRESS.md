@@ -68,3 +68,17 @@ metrics.py, tests/test_metrics.py and METRICS.md. Initial combined run exposed
 a doctor renderer name collision. Aliased the metrics import and added an
 installed CLI smoke. Next integrate POSIX workspace locks and policy-v2
 parallel scheduling from codex/bounded-scheduler after their checks pass.
+
+## Phase 4 · codex/posix-dag
+
+Metrics PR #23 merged at cb0e49b after 303 Python tests, six Node tests and
+ten CI checks. Main run 49211681400 started. New workspace.py and scheduler.py
+coordinate POSIX launches across foreground dispatch and worker.py. Workflow,
+checkpoints and policy add version 2 explicit directories, priority and bounded
+DAG scheduling. The combined Linux suite passed 322 Python tests, including
+tests/test_scheduler.py and tests/test_workspace.py. See POLICY.md and
+WORKSPACE_LOCKS.md. No serial resume for parallel workflows. There are no
+expiring leases or guaranteed orphan cleanup after a hard kill. PR #18 remains
+open and should be reevaluated against this implementation before integration.
+Next add safe pre-launch contention retries, scoped deliverable verification
+and optional validated planning.
