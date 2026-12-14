@@ -393,3 +393,31 @@ def test_workflow_hydration_uses_one_snapshot(monkeypatch, legacy_workflows):
         monkeypatch.setattr(db, "_hydrate_workflow", concurrent_change)
         assert db.list_workflows(reader) == legacy_workflows
         assert not reader.in_transaction
+
+
+def test_wal_setup_retries_only_transient_contention(monkeypatch):
+    from unittest.mock import Mock
+    conn = Mock()
+    busy = sqlite3.OperationalError("database is locked")
+    cursor = Mock()
+    cursor.fetchone.return_value = ("wal",)
+    conn.execute.side_effect = [busy, busy, cursor]
+    delays = []
+    monkeypatch.setattr(db.time, "sleep", delays.append)
+    db._enable_wal(conn)
+    assert delays == [0.005, 0.01]
+    assert all(args.args == ("PRAGMA journal_mode = WAL",) for args in conn.execute.call_args_list)
+    conn.execute.side_effect = sqlite3.OperationalError("disk I/O error")
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O"):
+        db._enable_wal(conn)
+    assert len(delays) == 2
+
+
+def test_wal_setup_stops_at_deadline(monkeypatch):
+    from unittest.mock import Mock
+    conn = Mock()
+    conn.execute.side_effect = sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db.time, "monotonic", iter([0, 5]).__next__)
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        db._enable_wal(conn)
+    assert conn.execute.call_count == 1
