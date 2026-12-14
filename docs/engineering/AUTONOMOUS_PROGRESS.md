@@ -190,11 +190,15 @@ blocked until the disposable provider group exits. Focused workspace,
 supervisor and artifact suite passed 42 tests before the new hard-kill tests;
 workspace tests including both hard-kill cases pass 11. Full regression and
 cross-platform CI remain pending. This cannot guarantee containment if a
-provider closes inherited descriptors or detaches descendants. Next: run all
-checks, commit and PR; then assess bounded failover and verification-agent work.
+provider closes inherited descriptors or detaches descendants.
 
 Phase D local verification passed: 444 Python tests, six Node tests, compileall,
 wheel build, isolated wheel installation smoke and diff check. The post-merge
-main run for Phase A, 49221426204, completed successfully. Phase D changes are
-not yet committed or pushed; CI and Windows/macOS-specific behavior are not
-verified. Provider failover and independent reviewer agents remain unstarted.
+main run for Phase A, 49221426204, completed successfully. Phase D is committed
+as d9a0483 and published in [PR #29](https://github.com/Gaushik2008/Ecosystem/pull/29).
+Both CI runs 49222182597 and 49222187641 passed all 10 checks, including the
+Windows and macOS checkpoint jobs. Merge and post-merge main CI remain pending.
+Provider failover and independent reviewer agents remain unstarted. Failover
+cannot be enabled under the current policy, which only authorizes OpenJarvis
+and explicitly sets fallback false; new explicit policy and safe provider
+pinning support would be needed before implementing it.
