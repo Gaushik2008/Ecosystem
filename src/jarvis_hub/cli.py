@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import sys
 import time
 from dataclasses import asdict, replace
@@ -28,7 +29,31 @@ def _snippet(kind: str) -> str:
     raise SystemExit(f"unknown config target: {kind}")
 
 
-def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None, deadline=None, guard=None):
+def _dispatch(task_id, plan, timeout, deadline, guard, retries):
+    if guard is None:
+        return run_plan(plan, cwd=plan.cwd, timeout=timeout)
+    end = min(deadline, time.monotonic() + timeout)
+    attempt = 0
+    while True:
+        executable = guard()
+        remaining = end - time.monotonic()
+        if not executable or plan.cancelled() or remaining <= 0:
+            return RunResult(False, "", cancelled=True, error_code="cancelled")
+        pinned = replace(plan, argv=[executable, *plan.argv[1:]], cwd=os.path.realpath(plan.cwd))
+        result = run_plan(pinned, cwd=pinned.cwd, timeout=remaining)
+        # Only this internal error is known to precede Popen. Provider text
+        # and exit codes cannot request another launch.
+        if result.error_code != "workspace_busy" or attempt >= retries:
+            return result
+        delay = random.uniform(0.1, 0.2) * 2 ** attempt
+        if plan.cancelled() or time.monotonic() + delay >= end:
+            return result
+        attempt += 1
+        tasks.record_retry(task_id, attempt, delay)
+        time.sleep(delay)
+
+
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None, deadline=None, guard=None, retries=0):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout])
@@ -49,14 +74,7 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         tasks.transition(task_id, "approved", digest=digest)
         tasks.transition(task_id, "running", digest=digest)
         try:
-            if guard:
-                executable = guard()
-                if not executable:
-                    tasks.transition(task_id, "cancelled", digest=digest)
-                    return task_id, "cancelled", None
-                plan = replace(plan, argv=[executable, *plan.argv[1:]], cwd=os.path.realpath(plan.cwd))
-            remaining = timeout if deadline is None else min(timeout, deadline - time.monotonic())
-            result = run_plan(plan, cwd=plan.cwd, timeout=remaining)
+            result = _dispatch(task_id, plan, timeout, deadline, guard, retries)
         except KeyboardInterrupt:
             tasks.transition(task_id, "interrupted", digest=digest)
             return task_id, "interrupted", None
@@ -64,9 +82,10 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
             tasks.transition(task_id, "cancelled", digest=digest)
             return task_id, "cancelled", None
         if require_output and result.ok and not result.output.strip():
-            result = RunResult(False, "", "Empty response from runner.")
+            result = RunResult(False, "", "Empty response from runner.", error_code="invalid_output")
         state = "succeeded" if result.ok else "failed"
-        tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok))
+        tasks.transition(task_id, state, digest=digest, exit_code=int(not result.ok),
+                         failure_class=result.error_code)
         return task_id, state, result
 
 

@@ -33,3 +33,7 @@ Only known state and provider labels are emitted. Unrecognized labels are
 grouped under `other`. The report excludes payloads, approval records,
 identifiers, event details, workspace names and provider output. No metric
 history is stored separately.
+
+The retry_events count covers retained pre-launch contention retry decisions
+for retained tasks. Cancellation, budget expiry or policy changes can prevent a
+scheduled retry. The count does not measure provider executions.

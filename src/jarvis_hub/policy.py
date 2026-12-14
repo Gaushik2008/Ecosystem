@@ -33,7 +33,7 @@ def load(path):
     fields = {"providers", "categories", "directories", "network", "sensitivity", "fallback"}
     if isinstance(policy, dict) and policy.get("version") == 2:
         fields.update({"workspaces", "priorities", "provider_limit"})
-        limits.update(version=(2, 2), max_workers=(1, 4), provider_limit=(1, 4))
+        limits.update(version=(2, 2), max_workers=(1, 4), provider_limit=(1, 4), max_retries=(0, 3))
         dirs = policy.get("workspaces")
         ranks = policy.get("priorities")
         if (os.name != "posix" or not isinstance(dirs, list) or not 1 <= len(dirs) <= 5

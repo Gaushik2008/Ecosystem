@@ -33,7 +33,7 @@ def _collect(conn):
     workflows = _counts(checkpoints.WORKFLOW_STATES)
     steps = _counts(checkpoints.STEP_STATES)
     waits, durations = [], []
-    recoveries = 0
+    recoveries = retries = 0
     if conn is not None:
         conn.execute("BEGIN")
         version = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
@@ -51,12 +51,13 @@ def _collect(conn):
                 MAX(CASE WHEN e.category='claim' AND e.state='claimed' THEN e.created_ts END),
                 MAX(CASE WHEN e.category='state' AND e.state='running' THEN e.created_ts END),
                 MAX(CASE WHEN e.category='state' AND e.state=t.state THEN e.created_ts END),
-                SUM(CASE WHEN e.category='recovery' THEN 1 ELSE 0 END)
+                SUM(CASE WHEN e.category='recovery' THEN 1 ELSE 0 END),
+                SUM(CASE WHEN e.category='retry' THEN 1 ELSE 0 END)
             FROM tasks t LEFT JOIN runtime_events e
               ON e.entity_type='task' AND e.entity_id=t.id
             GROUP BY t.id
         """)
-        for kind, platform, state, queued, claimed, started, finished, recovered in rows:
+        for kind, platform, state, queued, claimed, started, finished, recovered, retried in rows:
             if kind not in tasks:
                 raise ValueError("Invalid task kind.")
             tasks[kind][_label(state, db.TASK_STATES)] += 1
@@ -68,6 +69,7 @@ def _collect(conn):
             if kind == "background":
                 _sample(waits, queued, claimed)
             recoveries += recovered
+            retries += retried
 
     for outcomes in providers.values():
         total = sum(outcomes.values())
@@ -76,7 +78,7 @@ def _collect(conn):
         "version": 1, "database_present": conn is not None,
         "tasks": tasks, "workflows": workflows, "workflow_steps": steps,
         "providers": providers, "queue_wait": _timing(waits),
-        "execution": _timing(durations), "task_recovery_events": recoveries,
+        "execution": _timing(durations), "task_recovery_events": recoveries, "retry_events": retries,
     }
 
 

@@ -62,7 +62,7 @@ def execute(wid, steps, limits, launch, timeout, guard, deadline):
         try:
             step.task_id, step.status, _ = launch(
                 step.proposal.plan, step.task, timeout, yes=True, require_output=True,
-                before_run=before_run, guard=guard, deadline=deadline)
+                before_run=before_run, guard=guard, deadline=deadline, retries=limits["max_retries"])
         except (ValueError, OSError):
             step.status = "unknown"
         record(step.status)
