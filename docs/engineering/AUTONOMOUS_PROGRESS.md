@@ -93,3 +93,11 @@ Tests cover successful acquisition, exhausted budget, revoked policy and refusal
 to replay ambiguous failures. No provider fallback or timeout replay. Next
 wire the trusted artifact checks into the same policy boundary and review
 the optional assisted planner.
+
+### Pre-launch recovery follow-up · codex/prelaunch-retries
+
+Main c7125a8 passed run 49211990624. PR #25 run 49212112895 exposed a
+supervisor restart race while a previous worker drained its process group.
+The replacement now checks workspace ownership before claiming queued work.
+Its worker still acquires the authoritative lock before launching. The new
+durable queue regression and original restart case both passed locally.

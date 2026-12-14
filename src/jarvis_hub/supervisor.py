@@ -18,6 +18,7 @@ from jarvis_hub import db, migrations
 from jarvis_hub.dispatch import _clean_env
 from jarvis_hub.storage import LockBusy, default_state_dir, writer_lock
 from jarvis_hub.worker import validate
+from jarvis_hub.workspace import workspace_lock
 
 ACTIVE = {"queued", "claimed", "running", "cancellation_requested"}
 EDGES = {
@@ -162,13 +163,27 @@ class Queue:
                 terminal = state.get(code, "interrupted")
                 db.transition_task(self.conn, key, terminal, exit_code=code)
         self._refresh()
-        row_map = {r["id"]: r for r in self.rows}
+        # A previous supervisor's worker may still be draining its process
+        # group. Keep unstarted work queued until ownership is available.
+        # The worker acquires the actual lock again before launching.
+        busy = []
+        if not self.stopping and len(self.active) < self.limit:
+            for cwd in {req["cwd"] for req in self.pending.values()}:
+                try:
+                    with workspace_lock(cwd):
+                        pass
+                except LockBusy:
+                    busy.append(Path(os.path.realpath(cwd)))
+                except (OSError, ValueError, RuntimeError):
+                    # Invalid or lost directories must reach worker validation
+                    # and become blocked, not stay queued indefinitely.
+                    continue
         worker_id = f"supervisor-{os.getpid()}"
         while not self.stopping and len(self.active) < self.limit:
             claimed = db.claim_next_queued_task(
                 self.conn,
                 worker_id,
-                busy_workspaces=tuple(self.workspaces.values()),
+                busy_workspaces=(*self.workspaces.values(), *busy),
                 in_memory_payloads=self.pending,
             )
             if claimed is None:
@@ -195,8 +210,7 @@ class Queue:
                     db.transition_task(self.conn, key, "blocked", worker_id=worker_id)
                 else:
                     raise
-        if row_map is not None:
-            self._refresh()
+        self._refresh()
 
     def handle(self, req):
         op = req["op"]
