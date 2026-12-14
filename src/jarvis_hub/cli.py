@@ -164,13 +164,13 @@ def main(argv=None) -> int:
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
     if a.cmd == "metrics":
-        from jarvis_hub.metrics import render, snapshot
+        from jarvis_hub.metrics import render as render_metrics, snapshot
         try:
             report = snapshot()
         except (OSError, ValueError):
             print("Execution metrics unavailable.", file=sys.stderr)
             return 1
-        print(json.dumps(report, indent=2) if a.json else render(report))
+        print(json.dumps(report, indent=2) if a.json else render_metrics(report))
         return 0
     if a.cmd == "workflows":
         return checkpoints.command(a, _foreground)
