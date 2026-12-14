@@ -197,8 +197,23 @@ wheel build, isolated wheel installation smoke and diff check. The post-merge
 main run for Phase A, 49221426204, completed successfully. Phase D is committed
 as d9a0483 and published in [PR #29](https://github.com/Gaushik2008/Ecosystem/pull/29).
 Both CI runs 49222182597 and 49222187641 passed all 10 checks, including the
-Windows and macOS checkpoint jobs. Merge and post-merge main CI remain pending.
-Provider failover and independent reviewer agents remain unstarted. Failover
-cannot be enabled under the current policy, which only authorizes OpenJarvis
-and explicitly sets fallback false; new explicit policy and safe provider
-pinning support would be needed before implementing it.
+Windows and macOS checkpoint jobs. PR #29 merged as
+9947b107858e93ee510abd25c26cf7840546920a; post-merge main CI 49222632809 passed.
+
+### Phase B implementation update · codex/policy-failover
+
+Version 3 workflow policies now require an explicit fallback provider allowlist
+and positive retry budget. The approval fingerprint binds provider plans,
+executable identities and fallback environment configuration. Only a
+`provider_unavailable` result known to precede process creation can trigger a
+fallback; policy capability/sensitivity checks, provider availability,
+cancellation, remaining deadline and durable failover events apply. Post-launch
+failure classes are never replayed. The final task provider is recorded for
+routing metrics. The feature currently supports compatible headless providers;
+the existing policy preview still requires an installed primary, so scope
+changes between preview and execute require a fresh approval.
+
+Verification: full Python suite 450 passed; Node suite 6 passed; compileall,
+wheel build, isolated wheel installation checks and diff check passed. Phase B is
+implemented on `codex/policy-failover`; commit, PR and CI are pending. Phase C
+independent verification agents remain pending.

@@ -106,7 +106,7 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         except (ValueError, OSError):
             print("Invalid workflow policy.", file=sys.stderr)
             return 2
-    parallel = limits is not None and limits["version"] == 2
+    parallel = limits is not None and limits["version"] >= 2
     steps = [Step(index, task, propose(task, directories[index - 1], no_llm=True), remapped[index - 1])
              for index, task in enumerate(inputs, 1)]
     if parallel and "artifacts" in limits:
@@ -130,7 +130,7 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
                     current = policy.scope(policy.load(policy_path), steps, STEP_TIMEOUT)
                 except (ValueError, OSError, RuntimeError):
                     return None
-                return executable if current == (approval, executable) and time.monotonic() < deadline else None
+                return current[1] if current[0] == approval and time.monotonic() < deadline else None
         except (ValueError, OSError, RuntimeError):
             print("Policy denied. Review the policy and exact workflow preview.", file=sys.stderr)
             return 2
@@ -145,7 +145,9 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
                 actual, state = scheduler.execute(wid, steps, limits, launch, STEP_TIMEOUT, guard, deadline)
                 _report(steps, as_json, wid, actual, state=state)
                 return 0 if state == "succeeded" else 1
-            return _run(steps, as_json, launch, wid, order, guard=guard, deadline=deadline)
+            return _run(steps, as_json, launch, wid, order, guard=guard, deadline=deadline,
+                        fallback_providers=limits.get("fallback_providers", ()) if limits else (),
+                        retry_budget=limits["max_retries"] if limits else 0)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError) as exc:
@@ -153,7 +155,8 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         return 1
 
 
-def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None, parallel=False):
+def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None,
+         parallel=False, fallback_providers=(), retry_budget=0):
     if fingerprint and not as_json:
         print("Approval scope", fingerprint)
     execute = wid is not None
@@ -194,7 +197,10 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
 
             options = {}
             if guard:
-                options = {"yes": True, "deadline": deadline, "guard": guard}
+                options = {"yes": True, "deadline": deadline, "guard": guard,
+                           "retries": retry_budget}
+                if fallback_providers:
+                    options.update(fallback_providers=fallback_providers, retry_budget=retry_budget)
             with db.connect(read_only=True) as conn:
                 task_input = step.task + artifacts.context_for_step(conn, wid, step)
             plan = p.plan if task_input == step.task else build_plan(p.platform, task_input, p.plan.cwd)

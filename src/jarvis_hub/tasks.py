@@ -115,7 +115,14 @@ def record_retry(task_id, attempt, delay):
                         detail={"retry": attempt, "delay_ms": round(delay * 1000)})
 
 
-def transition(task_id, state, *, digest=None, exit_code=None, failure_class=None, verification=None):
+def record_provider_failover(task_id, source, target, state):
+    with db.connect() as conn, db.transaction(conn):
+        db.record_event(conn, "task", task_id, "provider_failover", state=state,
+                        detail={"from": source, "to": target, "reason": "provider_unavailable"})
+
+
+def transition(task_id, state, *, digest=None, exit_code=None, failure_class=None, verification=None,
+               platform=None):
     if exit_code is not None and (type(exit_code) is not int or exit_code not in (0, 1)):
         raise ValueError("Invalid task exit code.")
     with db.connect() as conn:
@@ -133,6 +140,7 @@ def transition(task_id, state, *, digest=None, exit_code=None, failure_class=Non
             require_digest=(digest is not None or state in {"approved", "running"}),
             exit_code=exit_code,
             failure_class=failure_class,
+            platform=platform,
             verification=verification,
         )
         return _format_row(conn, updated)

@@ -160,3 +160,117 @@ def test_same_size_binary_change_requires_fresh_approval(configured, tmp_path, c
     os.utime(binary, ns=(stats.st_atime_ns, stats.st_mtime_ns))
     assert cli.main(args + ["--execute", "--approve-scope", approval]) == 2
     assert not calls
+
+
+def test_v3_failover_uses_only_approved_provider_after_prelaunch_unavailability(
+        configured, capsys, monkeypatch, tmp_path):
+    from jarvis_hub import tasks
+
+    args, path, _, _ = configured
+    for name in ("jarvis", "fcc-claude", "claude"):
+        binary = tmp_path / name
+        binary.write_text(f"#!{sys.executable}\nprint('fixture')\n")
+        binary.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr("jarvis_hub.stack.healthy", lambda *_: True)
+    policy = dict(version=3, max_workers=1, max_steps=2, max_seconds=240,
+                  max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "claude_code_fcc"],
+                  fallback_providers=["claude_code_fcc"], categories=["coding"],
+                  directories=[str(tmp_path.resolve())], workspaces=[str(tmp_path.resolve())] * 2,
+                  priorities=[0, 0], network="allow", sensitivity="public", fallback=True)
+    path.write_text(json.dumps(policy))
+    args[-2:] = ["implement code", "write tests"]
+    approval = preview(args, capsys)
+    calls = []
+
+    def execute(plan, **kwargs):
+        calls.append(plan.platform_id)
+        if len(calls) == 1:
+            return RunResult(False, "", error_code="provider_unavailable")
+        return RunResult(True, "completed")
+
+    monkeypatch.setattr(cli, "run_plan", execute)
+    assert cli.main(args + ["--execute", "--approve-scope", approval]) == 0
+    assert calls == ["openjarvis", "claude_code_fcc", "openjarvis"]
+    row = tasks.list_tasks()[1]
+    assert row["platform"] == "claude_code_fcc" and row["state"] == "succeeded"
+    with tasks.db.connect(read_only=True) as conn:
+        event = conn.execute("SELECT * FROM runtime_events WHERE category='provider_failover'").fetchone()
+    assert event and event["state"] == "attempted"
+
+
+@pytest.mark.parametrize("failure", ["task_failure", "execution_timeout", "unknown_failure"])
+def test_v3_never_fails_over_after_provider_launch(configured, capsys, monkeypatch, tmp_path, failure):
+    args, path, _, _ = configured
+    for name in ("jarvis", "fcc-claude", "claude"):
+        binary = tmp_path / name
+        binary.write_text(f"#!{sys.executable}\nprint('fixture')\n")
+        binary.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr("jarvis_hub.stack.healthy", lambda *_: True)
+    policy = dict(version=3, max_workers=1, max_steps=1, max_seconds=120,
+                  max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "claude_code_fcc"],
+                  fallback_providers=["claude_code_fcc"], categories=["coding"],
+                  directories=[str(tmp_path.resolve())], workspaces=[str(tmp_path.resolve())],
+                  priorities=[0], network="allow", sensitivity="public", fallback=True)
+    path.write_text(json.dumps(policy))
+    args[-2:] = ["implement code"]
+    approval = preview(args, capsys)
+    calls = []
+
+    def execute(plan, **kwargs):
+        calls.append(plan.platform_id)
+        return RunResult(False, "", error_code=failure)
+
+    monkeypatch.setattr(cli, "run_plan", execute)
+    assert cli.main(args + ["--execute", "--approve-scope", approval]) == 1
+    assert calls == ["openjarvis"]
+
+
+def test_v3_fallback_observes_cancellation_before_launch(configured, capsys, monkeypatch, tmp_path):
+    args, path, _, _ = configured
+    for name in ("jarvis", "fcc-claude", "claude"):
+        binary = tmp_path / name
+        binary.write_text(f"#!{sys.executable}\nprint('fixture')\n")
+        binary.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr("jarvis_hub.stack.healthy", lambda *_: True)
+    policy = dict(version=3, max_workers=1, max_steps=1, max_seconds=120,
+                  max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "claude_code_fcc"],
+                  fallback_providers=["claude_code_fcc"], categories=["coding"],
+                  directories=[str(tmp_path.resolve())], workspaces=[str(tmp_path.resolve())],
+                  priorities=[0], network="allow", sensitivity="public", fallback=True)
+    path.write_text(json.dumps(policy))
+    args[-2:] = ["implement code"]
+    approval = preview(args, capsys)
+    calls = []
+
+    def execute(plan, **kwargs):
+        calls.append(plan.platform_id)
+        plan.cancelled.__self__.touch()
+        return RunResult(False, "", error_code="provider_unavailable")
+
+    monkeypatch.setattr(cli, "run_plan", execute)
+    assert cli.main(args + ["--execute", "--approve-scope", approval]) == 1
+    assert calls == ["openjarvis"]
+
+
+def test_v3_fallback_requires_allowlist_membership_and_retry_budget(configured):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, fallback=True, fallback_providers=["claude_code_fcc"], max_retries=1,
+                  providers=["openjarvis"], max_workers=1, provider_limit=1,
+                  workspaces=[str(path.parent.resolve())] * 2, priorities=[0, 0])
+    path.write_text(json.dumps(policy))
+    with pytest.raises(ValueError, match="allowlist"):
+        execution_policy.load(path)
+    policy["providers"].append("claude_code_fcc")
+    policy["max_retries"] = 0
+    path.write_text(json.dumps(policy))
+    with pytest.raises(ValueError, match="retry budget"):
+        execution_policy.load(path)

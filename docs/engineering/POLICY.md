@@ -80,3 +80,20 @@ created. The controller uses randomized exponential delays starting at
 cancellation again before dispatch. No provider exit, timeout, stderr message
 or uncertain result triggers replay or fallback. A fresh operator invocation
 can still duplicate work. Inspect prior effects first.
+
+### Version 3 provider failover
+
+Version 3 keeps the version 2 workspace and concurrency rules. Its `providers`
+allowlist must include the primary and every fallback. `fallback_providers`
+names the explicit alternatives; `fallback` must be true exactly when that
+list is non-empty. A positive `max_retries` bounds fallback attempts.
+`config/failover-policy.json.example` shows the shape.
+
+The controller binds provider plans and executable identities into the reviewed
+scope. A fallback is attempted only when the runner classifies the primary as
+unavailable before process creation and the alternative is available and
+supports the task categories. It records provider_failover events and the final
+task provider. A process launch, timeout, rate limit, exit failure or unknown
+result is never replayed. Policies still require public tasks and allow network
+access; network isolation is unavailable. Review provider data handling before
+allowing external alternatives.

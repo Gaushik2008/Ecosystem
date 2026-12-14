@@ -530,6 +530,7 @@ def transition_task(
     exit_code: int | None = None,
     worker_id: str | None = None,
     failure_class: str | None = None,
+    platform: str | None = None,
     erase_payload: bool | None = None,
     verification: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -557,12 +558,13 @@ def transition_task(
         iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
         new_worker = worker_id if worker_id is not None else row["worker_id"]
         new_failure = failure_class if failure_class is not None else row["failure_class"]
+        new_platform = platform if platform is not None else row["platform"]
         cur = conn.execute(
             """UPDATE tasks
-               SET state = ?, exit_code = ?, worker_id = ?, failure_class = ?,
+               SET state = ?, exit_code = ?, worker_id = ?, failure_class = ?, platform = ?,
                    updated_at = ?, updated_ts = ?
                WHERE id = ? AND state = ?""",
-            (new_state, exit_code, new_worker, new_failure, iso, ts, tid, current),
+            (new_state, exit_code, new_worker, new_failure, new_platform, iso, ts, tid, current),
         )
         if cur.rowcount != 1:
             raise ValueError("Concurrent modification prevented task transition.")
