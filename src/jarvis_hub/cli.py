@@ -6,7 +6,8 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import asdict
+import time
+from dataclasses import asdict, replace
 
 from jarvis_hub import __version__, feedback, tasks
 from jarvis_hub.dispatch import LaunchPlan, RunResult, build_plan, run_plan
@@ -27,7 +28,7 @@ def _snippet(kind: str) -> str:
     raise SystemExit(f"unknown config target: {kind}")
 
 
-def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None):
+def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False, before_run=None, deadline=None, guard=None):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout])
@@ -48,7 +49,14 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
         tasks.transition(task_id, "approved", digest=digest)
         tasks.transition(task_id, "running", digest=digest)
         try:
-            result = run_plan(plan, cwd=plan.cwd, timeout=timeout)
+            if guard:
+                executable = guard()
+                if not executable:
+                    tasks.transition(task_id, "cancelled", digest=digest)
+                    return task_id, "cancelled", None
+                plan = replace(plan, argv=[executable, *plan.argv[1:]], cwd=os.path.realpath(plan.cwd))
+            remaining = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+            result = run_plan(plan, cwd=plan.cwd, timeout=remaining)
         except KeyboardInterrupt:
             tasks.transition(task_id, "interrupted", digest=digest)
             return task_id, "interrupted", None
@@ -110,6 +118,8 @@ def main(argv=None) -> int:
     workflow.add_argument("--cwd", default=os.getcwd())
     workflow.add_argument("--execute", action="store_true", help="prompt separately before each launch")
     workflow.add_argument("--json", action="store_true", help="print a versioned report on stdout")
+    workflow.add_argument("--policy", help="strict JSON policy for a serial OpenJarvis workflow")
+    workflow.add_argument("--approve-scope", help="explicitly authorize the fingerprint from policy preview")
     workflow.add_argument("--depends-on", action="append", metavar="STEP=PREREQUISITES",
                           help="declare 1-based dependencies, e.g. 3=1,2; custom declarations leave other steps independent")
 
@@ -185,7 +195,7 @@ def main(argv=None) -> int:
     if a.cmd == "workflow":
         from jarvis_hub.workflow import workflow
         return workflow(a.steps, a.cwd, execute=a.execute, as_json=a.json, launch=_foreground,
-                        dependencies=a.depends_on)
+                        dependencies=a.depends_on, policy_path=a.policy, approval=a.approve_scope)
     if a.cmd == "plan":
         plan = build_plan(a.platform, a.task, a.cwd)
         print(json.dumps(plan.to_dict(), indent=2) if a.json else plan.describe())
