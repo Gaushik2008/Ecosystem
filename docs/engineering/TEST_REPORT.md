@@ -203,3 +203,17 @@ from 9 to 0 in separate runs of 800 concurrent writes. The provider suite passed
 279 tests with the storage changes and 298 with the serial workflow policy.
 Six Node tests, compilation, wheel and isolated installation passed. Installed
 FCC passed the disposable health and version smoke without inference.
+
+## Secure review foundation · `codex/review-sandbox`
+
+- Focused review/provider/artifact/deterministic-verification suites: 87 passed.
+- Full Python suite: 469 passed; Freebuff Node suite: six passed.
+- `compileall`, `git diff --check`, wheel build and isolated wheel installation
+  smoke: passed.
+- Linux Bubblewrap regression probes verified read-only sealed artifacts,
+  workspace/Git/home and credential invisibility, blocked host loopback, runtime
+  and output bounds, and fail-closed behavior when isolation is unavailable.
+- Eight sandbox startup probes: median 12.13 ms, mean 12.06 ms. This measures
+  the disposable `/usr/bin/true` isolation probe only, not model-review latency.
+- No provider is wired to this runner; no model inference, workflow review
+  integration, Windows/macOS sandbox, or production verification was performed.

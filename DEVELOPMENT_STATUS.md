@@ -420,5 +420,16 @@ detached descendants; see docs/engineering/WORKSPACE_LOCKS.md.
 Version 3 CLI workflow policies now support explicitly listed headless provider
 fallbacks after a classified pre-launch `provider_unavailable` result. The
 reviewed fingerprint includes provider binaries and fallback environment
-configuration. This is in development; see docs/engineering/POLICY.md and
+configuration. PR #30 merged at `2f6ab17`; both PR CI runs and post-merge main
+CI run `49230399060` passed. See docs/engineering/POLICY.md and
 config/failover-policy.json.example. Post-launch failures are not replayed.
+
+### Independent review foundation (in development)
+
+The development branch adds authenticated review request construction, a
+Bubblewrap-based Linux read-only artifact sandbox, bounded subprocess output and
+runtime, and strict structured verdict parsing. It deliberately does not enable
+model review: no registered provider meets the contract, and the provider CLI
+credentials/network interfaces cannot yet be used inside the restricted
+environment. See docs/engineering/REVIEW_SANDBOX.md. Workflow/MCP policy
+integration and durable review outcomes remain pending.
