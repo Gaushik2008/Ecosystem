@@ -74,6 +74,12 @@ TOOLS = [
         "annotations": {"readOnlyHint": True},
     },
     {
+        "name": "execution_metrics",
+        "description": "Aggregate retained execution outcomes, workflow progress and timing. Read-only.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
         "name": "task_list",
         "description": "List safe foreground and background task history without changing task state.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -123,6 +129,15 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
                 return _text("Invalid status arguments.", True)
         except (OSError, ValueError):
             return _text("Supervisor state unavailable.", True)
+        return {**_text(json.dumps(result)), "structuredContent": result}
+    if name == "execution_metrics":
+        if args:
+            return _text("execution_metrics accepts no arguments.", True)
+        from jarvis_hub.metrics import snapshot
+        try:
+            result = snapshot()
+        except (OSError, ValueError):
+            return _text("Execution metrics unavailable.", True)
         return {**_text(json.dumps(result)), "structuredContent": result}
     if name == "task_list":
         if args:
