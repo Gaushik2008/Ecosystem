@@ -397,3 +397,14 @@ snapshots and first-open WAL contention. The [current checkpoint](docs/engineeri
 tracks subsequent implementation and integration. The registry and optional
 CLI workflow policy are documented in docs/engineering. Live inference,
 network isolation and production behavior remain unverified.
+
+### Multi-agent artifact context (development branch)
+
+PR #27 merge and post-merge CI run 49216342478 were verified green at
+2a7cfa320f8158df9244c8bd98097006cf7a9ccc. The development branch adds schema 2
+private SQLite artifact records, authenticated provenance, direct-dependency
+scope, sensitive-content and workspace ownership checks, a 64 KiB transfer
+limit, seven-day expiry, cleanup on workflow creation/pruning, and escaped JSON
+context for approved dependent steps. This is POSIX-only and remains subject
+to language-model prompt injection despite the untrusted-data boundary. See
+docs/engineering/ARTIFACTS.md. Changes are not yet integrated or CI-verified.

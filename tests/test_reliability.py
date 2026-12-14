@@ -50,5 +50,6 @@ def test_cli_and_corrupt_history(monkeypatch, capsys):
     assert cli.main(["recommend", "--use-history", "--json", "implement code"]) == 0
     assert "retained outcomes" in json.dumps(json.loads(capsys.readouterr().out))
     with db.connect() as conn:
-        conn.execute("UPDATE schema_migrations SET version=99")
+        conn.execute("UPDATE schema_migrations SET version=? WHERE version=?",
+                     (db.SCHEMA_VERSION + 1, db.SCHEMA_VERSION))
     assert score(True).score == score(False).score

@@ -81,7 +81,8 @@ def test_metrics_never_publish_untrusted_labels_or_private_data(tmp_path):
 def test_unreadable_or_incompatible_metrics_fail_closed(future, capsys):
     if future:
         with db.connect() as conn:
-            conn.execute("UPDATE schema_migrations SET version=?", (db.SCHEMA_VERSION + 1,))
+            conn.execute("UPDATE schema_migrations SET version=? WHERE version=?",
+                         (db.SCHEMA_VERSION + 1, db.SCHEMA_VERSION))
     else:
         db.db_path().write_bytes(b"private")
         db.db_path().chmod(0o600)

@@ -133,3 +133,45 @@ Python tests, six Node tests, compileall, and diff checks. Next run packaging,
 push this branch, open a PR, and monitor CI. Assisted replanning, context/artifact
 sharing between agents, provider failover, automatic reviewers, and orphan
 process containment remain open objectives.
+
+## Next autonomous phase · confirmed integration
+
+Verified origin/main at 2a7cfa320f8158df9244c8bd98097006cf7a9ccc. PR #27 is
+merged and post-merge run 49216342478 passed. PR #26 and its CI are reflected
+in main. Working branch codex/context-artifacts is based on origin/main. The
+checkout had a pre-existing checkpoint edit; it was retained while continuing.
+
+Next implement Phase A as a small persistent artifact registry. Store artifact
+provenance, digest, size and workflow/producer identity in SQLite. Authenticate
+references with the existing workflow approval binding, and enforce producer
+step dependency before access. Reuse expected-artifact verification and POSIX
+workspace locks. Add retention cleanup tied to workflow pruning. Do not copy
+arbitrary provider output into prompts without explicit dependency-scoped
+reference and bounded untrusted-data framing. Phases B–D remain pending. Existing
+limitations include POSIX-only workspace locking and possible orphan provider
+processes after a hard kill.
+
+### Phase A implementation update · codex/context-artifacts
+
+PR #27 and post-merge run 49216342478 verified green at
+2a7cfa320f8158df9244c8bd98097006cf7a9ccc. Implementation adds schema v2
+`workflow_artifacts`, with private SQLite payloads, SHA-256, an HMAC binding
+workflow/producer/consumer/provider identity, 64 KiB maximum size and seven-day
+expiry. Only verified UTF-8 output can be shared with direct dependent steps;
+producer and consumer sensitivity checks, credential-like content checks,
+current-user workspace/file ownership, symlink-safe reads, hash revalidation,
+and JSON escaped untrusted-data framing are enforced. Expired rows are cleaned
+when creating a workflow; workflow pruning cascades artifact removal. This
+does not guarantee that a model will ignore all malicious artifact content.
+
+Files changed: db.py, verification.py, new artifacts.py, workflow.py,
+scheduler.py, test_artifacts.py, test_policy.py, test_metrics.py,
+test_reliability.py, ARTIFACTS.md, architecture, README, DEVELOPMENT_STATUS
+and this checkpoint. Final local verification passed: 442 Python tests, six
+Node tests, compileall, wheel build, isolated wheel installation checks and
+diff check. Two existing future-schema test fixtures were updated to change
+only the latest version row after schema v2 made version uniqueness relevant.
+A focused run caught the initial token-MAC comparison error; it was fixed and
+covered. Branch is not yet committed or pushed. Next: commit/push and open PR,
+then continue safe provider failover only if explicit policy support can be
+added without relaxing current default restrictions. Phases C/D remain.
