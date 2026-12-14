@@ -31,6 +31,16 @@ def load(path):
     limits = {"version": (1, 1), "max_steps": (1, 5), "max_seconds": (1, 600),
               "max_workers": (1, 1), "max_retries": (0, 0)}
     fields = {"providers", "categories", "directories", "network", "sensitivity", "fallback"}
+    if isinstance(policy, dict) and policy.get("version") == 2:
+        fields.update({"workspaces", "priorities", "provider_limit"})
+        limits.update(version=(2, 2), max_workers=(1, 4), provider_limit=(1, 4))
+        dirs = policy.get("workspaces")
+        ranks = policy.get("priorities")
+        if (os.name != "posix" or not isinstance(dirs, list) or not 1 <= len(dirs) <= 5
+                or not all(isinstance(d, str) and d for d in dirs)
+                or not isinstance(ranks, list) or len(ranks) != len(dirs)
+                or any(type(i) is not int or not 0 <= i <= 9 for i in ranks)):
+            raise ValueError("Invalid parallel workflow configuration.")
     if not isinstance(policy, dict) or set(policy) != fields | limits.keys():
         raise ValueError("Missing or unknown policy field.")
     for key, (low, high) in limits.items():
@@ -46,6 +56,8 @@ def load(path):
         raise ValueError("Unsupported workflow policy. Network isolation is unavailable.")
     if any(not os.path.isabs(d) or os.path.realpath(d) != d for d in policy["directories"]):
         raise ValueError("Policy directories must be canonical absolute paths.")
+    if policy["version"] == 2 and any(d not in policy["directories"] for d in policy["workspaces"]):
+        raise ValueError("Unapproved workspace.")
     return policy
 
 
