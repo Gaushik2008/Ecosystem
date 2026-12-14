@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -25,10 +26,13 @@ def workspaces(tmp_path, monkeypatch):
     sibling.mkdir()
     binary = tmp_path / "jarvis"
     binary.write_text(f"""#!{sys.executable}
-import sys, time
+import os, sys, time
 from pathlib import Path
 Path('called').touch()
 if sys.argv[-1] == 'wait':
+    time.sleep(20)
+if sys.argv[-1] == 'orphan':
+    Path('provider.pid').write_text(str(os.getpid()))
     time.sleep(20)
 print('ok')
 """)
@@ -68,8 +72,8 @@ def test_foreground_conflict_prevents_cli_and_mcp_launch(workspaces, capsys):
     assert run_plan(plan, timeout=5).ok
 
 
-def _worker(cwd):
-    request = dict(approve=True, platform="openjarvis", cwd=str(cwd), task="wait", timeout=10)
+def _worker(cwd, task="wait"):
+    request = dict(approve=True, platform="openjarvis", cwd=str(cwd), task=task, timeout=30)
     request["binding"] = worker.validate(request)[1]
     proc = subprocess.Popen(supervisor._module("worker"), stdin=subprocess.PIPE)
     proc.stdin.write(json.dumps(request).encode() + b"\n")
@@ -159,3 +163,46 @@ def test_cancellation_during_lock_prevents_launch(workspaces):
     plan.cancelled = lambda: next(checks, True)
     assert run_plan(plan).cancelled
     assert not (parent / "called").exists()
+
+
+@pytest.mark.parametrize("launcher", ["foreground", "worker"])
+def test_hard_killed_launcher_keeps_workspace_excluded_until_provider_exits(
+        workspaces, tmp_path, monkeypatch, launcher):
+    parent, _, _ = workspaces
+    plan = build_plan("openjarvis", "orphan", str(parent))
+    if launcher == "worker":
+        proc = _worker(parent, "orphan")
+    else:
+        source = str(Path(__file__).resolve().parents[1] / "src")
+        code = (f"import sys; sys.path.insert(0, {source!r}); "
+                "from jarvis_hub.dispatch import build_plan, run_plan; "
+                f"run_plan(build_plan('openjarvis', 'orphan', {str(parent)!r}), timeout=30)")
+        proc = subprocess.Popen([sys.executable, "-c", code], cwd=parent)
+    provider_pid = None
+    try:
+        deadline = time.monotonic() + 5
+        pidfile = parent / "provider.pid"
+        while not pidfile.exists():
+            assert proc.poll() is None and time.monotonic() < deadline
+            time.sleep(0.01)
+        provider_pid = int(pidfile.read_text())
+        proc.kill()
+        proc.wait(timeout=5)
+        assert run_plan(plan).error_code == "workspace_busy"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        if provider_pid is not None:
+            try:
+                os.killpg(provider_pid, 9)
+            except ProcessLookupError:
+                pass
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            with workspace_lock(parent):
+                break
+        except LockBusy:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)

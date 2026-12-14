@@ -405,6 +405,14 @@ PR #27 merge and post-merge CI run 49216342478 were verified green at
 private SQLite artifact records, authenticated provenance, direct-dependency
 scope, sensitive-content and workspace ownership checks, a 64 KiB transfer
 limit, seven-day expiry, cleanup on workflow creation/pruning, and escaped JSON
-context for approved dependent steps. This is POSIX-only and remains subject
-to language-model prompt injection despite the untrusted-data boundary. See
-docs/engineering/ARTIFACTS.md. Changes are not yet integrated or CI-verified.
+context for approved dependent steps. PR #28 merged as
+9c93cba36f3dbb1a4dd542deb34296dd4a995c5c; both PR runs and post-merge main CI
+passed. This is POSIX-only and remains subject to language-model prompt
+injection despite the untrusted-data boundary. See
+docs/engineering/ARTIFACTS.md.
+
+POSIX workspace lock descriptors are inherited by direct provider processes
+launched through foreground and supervised paths. This keeps cooperating
+launchers excluded if their immediate launcher is hard-killed, until the
+provider exits. It cannot cover providers that close the descriptor or
+detached descendants; see docs/engineering/WORKSPACE_LOCKS.md.

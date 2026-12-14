@@ -16,9 +16,16 @@ new submission.
 
 Lock files under `workspace-locks/` are empty, named by filesystem device and
 inode, and retained for reuse. Removing them while processes are alive can
-break mutual exclusion. The OS releases advisory locks when their owner
-exits, even on a crash. A released lock alone cannot establish whether an
-orphaned provider is still running or has modified files.
+break mutual exclusion. On POSIX the lock descriptors are inherited by the
+provider process, so a hard-killed foreground launcher or worker does not
+release workspace exclusion while that provider remains alive. Normal timeout
+and cancellation still terminate the provider process group.
+
+This is best-effort crash containment, not a sandbox or a guarantee across
+every provider: a provider can close inherited descriptors, and descendants
+that deliberately detach may outlive it without the lock. Once the last holder
+exits, the OS releases the advisory lock; prior side effects may still require
+inspection. Never remove lock files while any cooperating process may use them.
 
 This coordination applies to cooperating Hub processes on a local filesystem
 with working flock support and a common trusted state directory. It cannot
