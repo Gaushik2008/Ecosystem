@@ -104,6 +104,7 @@ def main(argv=None) -> int:
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
     r.add_argument("--json", action="store_true")
+    r.add_argument("--use-history", action="store_true", help="consider retained execution outcomes")
     r.add_argument("--no-feedback", action="store_true", help="ignore local routing feedback")
     g = r.add_mutually_exclusive_group()
     g.add_argument("--llm", action="store_true", help="read the task with the LLM classifier (needs JARVIS_HUB_LLM_URL)")
@@ -219,7 +220,7 @@ def main(argv=None) -> int:
     if a.cmd == "recommend":
         rec = recommend(a.task, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
                         use_llm=True if a.llm else (False if a.no_llm else None),
-                        use_feedback=not a.no_feedback)
+                        use_feedback=not a.no_feedback, use_history=a.use_history)
         print(json.dumps(rec.to_dict(), indent=2) if a.json else rec.render(top_n=a.top))
         return 0
     if a.cmd == "delegate":

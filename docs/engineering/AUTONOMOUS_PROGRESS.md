@@ -120,3 +120,16 @@ Next run GitHub checks for this branch. Routing reliability aggregation is
 implemented and tests pass in codex/reliability-routing, but is not yet integrated
 into this branch. Multi-agent artifact transfer, reviewer verification,
 provider fallback and crash-safe orphan leases remain incomplete.
+
+## Phase 9 slice · codex/reliability-routing-v2
+
+PR #26 merged as 77bdaaf. Its two CI runs 49215284419 and 49215291494 passed.
+The current branch adds opt-in `recommend --use-history`, based on retained,
+classified task outcomes. A minimum of three outcomes and a five point maximum
+limit influence. Sensitive requests and unavailable providers skip adjustment.
+Read-only metrics include measurable duration, retry count, and verification
+rate. No cost or resource usage is estimated. The full Linux suite passed 429
+Python tests, six Node tests, compileall, and diff checks. Next run packaging,
+push this branch, open a PR, and monitor CI. Assisted replanning, context/artifact
+sharing between agents, provider failover, automatic reviewers, and orphan
+process containment remain open objectives.

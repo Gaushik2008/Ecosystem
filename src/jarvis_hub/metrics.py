@@ -30,6 +30,7 @@ def _sample(samples, start, end):
 def _collect(conn):
     tasks = {kind: _counts(db.TASK_STATES) for kind in ("foreground", "background")}
     providers = {}
+    reliability = {}
     workflows = _counts(checkpoints.WORKFLOW_STATES)
     steps = _counts(checkpoints.STEP_STATES)
     waits, durations = [], []
@@ -62,12 +63,16 @@ def _collect(conn):
                 MAX(CASE WHEN e.category='state' AND e.state='running' THEN e.created_ts END),
                 MAX(CASE WHEN e.category='state' AND e.state=t.state THEN e.created_ts END),
                 SUM(CASE WHEN e.category='recovery' THEN 1 ELSE 0 END),
-                SUM(CASE WHEN e.category='retry' THEN 1 ELSE 0 END)
+                SUM(CASE WHEN e.category='retry' THEN 1 ELSE 0 END),
+                t.failure_class,
+                MAX(CASE WHEN e.category='verification' AND e.state='passed' THEN 1 ELSE 0 END),
+                MAX(CASE WHEN e.category='verification' AND e.state='failed' THEN 1 ELSE 0 END)
             FROM tasks t LEFT JOIN runtime_events e
               ON e.entity_type='task' AND e.entity_id=t.id
             GROUP BY t.id
         """)
-        for kind, platform, state, queued, claimed, started, finished, recovered, retried in rows:
+        for (kind, platform, state, queued, claimed, started, finished, recovered, retried,
+             failure, passed, failed) in rows:
             if kind not in tasks:
                 raise ValueError("Invalid task kind.")
             tasks[kind][_label(state, db.TASK_STATES)] += 1
@@ -76,18 +81,38 @@ def _collect(conn):
             if state in outcomes:
                 outcomes[state] += 1
                 _sample(durations, started, finished)
+            stats = reliability.setdefault(provider, {
+                "successes": 0, "failures": 0, "retries": 0,
+                "verification_passed": 0, "verification_failed": 0, "durations": []})
+            stats["retries"] += retried
+            stats["verification_passed"] += passed
+            stats["verification_failed"] += failed
+            # Require recorded start and finish. Exclude pre-launch failures
+            # explicitly classified by the dispatcher. Older unclassified failures count.
+            if started is not None and finished is not None:
+                if state == "succeeded":
+                    stats["successes"] += 1
+                    _sample(stats["durations"], started, finished)
+                elif state == "timed_out" or (state == "failed" and failure in {None,
+                        "execution_timeout", "task_failure", "invalid_output", "verification_failed"}):
+                    stats["failures"] += 1
+                    _sample(stats["durations"], started, finished)
             if kind == "background":
                 _sample(waits, queued, claimed)
             recoveries += recovered
             retries += retried
 
+    for stats in reliability.values():
+        stats["duration"] = _timing(stats.pop("durations"))
+        checks = stats["verification_passed"] + stats["verification_failed"]
+        stats["verification_rate"] = round(stats["verification_passed"] / checks, 4) if checks else None
     for outcomes in providers.values():
         total = sum(outcomes.values())
         outcomes["success_rate"] = round(outcomes["succeeded"] / total, 4) if total else None
     return {
         "version": 1, "database_present": conn is not None,
         "tasks": tasks, "workflows": workflows, "workflow_steps": steps,
-        "verification": verified,
+        "verification": verified, "reliability": reliability,
         "providers": providers, "queue_wait": _timing(waits),
         "execution": _timing(durations), "task_recovery_events": recoveries, "retry_events": retries,
     }
