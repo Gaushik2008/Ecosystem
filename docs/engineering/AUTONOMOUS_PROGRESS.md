@@ -233,3 +233,37 @@ when an expected artifact is configured. Next exact action: define and verify a
 read-only provider execution boundary (including workspace and network access)
 before adding reviewer verdicts or allowing them to gate completion. Do not treat
 provider success as independently verified when no deterministic check ran.
+
+### Phase C security foundation · codex/review-sandbox
+
+Recovered local checkpoint commit `6574b9a` on a new branch based on verified
+origin/main `2f6ab17ed025c04998232e39fb6bd85ccc09dc9b`; the divergent local
+`main` remains untouched. Post-merge main CI `49230399060` is green. No provider
+adapter exposes review capabilities, so model review remains fail-closed and
+cannot affect workflow completion.
+
+Added `review.py` to construct bounded requests from authenticated direct-
+dependency artifacts, re-resolve them before staging, verify provenance and
+hashes, keep artifact references local, and parse strict identity/hash-bound
+verdict JSON with exact artifact quote evidence. The Linux runner uses sealed
+memory-backed input files mounted read-only by descriptor, Bubblewrap user/PID/
+network/IPC/UTS namespaces, cleared environments, read-only runtime mounts,
+resource limits and bounded output/time. Host probes and regression tests
+verified hidden workspace/Git/home paths and credentials, blocked host loopback,
+read-only staged artifacts, sealed inputs, timeout/output limits and unsupported
+platform behavior. No workflow/MCP stage or durable verdict persistence exists.
+
+Verification on this Linux host: focused review/provider/artifact/verification
+suite 87 passed; full Python suite 469 passed; Freebuff Node suite six passed;
+compileall and `git diff --check` passed; wheel build and isolated install smoke
+passed. The focused sandbox suite passed all 19 tests without skips. Eight
+disposable sandbox startup probes measured median 12.13 ms and mean 12.06 ms.
+No provider/model execution was attempted. CI and PR are pending.
+Docker daemon access is unavailable. Windows/macOS fail closed; Linux without
+working Bubblewrap namespaces, `prlimit` or sealed memfd also fails closed.
+
+Current branch: `codex/review-sandbox`. Full staged diff reviewed and final
+Python, Node, compile, packaging/install and whitespace checks passed. Next:
+commit and publish a PR, monitor CI, then continue with a verified adapter that
+actually invokes the sandbox, policy-bound workflow integration and persisted
+review evidence. Do not claim Phase C complete.

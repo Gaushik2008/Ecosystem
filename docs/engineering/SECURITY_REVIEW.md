@@ -40,6 +40,28 @@ metadata. They omit bindings and task input, never launch or cancel work, and
 do not persist their stale-owner observation. Tool schemas reject extra
 arguments.
 
+## Independent review sandbox (development foundation)
+
+`review.py` resolves authenticated workflow artifacts, verifies them again when
+staging, seals the bounded inputs in memory-backed files and mounts those files
+read-only by descriptor. It executes only inside Linux
+user/PID/network/IPC/UTS namespaces when Bubblewrap and `prlimit` pass an actual
+runtime probe. Host home, Git metadata, source
+workspace, environment credentials and host loopback are not mounted or
+available to the sandboxed process. Output, wall time, tmpfs, and per-process
+resource use are bounded. Regression tests exercise these boundaries on the
+development host.
+
+No provider is registered as a secure reviewer, and no workflow completion
+state depends on an AI verdict. Provider CLIs are not run unrestricted as a
+fallback. The sandbox does not restrict which binaries the reviewer can execute
+inside its namespace, has no aggregate cgroup resource budget, and relies on
+the host kernel and Bubblewrap. Windows/macOS and Linux hosts without working
+user/network namespaces are unsupported and fail closed. Verdict evidence is
+limited to exact quotes from verified artifacts; this checks provenance, not
+reasoning truth. Full threat model and test claims are in
+[REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).
+
 MCP `task_list` returns foreground/background task metadata only. It omits the
 approval digest and raw prompt, rejects nonempty arguments, and does not write
 stale-run recovery status. Ownership can be reported as `ownership_unverified`

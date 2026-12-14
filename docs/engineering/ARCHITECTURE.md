@@ -107,3 +107,10 @@ untrusted context block. See [ARTIFACTS.md](ARTIFACTS.md).
 The runner handles subprocesses and timing. The optional [workflow policy](POLICY.md)
 checks complete step graphs before dispatch. Provider output never supplies
 permissions or commands to that policy.
+
+Independent review foundations live in `review.py`: requests reauthenticate
+dependency-scoped artifact references, stage generated-name-only copies, and
+validate bounded verdict JSON. On Linux, Bubblewrap and `prlimit` isolate the
+review process from the source workspace and network. The provider registry
+currently has no secure review adapter, so model review remains unavailable and
+does not participate in workflow completion. See [REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).
