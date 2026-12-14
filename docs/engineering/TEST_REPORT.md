@@ -217,3 +217,6 @@ FCC passed the disposable health and version smoke without inference.
   the disposable `/usr/bin/true` isolation probe only, not model-review latency.
 - No provider is wired to this runner; no model inference, workflow review
   integration, Windows/macOS sandbox, or production verification was performed.
+- PR #31 passed all ten configured checks in runs `49250842485` and
+  `49250885682`, then merged at `023a708686b461b049cc267cc9e1edba1ca6b180`.
+  Post-merge main run `49251206343` passed.

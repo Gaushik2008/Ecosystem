@@ -424,9 +424,11 @@ configuration. PR #30 merged at `2f6ab17`; both PR CI runs and post-merge main
 CI run `49230399060` passed. See docs/engineering/POLICY.md and
 config/failover-policy.json.example. Post-launch failures are not replayed.
 
-### Independent review foundation (in development)
+### Independent review foundation (merged; integration pending)
 
-The development branch adds authenticated review request construction, a
+PR #31 merged at `023a708` after all ten checks passed in both PR CI runs
+`49250842485` and `49250885682`. Post-merge main CI run `49251206343` passed.
+The implementation adds authenticated review request construction, a
 Bubblewrap-based Linux read-only artifact sandbox, bounded subprocess output and
 runtime, and strict structured verdict parsing. It deliberately does not enable
 model review: no registered provider meets the contract, and the provider CLI
