@@ -495,3 +495,16 @@ def test_foreground_cancel_from_second_terminal_without_daemon(client, tmp_path)
         assert owner.returncode == 1
         assert hub("tasks", "cancel", row["id"])["state"] == "cancelled"
         assert not hub("supervisor", "status")["running"]
+
+
+def test_durable_task_stays_queued_while_previous_worker_drains(hub, tmp_path, monkeypatch):
+    from jarvis_hub.workspace import workspace_lock
+
+    monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path / "state"))
+    with workspace_lock(tmp_path):
+        tid = submit(hub, "compare available tools", durable=True)
+        for _ in range(3):
+            assert hub("tasks", "show", tid)["state"] == "queued"
+        assert not (tmp_path / "calls").exists()
+    eventually(lambda: hub("tasks", "show", tid)["state"], "succeeded")
+    assert (tmp_path / "calls").read_text().splitlines() == ["started"]

@@ -82,3 +82,22 @@ expiring leases or guaranteed orphan cleanup after a hard kill. PR #18 remains
 open and should be reevaluated against this implementation before integration.
 Next add safe pre-launch contention retries, scoped deliverable verification
 and optional validated planning.
+
+## Phase 5 slice · codex/contention-retries
+
+[PR #24](https://github.com/Gaushik2008/Ecosystem/pull/24) merged as c7125a8
+after ten checks. Main run 49211990624 started. Version 2 policy, scheduler,
+CLI, tasks and metrics now support up to three randomized exponential retries
+per step exclusively when the workspace was busy before process creation.
+Tests cover successful acquisition, exhausted budget, revoked policy and refusal
+to replay ambiguous failures. No provider fallback or timeout replay. Next
+wire the trusted artifact checks into the same policy boundary and review
+the optional assisted planner.
+
+### Pre-launch recovery follow-up · codex/prelaunch-retries
+
+Main c7125a8 passed run 49211990624. PR #25 run 49212112895 exposed a
+supervisor restart race while a previous worker drained its process group.
+The replacement now checks workspace ownership before claiming queued work.
+Its worker still acquires the authoritative lock before launching. The new
+durable queue regression and original restart case both passed locally.

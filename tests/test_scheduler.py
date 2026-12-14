@@ -221,3 +221,54 @@ def test_marker_failure_does_not_prevent_other_signals(graph, monkeypatch):
 
     monkeypatch.setattr(tasks, "request_cancel", signal)
     run(runner, 1)
+
+
+@pytest.mark.parametrize("failure,expected", [
+    ("workspace_busy", 3), ("task_failure", 1), ("execution_timeout", 1),
+    ("unknown_failure", 1), ("provider_unavailable", 1),
+])
+def test_retries_only_prelaunch_conflict(graph, monkeypatch, failure, expected):
+    from jarvis_hub import db, metrics
+    run, _ = graph
+    calls = []
+    monkeypatch.setattr(cli.random, "uniform", lambda *_: 0.1)
+
+    def runner(plan, **kwargs):
+        calls.append(plan.argv[-1])
+        return RunResult(False, "workspace_busy", error_code=failure)
+
+    report = run(runner, 1, provider_limit=1, max_retries=2)
+    assert calls == ["implement b"] * expected
+    assert metrics.snapshot()["retry_events"] == expected - 1
+    with db.connect(read_only=True) as conn:
+        tid = report["steps"][1]["task_id"]
+        assert db.get_task(conn, tid)["failure_class"] == failure
+        rows = conn.execute("SELECT detail_json FROM runtime_events WHERE category='retry' ORDER BY id")
+        assert [json.loads(r[0])["delay_ms"] for r in rows] == [100, 200][:expected - 1]
+
+
+def test_retries_stop_on_policy_revocation(graph, tmp_path):
+    run, _ = graph
+    calls = []
+
+    def runner(plan, **kwargs):
+        calls.append(plan.argv[-1])
+        (tmp_path / "policy.json").unlink()
+        return RunResult(False, "", error_code="workspace_busy")
+
+    run(runner, 1, provider_limit=1, max_retries=2)
+    assert calls == ["implement b"]
+
+
+def test_retry_then_success_preserves_dependencies(graph):
+    run, _ = graph
+    calls = []
+
+    def runner(plan, **kwargs):
+        calls.append(plan.argv[-1][-1])
+        if len(calls) == 1:
+            return RunResult(False, "", error_code="workspace_busy")
+        return RunResult(True, "done")
+
+    run(runner, provider_limit=1, max_retries=1)
+    assert calls == ["b", "b", "a", "c"]

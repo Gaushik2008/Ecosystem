@@ -70,3 +70,13 @@ may leave a provider running after its locks release. Workflow status reflects
 process outcomes and nonempty responses, without independent validation of
 the resulting files. Dependencies impose ordering only. They do not transfer
 provider responses or changes across directories.
+
+### Version 2 contention retries
+
+Set max_retries from 0 to 3 per step. Zero disables retries. The only retry
+case is a POSIX workspace lock conflict before any provider process was
+created. The controller uses randomized exponential delays starting at
+100–200 ms and keeps the original step deadline. It checks the policy and
+cancellation again before dispatch. No provider exit, timeout, stderr message
+or uncertain result triggers replay or fallback. A fresh operator invocation
+can still duplicate work. Inspect prior effects first.

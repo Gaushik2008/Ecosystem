@@ -111,7 +111,13 @@ def create(platform, argv, cwd, task, parameters=None, *, task_id=None):
     return task_id, digest
 
 
-def transition(task_id, state, *, digest=None, exit_code=None):
+def record_retry(task_id, attempt, delay):
+    with db.connect() as conn, db.transaction(conn):
+        db.record_event(conn, "task", task_id, "retry", state="workspace_busy",
+                        detail={"retry": attempt, "delay_ms": round(delay * 1000)})
+
+
+def transition(task_id, state, *, digest=None, exit_code=None, failure_class=None):
     if exit_code is not None and (type(exit_code) is not int or exit_code not in (0, 1)):
         raise ValueError("Invalid task exit code.")
     with db.connect() as conn:
@@ -128,6 +134,7 @@ def transition(task_id, state, *, digest=None, exit_code=None):
             expected_digest=digest,
             require_digest=(digest is not None or state in {"approved", "running"}),
             exit_code=exit_code,
+            failure_class=failure_class,
         )
         return _format_row(conn, updated)
 
