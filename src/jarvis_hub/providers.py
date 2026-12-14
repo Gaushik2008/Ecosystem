@@ -1,0 +1,144 @@
+"""Trusted provider adapters. Routing weights never grant execution capabilities."""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+from typing import Callable, Dict, List, Optional
+
+from jarvis_hub import stack
+
+RUNNER = Path(__file__).resolve().parent / "runners" / "freebuff" / "index.mjs"
+
+
+Lookup = Callable[[str], bool]
+
+
+def _installed(name: str) -> bool:
+    return shutil.which(name) is not None
+
+
+def sdk_ready(which: Lookup = _installed) -> bool:
+    return bool(which("node") and os.environ.get("CODEBUFF_API_KEY")
+                and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file())
+
+
+@dataclass
+class LaunchPlan:
+    platform_id: str
+    mode: str                        # headless | sdk | handoff
+    argv: Optional[List[str]] = None
+    env_extra: Dict[str, str] = field(default_factory=dict, repr=False)
+    stdin: Optional[str] = field(default=None, repr=False)
+    instructions: str = ""
+    verified: bool = True            # False = flags assumed, not confirmed on the real tool
+
+    cwd: Optional[str] = None
+    cancelled: Optional[Callable[[], bool]] = field(default=None, repr=False)
+
+    def to_dict(self) -> dict:
+        """Public fields only. Keep SDK input and environment out of plans."""
+        return {"platform": self.platform_id, "mode": self.mode, "argv": self.argv,
+                "cwd": self.cwd or os.getcwd(), "instructions": self.instructions, "verified": self.verified}
+
+    def describe(self) -> str:
+        tag = "" if self.verified else " (flags NOT verified on a real install)"
+        cmd = "(no command)"
+        if self.argv:
+            cmd = subprocess.list2cmdline(self.argv) if os.name == "nt" else shlex.join(self.argv)
+        return f"[{self.platform_id}] mode={self.mode}{tag}\ndirectory: {self.cwd or os.getcwd()}\ncommand: {cmd}\n{self.instructions}"
+
+
+@dataclass(frozen=True)
+class Provider:
+    """Provider-specific planning and readiness for the common process runner."""
+
+    id: str
+    mode: str
+    plan: Callable[[str, str], LaunchPlan]
+    probe: Callable[[Lookup], bool | None]
+    background: bool = False
+    interactive_cli: str | None = None
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        if self.mode == "handoff":
+            return frozenset({"handoff"})
+        capabilities = {"foreground", "timeout", "cancellation"}
+        if self.background:
+            capabilities.add("background")
+        return frozenset(capabilities)
+
+    def available(self, which: Lookup = _installed, *, interactive: bool = False) -> bool | None:
+        """Interactive recommendations may include a CLI without automation support."""
+        if interactive and self.interactive_cli and which(self.interactive_cli):
+            return True
+        return self.probe(which)
+
+
+def _prompt(task: str) -> list[str]:
+    return ["--", task] if task.startswith("-") else [task]
+
+
+def _openjarvis_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "openjarvis", "headless", argv=["jarvis", "ask", *_prompt(task)], cwd=cwd,
+        instructions="Runs the task through OpenJarvis's own agent (documented `jarvis ask`).",
+    )
+
+
+def _fcc_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "claude_code_fcc", "headless", argv=["fcc-claude", "-p", *_prompt(task)], cwd=cwd, verified=False,
+        env_extra=stack.fcc_connection(),
+        instructions=("Runs Claude Code headless through FCC. Assumes `fcc-claude` forwards `-p`; "
+                      "if it does not, run `fcc-claude` interactively and paste the task."),
+    )
+
+
+def _freebuff_plan(task: str, cwd: str) -> LaunchPlan:
+    env = {k: os.environ[k] for k in ("CODEBUFF_API_KEY",) if k in os.environ}
+    return LaunchPlan(
+        "freebuff", "sdk", argv=["node", str(RUNNER)], env_extra=env, verified=False, cwd=cwd,
+        stdin=json.dumps({"prompt": task, "cwd": cwd}),
+        instructions=("The Freebuff CLI has no headless mode, so this uses @codebuff/sdk: run `npm ci --ignore-scripts` "
+                      "in the runner folder and set CODEBUFF_API_KEY. Otherwise open `freebuff` and paste the task."),
+    )
+
+
+def _doit_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "desktop_assistant", "handoff", cwd=cwd,
+        instructions=("DO.IT has no inbound API, so this cannot be run for you. Say or type to DO.IT: "
+                      f"\"{task}\" (typed box: Ctrl+Alt+T)."),
+    )
+
+
+def _fcc_ready(which: Lookup) -> bool:
+    if not (which("fcc-claude") and which("claude")):
+        return False
+    url = next(s.health_url for s in stack.default_services() if s.name == "fcc")
+    return stack.healthy(url, 1.0)
+
+
+# Only reviewed, in-package code supplies a planner. Never load commands from
+# routing overrides, provider responses or model-generated task descriptions.
+PROVIDERS = MappingProxyType({p.id: p for p in (
+    Provider("openjarvis", "headless", _openjarvis_plan, lambda which: which("jarvis"),
+             background=os.name == "posix" and hasattr(os, "waitid") and hasattr(os, "WNOWAIT")),
+    Provider("claude_code_fcc", "headless", _fcc_plan, _fcc_ready),
+    Provider("freebuff", "sdk", _freebuff_plan, sdk_ready, interactive_cli="freebuff"),
+    Provider("desktop_assistant", "handoff", _doit_plan, lambda which: None),
+)})
+
+
+def build_plan(platform_id: str, task: str, cwd: Optional[str] = None) -> LaunchPlan:
+    provider = PROVIDERS.get(platform_id)
+    if provider is None:
+        return LaunchPlan(platform_id, "handoff", instructions="Unknown platform; run it manually.")
+    return provider.plan(task, os.path.abspath(cwd or os.getcwd()))

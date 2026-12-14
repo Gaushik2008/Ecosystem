@@ -8,7 +8,8 @@ import shutil
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
-from jarvis_hub import feedback, stack
+from jarvis_hub import feedback
+from jarvis_hub.providers import PROVIDERS
 from jarvis_hub.profiles import (
     PlatformProfile,
     load_profiles,
@@ -201,14 +202,8 @@ def _which(name: str) -> bool:
 
 
 def default_probes() -> Dict[str, Callable[[], Optional[bool]]]:
-    from jarvis_hub.dispatch import sdk_ready
-    fcc_url = next(s.health_url for s in stack.default_services() if s.name == "fcc")
-    return {
-        "openjarvis": lambda: _which("jarvis"),
-        "claude_code_fcc": lambda: _which("fcc-claude") and _which("claude") and stack.healthy(fcc_url, 1.0),
-        "freebuff": lambda: _which("freebuff") or sdk_ready(),
-        "desktop_assistant": lambda: None,  # no reliable external signal
-    }
+    return {pid: (lambda p=provider: p.available(_which, interactive=True))
+            for pid, provider in PROVIDERS.items()}
 
 
 # ---- scoring ----------------------------------------------------------------

@@ -1,0 +1,128 @@
+"""Offline contracts for the built-in adapters and their shared runner."""
+import json
+import os
+import sys
+
+import pytest
+
+from jarvis_hub import dispatch, providers, stack
+from jarvis_hub.dispatch import build_plan, run_plan
+from jarvis_hub.profiles import DEFAULT_PROFILES
+from jarvis_hub.providers import PROVIDERS
+
+
+def test_registry_is_immutable_and_covers_every_profile():
+    assert PROVIDERS.keys() == DEFAULT_PROFILES.keys()
+    with pytest.raises(TypeError):
+        PROVIDERS["extra"] = PROVIDERS["openjarvis"]
+
+
+@pytest.mark.parametrize("pid", DEFAULT_PROFILES)
+def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
+    monkeypatch.setattr(stack, "probe", lambda *args: pytest.fail("planning contacted a service"))
+    provider = PROVIDERS[pid]
+    plan = build_plan(pid, "--option-like", str(tmp_path))
+    assert provider.id == pid == plan.platform_id
+    assert provider.mode == DEFAULT_PROFILES[pid].dispatch_mode == plan.mode
+    assert plan.cwd == str(tmp_path)
+    if pid == "desktop_assistant":
+        assert provider.capabilities == {"handoff"} and plan.argv is None
+        assert provider.available() is None
+    else:
+        assert {"foreground", "timeout", "cancellation"} <= provider.capabilities
+        assert plan.argv
+        assert ("background" in provider.capabilities) == (
+            pid == "openjarvis" and os.name == "posix" and hasattr(os, "waitid") and hasattr(os, "WNOWAIT")
+        )
+
+
+def test_sdk_and_interactive_readiness_are_distinct(tmp_path, monkeypatch):
+    provider = PROVIDERS["freebuff"]
+    monkeypatch.setattr(providers, "RUNNER", tmp_path / "index.mjs")
+    assert provider.available(lambda name: name == "freebuff", interactive=True)
+    assert not provider.available(lambda name: True)
+    monkeypatch.setenv("CODEBUFF_API_KEY", "synthetic")
+    assert not provider.available(lambda name: True)
+    package = tmp_path / "node_modules/@codebuff/sdk/package.json"
+    package.parent.mkdir(parents=True)
+    package.write_text("{}")
+    assert provider.available(lambda name: name == "node")
+    assert not provider.available(lambda name: False)
+
+
+def test_fcc_requires_both_binaries_and_a_healthy_proxy(monkeypatch):
+    provider = PROVIDERS["claude_code_fcc"]
+    calls = []
+    monkeypatch.setattr(stack, "healthy", lambda url, timeout: calls.append(timeout) or False)
+    assert not provider.available(lambda name: name == "fcc-claude")
+    assert calls == []
+    assert not provider.available(lambda name: True)
+    assert calls == [1.0]
+
+
+@pytest.mark.parametrize("pid", ["unknown", "desktop_assistant"])
+def test_manual_handoff_never_starts_a_process(pid, monkeypatch):
+    monkeypatch.setattr(dispatch.subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected launch"))
+    plan = build_plan(pid, "launch desktop")
+    assert run_plan(plan).error_code == "unsupported_capability"
+    plan.argv = [sys.executable, "-V"]
+    assert run_plan(plan).error_code == "unsupported_capability"
+    if pid == "desktop_assistant":
+        plan.mode = "headless"
+        assert run_plan(plan).error_code == "unsupported_capability"
+
+
+@pytest.mark.parametrize("pid", ["openjarvis", "claude_code_fcc", "freebuff"])
+def test_provider_round_trip_with_offline_process(pid, tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEBUFF_API_KEY", "synthetic")
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    task = "--untrusted $(text)"
+    plan = build_plan(pid, task, str(tmp_path))
+    # Replace only the executable with a local process that observes the contract.
+    fixture = """
+import sys, json, os
+print(json.dumps([sys.argv[1:], sys.stdin.read(), os.getcwd(),
+                  'CODEBUFF_API_KEY' in os.environ, 'JARVIS_HUB_ALLOW_RUN' in os.environ]))
+"""
+    plan.argv[:1] = [sys.executable, "-c", fixture]
+    result = run_plan(plan, timeout=5)
+    assert result.ok and result.error_code is None
+    assert result.duration_ms >= 0 and result.exit_code == 0
+    argv, stdin, cwd, has_key, has_gate = json.loads(result.output)
+    assert os.path.samefile(cwd, tmp_path) and not has_gate
+    assert has_key == (pid == "freebuff")
+    if pid == "freebuff":
+        assert argv == [str(providers.RUNNER)]
+        assert json.loads(stdin) == {"prompt": task, "cwd": str(tmp_path)}
+    else:
+        assert argv == ["ask" if pid == "openjarvis" else "-p", "--", task]
+        assert stdin == ""
+
+
+@pytest.mark.parametrize("value", [None, True, 0, -1, float("nan"), float("inf"), 10**500])
+def test_invalid_timeout_refused_before_launch(value, monkeypatch):
+    monkeypatch.setattr(dispatch.subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected launch"))
+    result = run_plan(build_plan("openjarvis", "test"), timeout=value)
+    assert result.error_code == "invalid_configuration"
+    assert result.exit_code is None
+
+
+def test_provider_text_cannot_change_failure_class():
+    plan = build_plan("openjarvis", "test")
+    plan.argv = [sys.executable, "-c", "import sys; sys.stderr.write('rate_limited'); sys.exit(7)"]
+    result = run_plan(plan, timeout=5)
+    assert not result.ok and result.error_code == "task_failure"
+    assert result.exit_code == 7 and result.note == "rate_limited"
+
+
+def test_unavailable_cancelled_and_timed_out_are_distinct(monkeypatch):
+    plan = build_plan("openjarvis", "test")
+    monkeypatch.setenv("PATH", "")
+    plan.argv[0] = "not-an-installed-executable-235198"
+    assert run_plan(plan).error_code == "provider_unavailable"
+    plan.argv = [sys.executable, "-c", "import time; time.sleep(10)"]
+    plan.cancelled = lambda: True
+    result = run_plan(plan)
+    assert result.cancelled and result.error_code == "cancelled"
+    plan.cancelled = None
+    assert run_plan(plan, timeout=0.05).error_code == "execution_timeout"
