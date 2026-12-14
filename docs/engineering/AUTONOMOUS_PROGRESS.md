@@ -29,3 +29,20 @@ passed 23 tests. Review foreground recovery in codex/task-recovery next.
 
 No live inference or production verification. Existing POSIX supervisor supports
 OpenJarvis only. DO.IT remains manual.
+
+## Phase 1 follow-up · fix/sqlite-wal-contention
+
+[PR #20](https://github.com/Gaushik2008/Ecosystem/pull/20) merged as a8144c8
+after 10 passing checks and 256 local Python tests. The isolated wheel passed.
+Installed FCC passed startup, health, routing, native version and shutdown with
+disposable configuration and no inference. [Main run 49210322875](https://github.com/Gaushik2008/Ecosystem/actions/runs/49210322875)
+then exposed concurrent first-open WAL contention on Python 3.10 and 3.12.
+The last green main remains 038d344 until the follow-up passes.
+
+In db.py only WAL setup retries a busy lock with a five-second retry deadline.
+The test_db.py regressions cover transient contention, permanent errors and
+exhaustion. A local stress run synchronized eight writers on each of 100 new
+databases. Nine of 800 operations failed before the fix and zero failed after.
+The focused database and concurrent-writer suite passed 26 tests. Next verify
+the full suite and main CI, then integrate the provider registry and scoped
+workflow approval from the isolated worktrees.

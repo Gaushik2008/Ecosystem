@@ -290,6 +290,27 @@ def verify_integrity(conn: sqlite3.Connection) -> None:
         raise ValueError("Execution database failed integrity check. Preserve ecosystem.db for inspection.")
 
 
+def _enable_wal(conn: sqlite3.Connection) -> None:
+    # Simultaneous first opens can deadlock upgrading a shared lock to exclusive.
+    # SQLite can return BUSY immediately despite busy_timeout. Retry only the
+    # mode switch, before any user transaction or provider side effect.
+    deadline = time.monotonic() + 5
+    delay = 0.005
+    while True:
+        try:
+            mode = conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+        except sqlite3.OperationalError as exc:
+            remaining = deadline - time.monotonic()
+            if str(exc) != "database is locked" or remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.1)
+        else:
+            if mode.lower() != "wal":
+                raise ValueError("Could not enable SQLite WAL mode.")
+            return
+
+
 @contextmanager
 def connect(
     state_dir: Path | None = None,
@@ -321,7 +342,7 @@ def connect(
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA busy_timeout = 5000")
         if not read_only:
-            conn.execute("PRAGMA journal_mode = WAL")
+            _enable_wal(conn)
             conn.execute("PRAGMA synchronous = FULL")
             _secure_sidecars(path)
             _ensure_schema(conn)
