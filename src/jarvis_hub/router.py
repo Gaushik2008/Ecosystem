@@ -243,6 +243,7 @@ def recommend(
     overrides_path: Optional[str] = None,
     use_llm: Optional[bool] = None,
     use_feedback: bool = True,
+    use_history: bool = False,
 ) -> Recommendation:
     profiles = profiles or load_profiles(overrides_path)
     probes = probes if probes is not None else default_probes()
@@ -253,6 +254,13 @@ def recommend(
             counts = feedback.load()
         except (ValueError, OSError):
             pass  # A damaged local preference file must not prevent routing.
+    history = {}
+    if use_history and not analysis.sensitive:
+        from jarvis_hub import metrics
+        try:
+            history = metrics.snapshot()["reliability"]
+        except (OSError, ValueError):
+            pass
     scores: List[PlatformScore] = []
     for pid, profile in profiles.items():
         probe = probes.get(pid)
@@ -267,6 +275,16 @@ def recommend(
             if updated != score.score:
                 score.reasons.append(f"local feedback {updated - score.score:+.1f} points")
                 score.score = updated
+        if available is True and pid in history and score.score > 0:
+            stats = history[pid]
+            wins, losses = stats["successes"], stats["failures"]
+            if wins + losses >= 3:
+                # Smooth sparse observations and cap influence at five points.
+                delta = 5 * (wins - losses) / (wins + losses + 4)
+                updated = round(max(0.0, min(100.0, score.score + delta)), 1)
+                if updated != score.score:
+                    score.reasons.append(f"retained outcomes {updated - score.score:+.1f} points")
+                    score.score = updated
         scores.append(score)
     scores.sort(key=lambda s: s.score, reverse=True)
     return Recommendation(task=task, analysis=analysis, ranked=scores)
