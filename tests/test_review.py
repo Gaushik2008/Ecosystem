@@ -101,6 +101,73 @@ def test_stage_reauthenticates_artifacts_and_checks_content_hash(review_flow, mo
         review.stage(broken)
 
 
+def test_fixture_review_completes_sandbox_protocol_without_claiming_ai_review(review_flow):
+    _, _, request = review_flow
+    result = review.run_fixture_review(request)
+    assert result["execution"] == "succeeded"
+    assert result["verdict"] == "inconclusive"
+    assert result["method"] == "deterministic_fixture"
+    assert result["review"]["artifact_digests"] == {
+        "artifact-001.txt": request.artifacts[0].sha256}
+    assert "does not assess artifact correctness" in result["review"]["uncertainty"]
+
+
+def test_fixture_reports_sandbox_unavailable(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "sandbox_available", lambda: False)
+    result = review.run_fixture_review(request)
+    assert result["verdict"] == "unavailable"
+    assert result["reason"] == "sandbox_unavailable"
+
+
+def test_fixture_timeout_terminates_sandbox(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "sandbox_available", lambda: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})
+    monkeypatch.setattr(review, "_FIXTURE_REVIEW", "import time; time.sleep(10)")
+    request = replace(request, timeout_seconds=1)
+    result = review.run_fixture_review(request)
+    assert result["verdict"] == "unavailable" and result["reason"] == "review_timeout"
+
+
+def test_fixture_output_overflow_is_unavailable(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "sandbox_available", lambda: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})
+    monkeypatch.setattr(review, "_FIXTURE_REVIEW", "print('x' * 17000)")
+    result = review.run_fixture_review(request)
+    assert result["verdict"] == "unavailable" and result["reason"] == "review_output_limit"
+
+
+@pytest.mark.parametrize(("failure", "reason"), [
+    (subprocess.TimeoutExpired("fixture", 1), "review_timeout"),
+    (ValueError("Reviewer output exceeded its byte limit."), "review_output_limit"),
+])
+def test_fixture_fails_closed_on_timeout_or_oversized_output(review_flow, monkeypatch, failure, reason):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "sandbox_available", lambda: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/python3")
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(review, "_run_isolated", fail)
+    result = review.run_fixture_review(request)
+    assert result["verdict"] == "unavailable" and result["reason"] == reason
+
+
+def test_fixture_rejects_invalid_sandbox_verdict(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "sandbox_available", lambda: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/python3")
+    monkeypatch.setattr(review, "_run_isolated", lambda *args, **kwargs:
+                        subprocess.CompletedProcess([], 0, "{}", ""))
+    result = review.run_fixture_review(request)
+    assert result["verdict"] == "unavailable" and result["reason"] == "invalid_review_verdict"
+
+
 def test_verdict_requires_exact_identity_digests_and_artifact_quotes(review_flow):
     _, _, request = review_flow
     parsed = review._validate_verdict(verdict(request), request)
@@ -108,7 +175,9 @@ def test_verdict_requires_exact_identity_digests_and_artifact_quotes(review_flow
     for changes, message in [
         ({"task_id": str(uuid.uuid4())}, "identity"),
         ({"artifact_digests": {}}, "digest"),
+        ({"artifact_digests": {"artifact-001.txt": "0" * 64}}, "digest"),
         ({"evidence": [{"artifact": "artifact-001.txt", "quote": "invented"}]}, "present"),
+        ({"evidence": []}, "Passing"),
         ({"surprise": True}, "fields"),
         ({"findings": [{"severity": "critical", "summary": "bad"}]}, "Passing"),
     ]:

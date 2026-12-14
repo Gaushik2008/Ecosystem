@@ -267,6 +267,33 @@ PR #31 was merged as `023a708686b461b049cc267cc9e1edba1ca6b180` after both PR
 test runs `49250842485` and `49250885682` passed all 10 checks, including Python
 3.10–3.12 and Windows/macOS jobs. Post-merge main CI `49251206343` passed.
 The local divergent `main` remains untouched; origin/main is now at the merge
-commit. Next: verify post-merge CI, then continue with a verified adapter that
-actually invokes the sandbox, policy-bound workflow integration and persisted
-review evidence. Do not claim Phase C complete.
+commit. PR #32 recorded this state and its post-merge CI run `49251852980`
+passed. The next Phase C action is to implement a compatible provider adapter
+before policy-bound workflow integration and persisted review evidence. Do not
+claim Phase C complete.
+
+### Phase C continuation · deterministic sandbox fixture
+
+Started from fetched origin/main `d213fd7dfefdc757842feb8391e6f13a84910f05`
+on `codex/sandbox-fixture-review`; the divergent local `main` remains untouched.
+Current feasibility probe reports OpenJarvis, Claude Code through FCC, and
+Freebuff unavailable in this environment; DO.IT is handoff-only. None of their
+current adapters enforces the no-network, no-credential, restricted-filesystem
+review contract. No live provider is enabled.
+
+The new `run_fixture_review()` reauthenticates/stages the request and runs a
+fixed standard-library Python fixture (`-I -S`) through the existing Bubblewrap
+runner. The fixture only exercises request transport, artifact digests and
+verdict validation; it always returns `inconclusive`. Timeout, output overflow,
+invalid verdict and sandbox failures return `unavailable`. It is explicitly not
+AI review and cannot gate workflow completion.
+
+Focused reviewer tests pass 26 cases on the Linux host, including the sandboxed
+fixture, real timeout/output overflow, malformed and mismatched verdicts, host
+filesystem/credential isolation, read-only inputs, network denial, and
+unsupported providers. Final verification passed: full Python suite 476,
+Freebuff Node suite six, compileall, wheel build and isolated installation
+smoke, and `git diff --check`. Next: commit, push and open one focused PR, then
+verify CI and post-merge main. The fixture is not AI review; keep provider and
+workflow completion integration disabled until a real adapter satisfies the
+documented sandbox contract.

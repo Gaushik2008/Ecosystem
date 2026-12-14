@@ -72,7 +72,7 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | SDK 0.10.7 imported locally. Result handling tested offline. No live account run |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
-| Independent AI review | Sandbox and verdict fixtures are under development on Linux. **No provider is enabled**, and review does not affect workflow completion; see [the review threat model](docs/engineering/REVIEW_SANDBOX.md) |
+| Independent AI review | A deterministic sandbox protocol fixture is available on supported Linux hosts. It always returns **inconclusive**; **no AI provider is enabled**, and review does not affect workflow completion; see [the review threat model](docs/engineering/REVIEW_SANDBOX.md) |
 | FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
 | DO.IT | **Hand-off only.** DO.IT has no inbound API, so the hub can only tell you what to say to it |
 

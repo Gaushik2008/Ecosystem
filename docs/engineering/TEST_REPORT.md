@@ -220,3 +220,16 @@ FCC passed the disposable health and version smoke without inference.
 - PR #31 passed all ten configured checks in runs `49250842485` and
   `49250885682`, then merged at `023a708686b461b049cc267cc9e1edba1ca6b180`.
   Post-merge main run `49251206343` passed.
+
+## Sandboxed deterministic review protocol fixture · `codex/sandbox-fixture-review`
+
+- Focused review suite: 26 passed, including a real sandboxed fixture invocation,
+  real timeout and output-overflow behavior, schema and evidence rejection,
+  artifact hash mismatch, workspace/home/credential invisibility, read-only
+  staged inputs, and network denial.
+- Full Python suite: 476 passed; Node suite: six passed.
+- Compileall, diff check, wheel build and isolated wheel installation smoke:
+  passed.
+- The fixture always returns `inconclusive`. No AI inference or workflow
+  completion integration was performed. All live provider adapters remain
+  unavailable for restricted review.

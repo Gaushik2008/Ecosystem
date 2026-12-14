@@ -110,7 +110,8 @@ permissions or commands to that policy.
 
 Independent review foundations live in `review.py`: requests reauthenticate
 dependency-scoped artifact references, stage generated-name-only copies, and
-validate bounded verdict JSON. On Linux, Bubblewrap and `prlimit` isolate the
-review process from the source workspace and network. The provider registry
-currently has no secure review adapter, so model review remains unavailable and
-does not participate in workflow completion. See [REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).
+validate bounded verdict JSON. `run_fixture_review` exercises this path in the
+Linux Bubblewrap/`prlimit` sandbox and returns only `inconclusive`; it does not
+assess correctness. The provider registry has no compatible review adapter, so
+model review remains unavailable and no review participates in workflow
+completion. See [REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).

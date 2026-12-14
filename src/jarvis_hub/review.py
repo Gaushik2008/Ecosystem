@@ -412,3 +412,56 @@ def stage(request: ReviewRequest):
     if len(files["request.json"]) + sum(len(item.content) for item in current.artifacts) > MAX_INPUT_BYTES:
         raise ValueError("Review input exceeds its byte limit.")
     return files
+
+
+_FIXTURE_REVIEW = """import json
+with open('/review/request.json', encoding='utf-8') as stream:
+    payload = json.load(stream)
+request = payload['request']
+print(json.dumps({
+    'review_id': request['review_id'],
+    'workflow_id': request['workflow_id'],
+    'task_id': request['task_id'],
+    'artifact_digests': {item['name']: item['sha256'] for item in request['artifacts']},
+    'verdict': 'inconclusive',
+    'findings': [],
+    'uncertainty': 'Fixture checks transport only; it does not assess artifact correctness.',
+    'evidence': [],
+}, separators=(',', ':')))
+"""
+
+
+def run_fixture_review(request: ReviewRequest) -> dict:
+    """Exercise the review protocol in isolation; this fixture makes no AI claim."""
+    if not sandbox_available():
+        return _fixture_unavailable("sandbox_unavailable")
+    files = stage(request)
+    executable = next(
+        (trusted for path in ("/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3")
+         if (trusted := _trusted_executable(path))),
+        None,
+    )
+    if executable is None:
+        return _fixture_unavailable("trusted_runtime_unavailable")
+    try:
+        result = _run_isolated(files, [executable, "-I", "-S", "-c", _FIXTURE_REVIEW],
+                               request.timeout_seconds)
+    except subprocess.TimeoutExpired:
+        return _fixture_unavailable("review_timeout")
+    except ValueError:
+        return _fixture_unavailable("review_output_limit")
+    except (OSError, RuntimeError):
+        return _fixture_unavailable("sandbox_execution_failed")
+    if result.returncode != 0:
+        return _fixture_unavailable("review_execution_failed")
+    try:
+        verdict = _validate_verdict(result.stdout, request)
+    except ValueError:
+        return _fixture_unavailable("invalid_review_verdict")
+    return {"execution": "succeeded", "verdict": verdict["verdict"],
+            "method": "deterministic_fixture", "review": verdict}
+
+
+def _fixture_unavailable(reason: str) -> dict:
+    return {"execution": "unavailable", "verdict": "unavailable",
+            "method": "deterministic_fixture", "reason": reason}
