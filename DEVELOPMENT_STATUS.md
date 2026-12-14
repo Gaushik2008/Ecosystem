@@ -430,8 +430,9 @@ PR #31 merged at `023a708` after all ten checks passed in both PR CI runs
 `49250842485` and `49250885682`. Post-merge main CI run `49251206343` passed.
 The implementation adds authenticated review request construction, a
 Bubblewrap-based Linux read-only artifact sandbox, bounded subprocess output and
-runtime, and strict structured verdict parsing. It deliberately does not enable
-model review: no registered provider meets the contract, and the provider CLI
-credentials/network interfaces cannot yet be used inside the restricted
-environment. See docs/engineering/REVIEW_SANDBOX.md. Workflow/MCP policy
-integration and durable review outcomes remain pending.
+runtime, strict structured verdict parsing, and a deterministic fixture adapter
+that executes the protocol in the sandbox and always returns inconclusive. It
+does not enable model review: no registered provider meets the contract, and
+provider credential/network interfaces are outside the restricted environment.
+See docs/engineering/REVIEW_SANDBOX.md. Workflow/MCP policy integration and
+durable review outcomes remain pending.

@@ -3,13 +3,16 @@
 ## Current status
 
 The review request builder, artifact staging, verdict parser and Linux
-Bubblewrap runner are foundations only. No registered provider has a review
-adapter or the required capabilities, so `secure_provider_available()` returns
-false for all providers. There is no workflow or MCP review stage, no reviewer
-event persistence, and no provider output can currently gate workflow
-completion. Existing deterministic artifact checks remain the supported
-verification path. Do not run a reviewer provider outside this sandbox as a
-fallback.
+Bubblewrap runner are foundations. `run_fixture_review()` exercises this path
+with a fixed, local Python fixture that returns `inconclusive` and explicitly
+does not assess correctness. No registered provider has a compatible review
+adapter: OpenJarvis, FCC/Claude Code and Freebuff are unavailable in this host
+and require capabilities outside the enforced review boundary; DO.IT is manual
+handoff only. `secure_provider_available()` is false for all of them. There is
+no workflow or MCP review stage or reviewer event persistence, and no verdict
+can gate workflow completion. Existing deterministic artifact checks remain the
+supported verification path. Do not run a reviewer provider outside this
+sandbox as a fallback.
 
 ## Threat model and enforced boundaries
 
@@ -87,6 +90,13 @@ citations. The hub supplies reviewer identity, timestamp and
 `different_provider_independent_execution` method after validation. Passing
 requires citations and no findings; failing requires evidence and a finding.
 The parser does not itself authorize, persist or finalize a workflow.
+
+`run_fixture_review(request)` reauthenticates and stages the request, then runs
+only a fixed Python protocol fixture inside the sandbox using isolated mode and
+without site imports. Its `inconclusive` result verifies the transport and
+schema path only. Sandbox/provider errors, timeouts, output overflow and invalid
+verdicts return `unavailable`; no model inference or reviewer correctness is
+claimed.
 
 ## Next work
 
