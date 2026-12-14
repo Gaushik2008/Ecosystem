@@ -258,12 +258,15 @@ suite 87 passed; full Python suite 469 passed; Freebuff Node suite six passed;
 compileall and `git diff --check` passed; wheel build and isolated install smoke
 passed. The focused sandbox suite passed all 19 tests without skips. Eight
 disposable sandbox startup probes measured median 12.13 ms and mean 12.06 ms.
-No provider/model execution was attempted. CI and PR are pending.
+No provider/model execution was attempted. The PR merged; post-merge main CI
+`49251206343` passed.
 Docker daemon access is unavailable. Windows/macOS fail closed; Linux without
 working Bubblewrap namespaces, `prlimit` or sealed memfd also fails closed.
 
-Current branch: `codex/review-sandbox`. Full staged diff reviewed and final
-Python, Node, compile, packaging/install and whitespace checks passed. Next:
-commit and publish a PR, monitor CI, then continue with a verified adapter that
+PR #31 was merged as `023a708686b461b049cc267cc9e1edba1ca6b180` after both PR
+test runs `49250842485` and `49250885682` passed all 10 checks, including Python
+3.10–3.12 and Windows/macOS jobs. Post-merge main CI `49251206343` passed.
+The local divergent `main` remains untouched; origin/main is now at the merge
+commit. Next: verify post-merge CI, then continue with a verified adapter that
 actually invokes the sandbox, policy-bound workflow integration and persisted
 review evidence. Do not claim Phase C complete.
