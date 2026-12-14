@@ -740,3 +740,14 @@ submission order. Existing history version 1 is migrated to version 2 with
 priority 0 for older tasks. Durable payload version 1 is likewise migrated to
 version 2; new records use the explicit priority field.
 Background execution is POSIX-only and currently supports OpenJarvis.
+
+### SQLite migration and recovery
+
+Execution metadata lives in `ecosystem.db` under `JARVIS_HUB_HOME` (default
+`~/.jarvis-hub`). Keep the directory private. Stop older writers before upgrading.
+Workflow inspection includes authenticated legacy history before import. The first
+workflow mutation imports that history and its marker atomically. Original JSON
+files are retained, including any legacy durable prompts. Protect those backups.
+If validation fails, stop writers and preserve the directory including SQLite
+sidecars and workflow key for inspection. Review external effects before retrying
+interrupted work. Removing a database row does not guarantee physical erasure.

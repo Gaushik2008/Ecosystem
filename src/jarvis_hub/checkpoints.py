@@ -104,13 +104,6 @@ def _store(*, create=False, recover=True):
         if has_legacy:
             migrations.load_legacy_workflows(folder)
         key = _load_key(folder, create=create or has_db or has_legacy)
-        if not has_db and not create:
-            rows = migrations.load_legacy_workflows(folder)
-            if recover:
-                for row in rows:
-                    _recover(row)
-            yield rows, key
-            return
         with db.connect(check_integrity=True) as conn:
             migrations.migrate_legacy_workflows(conn, folder)
             rows = db.list_workflows(conn)
@@ -181,8 +174,11 @@ def public_rows(workflow_id=None):
         legacy_rows = []
 
     if db.db_path().exists():
-        with db.connect(read_only=True) as conn:
+        with db.connect(read_only=True) as conn, db.read_snapshot(conn):
             rows = db.list_workflows(conn)
+            if legacy_rows and db.get_legacy_import(conn, "workflows.json") is None:
+                stored = {row["id"] for row in rows}
+                rows = [row for row in legacy_rows if row["id"] not in stored] + rows
     elif legacy_rows:
         rows = legacy_rows
     elif workflow_id is None:

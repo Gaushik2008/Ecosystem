@@ -308,12 +308,14 @@ def connect(
         uri = f"{path.as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=5.0, isolation_level=None)
     else:
-        old_umask = os.umask(0o077) if os.name == "posix" else None
+        # Avoid changing the process-wide umask while other threads create files.
         try:
-            conn = sqlite3.connect(str(path), timeout=5.0, isolation_level=None)
-        finally:
-            if old_umask is not None:
-                os.umask(old_umask)
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        except FileExistsError:
+            _check_private_file(path)
+        else:
+            os.close(fd)
+        conn = sqlite3.connect(f"{path.as_uri()}?mode=rw", uri=True, timeout=5.0, isolation_level=None)
     try:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
@@ -335,6 +337,18 @@ def connect(
 
 @contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    if conn.in_transaction:
+        conn.execute("SAVEPOINT nested_write")
+        try:
+            yield conn
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK TO nested_write")
+                conn.execute("RELEASE nested_write")
+            raise
+        else:
+            conn.execute("RELEASE nested_write")
+        return
     conn.execute("BEGIN IMMEDIATE")
     try:
         yield conn
@@ -591,7 +605,7 @@ def get_task_events(conn: sqlite3.Connection, task_id: str) -> list[dict[str, An
     tid = _valid_uuid(task_id)
     rows = conn.execute(
         """SELECT state, created_ts AS at FROM runtime_events
-           WHERE entity_type = 'task' AND entity_id = ? AND category = 'state'
+           WHERE entity_type = 'task' AND entity_id = ? AND category IN ('state', 'recovery')
            ORDER BY id ASC""",
         (tid,),
     ).fetchall()
@@ -801,15 +815,30 @@ def _hydrate_workflow(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, A
     }
 
 
+@contextmanager
+def read_snapshot(conn: sqlite3.Connection):
+    """Keep related SELECTs on a single WAL snapshot, including read-only connections."""
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN")
+    try:
+        yield
+    finally:
+        conn.rollback()
+
+
 def get_workflow(conn: sqlite3.Connection, wid: str) -> dict[str, Any] | None:
     _valid_uuid(wid)
-    row = conn.execute("SELECT * FROM workflows WHERE id = ?", (wid,)).fetchone()
-    return _hydrate_workflow(conn, row) if row else None
+    with read_snapshot(conn):
+        row = conn.execute("SELECT * FROM workflows WHERE id = ?", (wid,)).fetchone()
+        return _hydrate_workflow(conn, row) if row else None
 
 
 def list_workflows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT * FROM workflows ORDER BY created_at ASC, rowid ASC").fetchall()
-    return [_hydrate_workflow(conn, row) for row in rows]
+    with read_snapshot(conn):
+        rows = conn.execute("SELECT * FROM workflows ORDER BY created_at ASC, rowid ASC").fetchall()
+        return [_hydrate_workflow(conn, row) for row in rows]
 
 
 def update_workflow_record(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
