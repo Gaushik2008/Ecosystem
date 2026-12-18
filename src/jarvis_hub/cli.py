@@ -232,6 +232,21 @@ def main(argv=None) -> int:
     sub.add_parser("mcp", help="run the MCP server on stdio")
     c = sub.add_parser("config", help="print a config snippet")
     c.add_argument("target", choices=["openjarvis", "freebuff"])
+    i = sub.add_parser("install-openjarvis",
+                       help="connect Ecosystem to the native OpenJarvis CLI through supported hooks")
+    i.add_argument("--config", help="path to config.toml (default: OPENJARVIS_CONFIG or ~/.openjarvis/config.toml)")
+    i.add_argument("--force", action="store_true", help="replace conflicting MCP servers or prompt override after backup")
+    i.add_argument("--json", action="store_true", help="emit the install summary as JSON")
+    sub.add_parser("overview", help="print the compact live Ecosystem startup overview")
+    l = sub.add_parser("install-launcher",
+                       help="install the native jarvis launcher with overview and deterministic slash commands")
+    l.add_argument("--target", help="launcher path (default: ~/.local/bin/jarvis)")
+    l.add_argument("--real-jarvis", help="path to the real OpenJarvis executable")
+    l.add_argument("--config", help="path to OpenJarvis config.toml (for launcher state)")
+    l.add_argument("--json", action="store_true", help="emit the install summary as JSON")
+    cmd = sub.add_parser("command", help="run an Ecosystem slash command against live backends")
+    cmd.add_argument("text", nargs="+", metavar="COMMAND")
+    cmd.add_argument("--json", action="store_true", help="emit the structured command result")
 
     a = ap.parse_args(argv)
     if hasattr(a, "task") and not a.task.strip():
@@ -403,4 +418,48 @@ def main(argv=None) -> int:
     if a.cmd == "config":
         print(_snippet(a.target))
         return 0
+    if a.cmd == "install-openjarvis":
+        from jarvis_hub import openjarvis_integration
+        try:
+            summary = openjarvis_integration.install(a.config, force=a.force)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if a.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print(f"Installed Ecosystem into OpenJarvis config: {summary['config']}")
+            print(f"MCP servers file: {summary['servers_file']}")
+            print(f"Prompt override: {summary['prompt_file']}")
+            print(f"Default agent: {summary['default_agent']}")
+            print("Tools enabled: " + ", ".join(summary["tools"]))
+            print("Start the native interface with: jarvis")
+            print("Set JARVIS_HUB_ALLOW_RUN=1 before launching OpenJarvis to allow approved execution.")
+        return 0
+    if a.cmd == "overview":
+        from jarvis_hub import ecosystem
+        print(ecosystem.overview())
+        return 0
+    if a.cmd == "install-launcher":
+        from jarvis_hub import openjarvis_integration
+        try:
+            summary = openjarvis_integration.install_launcher(a.target, a.real_jarvis, a.config)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if a.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print(f"Installed native OpenJarvis launcher: {summary['target']}")
+            print(f"Real OpenJarvis executable: {summary['real_jarvis']}")
+            print("Start the native interface with: jarvis")
+        return 0
+    if a.cmd == "command":
+        from jarvis_hub import ecosystem
+        result = ecosystem.run_command(" ".join(a.text))
+        if a.json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(result["text"])
+        return 0 if result["ok"] else 1
     return 2

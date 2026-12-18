@@ -1,0 +1,262 @@
+import json
+import sys
+
+import pytest
+
+from jarvis_hub import delegate, ecosystem, openjarvis_integration, preferences, router, stack, tasks
+from jarvis_hub.cli import main
+from jarvis_hub.dispatch import RunResult, build_plan
+import jarvis_hub.mcp_server as srv
+
+
+def test_help_and_unknown_commands():
+    result = ecosystem.run_command("/help")
+    assert result["ok"] and "/agents" in result["text"]
+    bad = ecosystem.run_command("/nope")
+    assert not bad["ok"] and "Unknown command" in bad["text"]
+    assert not ecosystem.run_command("").get("ok")
+    assert not ecosystem.run_command('"/unbalanced').get("ok")
+
+
+def test_agents_list_and_manual_selection(monkeypatch):
+    monkeypatch.setattr(ecosystem, "_provider_ready",
+                        lambda pid: (None, None) if pid == "desktop_assistant" else (pid == "openjarvis", True))
+    listed = ecosystem.run_command("/agents")
+    assert listed["ok"] and "openjarvis" in listed["text"] and "automatic" in listed["text"]
+    used = ecosystem.run_command("/agents use claude_code_fcc")
+    assert used["ok"] and preferences.selected_provider() == "claude_code_fcc"
+    assert "* claude_code_fcc" in used["text"]
+    assert ecosystem.run_command("/agents auto")["ok"]
+    assert preferences.selected_provider() is None
+    assert not ecosystem.run_command("/agents use unknown")["ok"]
+    info = ecosystem.run_command("/agents info openjarvis")
+    assert info["ok"] and "OpenJarvis" in info["text"]
+
+
+def test_manual_provider_changes_delegate(monkeypatch, tmp_path):
+    monkeypatch.setattr(router, "default_probes", lambda: {"openjarvis": lambda: True,
+                                                           "claude_code_fcc": lambda: True})
+    monkeypatch.setattr(delegate, "sdk_ready", lambda: True)
+    preferences.set_provider("openjarvis")
+    proposal = delegate.propose("fix the parser bug", str(tmp_path), client="openjarvis")
+    assert proposal.platform == "openjarvis" and "in_process" in proposal.action
+    auto = delegate.propose("fix the parser bug", str(tmp_path), client="unknown", preferred_provider="auto")
+    assert auto.platform in ("claude_code_fcc", "openjarvis")
+    # Manual selection is explicit even when the preferred provider is not the best score.
+    preferences.set_provider("claude_code_fcc")
+    proposal = delegate.propose("fix the parser bug", str(tmp_path), client="unknown")
+    assert proposal.platform == "claude_code_fcc" and "manual" in proposal.message
+    assert "platform_run" in proposal.message
+
+
+def test_manual_provider_refuses_unavailable_and_sensitive(monkeypatch, tmp_path):
+    monkeypatch.setattr(router, "default_probes", lambda: {"freebuff": lambda: False})
+    monkeypatch.setattr(delegate, "sdk_ready", lambda: False)
+    preferences.set_provider("freebuff")
+    proposal = delegate.propose("fix the parser bug", str(tmp_path), client="unknown")
+    assert proposal.action == "unavailable" and "not available" in proposal.message
+    preferences.set_provider("claude_code_fcc")
+    proposal = delegate.propose("fix the confidential client data", str(tmp_path), client="unknown",
+                                preferred_provider="claude_code_fcc")
+    assert proposal.action == "local_only"
+
+
+def test_models_live_selection_and_launch_plan(monkeypatch):
+    monkeypatch.setattr(ecosystem, "_openjarvis_config",
+                        lambda: {"engine": "ollama", "host": "http://127.0.0.1:11434",
+                                 "default_model": "qwen3.5:4b"})
+    monkeypatch.setattr(ecosystem, "_fetch_ollama_models", lambda host: ["qwen3.5:4b", "other:7b"])
+    listed = ecosystem.run_command("/models")
+    assert listed["ok"] and "qwen3.5:4b" in listed["text"]
+    chosen = ecosystem.run_command("/models use other:7b")
+    assert chosen["ok"] and preferences.selected_model() == "other:7b"
+    plan = build_plan("openjarvis", "hello")
+    assert plan.argv == ["jarvis", "ask", "-m", "other:7b", "hello"]
+    refused = ecosystem.run_command("/models use missing:1b")
+    assert not refused["ok"] and preferences.selected_model() == "other:7b"
+    assert ecosystem.run_command("/models use auto")["ok"]
+    assert build_plan("openjarvis", "hello").argv == ["jarvis", "ask", "hello"]
+
+
+def test_models_reports_unreachable_engine(monkeypatch):
+    monkeypatch.setattr(ecosystem, "_openjarvis_config",
+                        lambda: {"engine": "ollama", "host": "http://127.0.0.1:9", "default_model": ""})
+
+    def unreachable(host):
+        raise ValueError(f"Ollama engine is not reachable at {host}.")
+
+    monkeypatch.setattr(ecosystem, "_fetch_ollama_models", unreachable)
+    result = ecosystem.run_command("/models")
+    assert not result["ok"] and "not reachable" in result["text"]
+
+
+def test_projects_and_workspace(tmp_path):
+    project = tmp_path / "briefready"
+    project.mkdir()
+    added = ecosystem.run_command(f"/projects add {project} briefready")
+    assert added["ok"] and preferences.selected_provider() is None
+    assert ecosystem.run_command("/projects use briefready")["ok"]
+    assert preferences.resolve_cwd() == str(project.resolve())
+    assert preferences.resolve_cwd(str(tmp_path / "other")) == str(tmp_path / "other")
+    assert ecosystem.run_command("/projects")["text"].count("*") == 1
+    assert ecosystem.run_command("/settings set workspace briefready")["ok"]
+    assert not ecosystem.run_command("/projects add /definitely/missing/path")["ok"]
+    assert ecosystem.run_command("/projects remove briefready")["ok"]
+    assert preferences.load()["project"] is None
+    assert preferences.resolve_cwd() == __import__("os").getcwd()
+
+
+def test_tasks_workflows_history_logs_and_review(tmp_path):
+    assert ecosystem.run_command("/tasks")["ok"]
+    assert ecosystem.run_command("/workflows")["ok"]
+    assert ecosystem.run_command("/history")["ok"]
+    task_id, digest = tasks.create("openjarvis", ["jarvis", "ask", "x"], str(tmp_path), "x")
+    tasks.transition(task_id, "awaiting_approval")
+    review = ecosystem.run_command("/review")
+    assert review["ok"] and task_id in review["text"] and "Pending task approvals" in review["text"]
+    assert "no review evidence" in review["text"]
+    tasks.transition(task_id, "approved", digest=digest)
+    tasks.transition(task_id, "running", digest=digest)
+    tasks.transition(task_id, "succeeded", digest=digest, exit_code=0)
+    shown = ecosystem.run_command(f"/tasks show {task_id}")
+    assert shown["ok"] and "succeeded" in shown["text"]
+    logs = ecosystem.run_command(f"/logs {task_id}")
+    assert logs["ok"] and "awaiting_approval" in logs["text"] and "running" in logs["text"]
+    assert not ecosystem.run_command("/tasks show missing").get("ok")
+    # Real task history text is secret-free (no prompt stored).
+    assert "x" not in shown["text"] or "not stored" in shown["text"]
+
+
+def test_status_doctor_settings_and_services(monkeypatch, tmp_path):
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (True, True))
+    monkeypatch.setattr(ecosystem, "_services_status",
+                        lambda: {"services": [{"name": "fcc", "status": "healthy", "detail": "HTTP 200", "ready": True}],
+                                 "render": "fcc  healthy  HTTP 200"})
+    status = ecosystem.run_command("/status")
+    assert status["ok"] and "fcc" in status["text"] and "Provider health" in status["text"]
+    doctor_result = ecosystem.run_command("/doctor")
+    assert doctor_result["ok"] and doctor_result["structured"]["checks"]
+    settings = ecosystem.run_command("/settings")
+    assert settings["ok"] and "Provider: automatic" in settings["text"]
+    assert ecosystem.run_command("/settings set provider freebuff")["ok"]
+    assert preferences.selected_provider() == "freebuff"
+    assert ecosystem.run_command("/settings reset")["ok"]
+    assert preferences.selected_provider() is None
+    assert not ecosystem.run_command("/settings set unknown value")["ok"]
+    services = ecosystem.run_command("/services up fcc")
+    assert services["ok"] and services["structured"]["requires_approval"]
+    assert "service_up" in services["text"]
+    assert "/services status" in ecosystem.run_command("/services")["text"]
+
+
+def test_service_tools_enforce_approval(monkeypatch):
+    called = []
+    monkeypatch.setattr(stack, "default_services",
+                        lambda **kw: [stack.Service("jarvis", ["jarvis", "serve"],
+                                                    health_url="http://127.0.0.1:8000/health")])
+    monkeypatch.setattr(stack, "up", lambda svcs, wait=60: called.append(("up", wait)) or [
+        stack.Outcome("jarvis", "started", "started", 200)])
+    monkeypatch.setattr(stack, "down", lambda only=None: called.append(("down", only)) or [
+        stack.Outcome("jarvis", "stopped", "stopped")])
+    assert srv.call_tool("service_up", {"confirm": False})["isError"]
+    assert srv.call_tool("service_up", {"confirm": True})["isError"]
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    up = srv.call_tool("service_up", {"confirm": True, "only": "jarvis", "wait": 1})
+    assert not up["isError"] and up["structuredContent"]["outcomes"][0]["status"] == "started"
+    down = srv.call_tool("service_down", {"confirm": True, "only": "jarvis"})
+    assert not down["isError"] and called == [("up", 1.0), ("down", ["jarvis"])]
+    assert srv.call_tool("service_status", {})["structuredContent"]["ok"]
+
+
+def test_mcp_command_and_platform_run_records_history(monkeypatch, tmp_path):
+    result = srv.call_tool("ecosystem_command", {"command": "/help"})
+    assert not result["isError"] and "/tasks" in result["content"][0]["text"]
+    assert srv.call_tool("ecosystem_command", {"command": "/help", "extra": 1})["isError"]
+    preferences.add_project(str(tmp_path), "work")
+    preferences.use_project("work")
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    seen = {}
+
+    def runner(plan, cwd=None, timeout=600):
+        seen["argv"] = plan.argv
+        seen["cwd"] = cwd
+        return RunResult(True, "real provider output", exit_code=0, duration_ms=12,
+                         verification={"status": "passed", "path": "out.txt"})
+
+    monkeypatch.setattr(srv, "run_plan", runner)
+    response = srv.call_tool("platform_run",
+                             {"platform": "openjarvis", "task": "Audit BriefReady and fix confirmed bugs.",
+                              "confirm": True})
+    assert not response["isError"]
+    structured = response["structuredContent"]
+    assert structured["state"] == "succeeded" and structured["task_id"]
+    assert seen["cwd"] == str(tmp_path.resolve())
+    assert "real provider output" in response["content"][0]["text"]
+    listed = srv.call_tool("task_list", {})["structuredContent"]["foreground"]
+    assert listed[0]["id"] == structured["task_id"] and listed[0]["state"] == "succeeded"
+
+
+def test_cli_command_and_install_openjarvis(tmp_path, capsys, monkeypatch):
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[engine]\ndefault = "ollama"\n\n[tools]\nenabled = ["code_interpreter", "web_search"]\n\n'
+        '[tools.mcp]\nenabled = true\nservers = \'[{"name": "existing", "url": "http://127.0.0.1:9000/mcp"}]\'\n\n'
+        '[agent]\ndefault_agent = "simple"\n', encoding="utf-8")
+    assert main(["install-openjarvis", "--config", str(config), "--json"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    text = config.read_text(encoding="utf-8")
+    assert 'default = "ollama"' in text
+    assert 'default_agent = "native_react"' in text
+    assert 'enabled = ["code_interpreter", "web_search", "platform_delegate"' in text
+    assert "ecosystem_command" in text and '"["' not in text
+    assert 'servers = "ecosystem-mcp.json"' in text
+    servers = json.loads((tmp_path / "ecosystem-mcp.json").read_text(encoding="utf-8"))
+    assert [s["name"] for s in servers] == ["existing", "ecosystem"]
+    assert servers[1]["args"] == ["mcp"] and "ecosystem_command" in servers[1]["include_tools"]
+    prompt = tmp_path / "agents" / "native_react" / "system_prompt.md"
+    prompt_body = prompt.read_text(encoding="utf-8")
+    assert openjarvis_integration.MARKER in prompt_body
+    assert "{tool_descriptions}" in prompt_body
+    assert "cwd argument is optional" in prompt_body
+    # Idempotent second install keeps one ecosystem server and no duplicate tools.
+    assert main(["install-openjarvis", "--config", str(config), "--json"]) == 0
+    capsys.readouterr()
+    servers = json.loads((tmp_path / "ecosystem-mcp.json").read_text(encoding="utf-8"))
+    assert [s["name"] for s in servers] == ["existing", "ecosystem"]
+    assert config.read_text(encoding="utf-8").count("ecosystem_command") == 1
+    # Existing non-managed prompt override is protected unless --force is used.
+    prompt.write_text("custom prompt", encoding="utf-8")
+    assert main(["install-openjarvis", "--config", str(config)]) == 1
+    assert "not managed by Ecosystem" in capsys.readouterr().err
+    assert main(["install-openjarvis", "--config", str(config), "--force", "--json"]) == 0
+    assert (tmp_path / "agents" / "native_react" / "system_prompt.md.pre-ecosystem.bak").read_text() == "custom prompt"
+    capsys.readouterr()
+    status = openjarvis_integration.status(str(config))
+    assert status["config_exists"] and status["mcp_enabled"] and status["prompt_override"]
+    assert status["default_agent"] == "native_react" and status["ecosystem_tools_enabled"]
+    assert main(["command", "/help"]) == 0
+    assert "Ecosystem commands" in capsys.readouterr().out
+
+
+def test_overview_and_launcher(tmp_path, monkeypatch):
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (True, True))
+    monkeypatch.setattr(ecosystem, "_openjarvis_config",
+                        lambda: {"engine": "ollama", "host": "http://localhost:11434",
+                                 "default_model": "qwen3.5:4b"})
+    text = ecosystem.overview()
+    assert "Ecosystem overview" in text and "Workspace:" in text and "Provider:" in text
+    assert "Model: qwen3.5:4b" in text and "Tasks:" in text and "Workflows:" in text
+    assert "/agents" in text and "/status" in text
+    real = tmp_path / "real-jarvis"
+    real.write_text("#!/usr/bin/env python3\nprint('real')\n", encoding="utf-8")
+    real.chmod(0o755)
+    target = tmp_path / "bin" / "jarvis"
+    summary = openjarvis_integration.install_launcher(
+        str(target), str(real), str(tmp_path / "config.toml"))
+    assert summary["real_jarvis"] == str(real.resolve())
+    body = target.read_text(encoding="utf-8")
+    assert openjarvis_integration.LAUNCHER_MARKER in body
+    assert "openjarvis_launcher.py" in body and target.stat().st_mode & 0o111
+    again = openjarvis_integration.install_launcher(
+        str(target), None, str(tmp_path / "config.toml"))
+    assert again["real_jarvis"] == str(real.resolve())

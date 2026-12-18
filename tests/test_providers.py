@@ -28,6 +28,12 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
     if pid == "desktop_assistant":
         assert provider.capabilities == {"handoff"} and plan.argv is None
         assert provider.available() is None
+    elif pid == "review":
+        # Review provider requires JARVIS_HUB_REVIEW_BINARY to be configured.
+        # Without it, argv is None but capabilities include review.
+        assert provider.capabilities == {"review"}
+        assert plan.argv is None
+        assert isinstance(provider.available(), bool)
     else:
         assert {"foreground", "timeout", "cancellation"} <= provider.capabilities
         assert plan.argv
@@ -60,7 +66,7 @@ def test_fcc_requires_both_binaries_and_a_healthy_proxy(monkeypatch):
     assert calls == [1.0]
 
 
-@pytest.mark.parametrize("pid", ["unknown", "desktop_assistant"])
+@pytest.mark.parametrize("pid", ["unknown", "desktop_assistant", "review"])
 def test_manual_handoff_never_starts_a_process(pid, monkeypatch):
     monkeypatch.setattr(dispatch.subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected launch"))
     plan = build_plan(pid, "launch desktop")

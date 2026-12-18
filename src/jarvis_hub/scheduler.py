@@ -78,7 +78,7 @@ def execute(wid, steps, limits, launch, timeout, guard, deadline):
         record(step.status)
         if step.status == "succeeded":
             try:
-                artifacts.publish_for_dependents(wid, step, steps, result)
+                artifacts.publish_for_dependents(wid, step, steps, result, limits)
             except (OSError, ValueError):
                 step.status = "failed"
                 record(step.status)

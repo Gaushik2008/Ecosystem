@@ -26,7 +26,8 @@ def test_handshake_list_and_notification_silence():
     assert out[0]["result"]["protocolVersion"] == "2025-11-25"
     names = {t["name"] for t in out[1]["result"]["tools"]}
     assert names == {"platform_delegate", "platform_recommend", "platform_plan", "platform_run", "hub_doctor", "workflow_plan",
-                     "supervisor_status", "task_status", "task_list", "execution_metrics", "workflow_list", "workflow_status"}
+                     "supervisor_status", "task_status", "task_list", "execution_metrics", "workflow_list", "workflow_status",
+                     "ecosystem_command", "service_status", "service_up", "service_down"}
 
 
 def test_recommend_over_mcp():

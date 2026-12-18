@@ -263,6 +263,8 @@ def recommend(
             pass
     scores: List[PlatformScore] = []
     for pid, profile in profiles.items():
+        if pid == "review":
+            continue  # The isolated reviewer is not a normal task runner.
         probe = probes.get(pid)
         try:
             available = probe() if probe else None

@@ -1,5 +1,11 @@
-# Add to ~/.openjarvis/config.toml  (or run: jarvis-hub config openjarvis)
-# Lets OpenJarvis call platform_recommend / platform_plan / platform_run / hub_doctor.
+# Preferred: run `jarvis-hub install-openjarvis` to configure OpenJarvis through
+# supported config and prompt-override hooks with a backup.
+#
+# Manual alternative for ~/.openjarvis/config.toml:
+# 1. Add the MCP server below.
+# 2. Add Ecosystem tool names to [tools] enabled and set [agent] default_agent = "native_react".
+# 3. Copy the managed prompt from `jarvis-hub install-openjarvis` into
+#    ~/.openjarvis/agents/native_react/system_prompt.md.
 [tools.mcp]
 enabled = true
-servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
+servers = '[{"name": "ecosystem", "command": "jarvis-hub", "args": ["mcp"]}]'
