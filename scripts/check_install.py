@@ -49,7 +49,17 @@ def check(wheel: Path, home: Path):
     tools = json.loads(run(hub, "mcp", stdin=json.dumps(request) + "\n"))["result"]["tools"]
     assert {"platform_delegate", "platform_run", "platform_plan", "platform_recommend", "hub_doctor",
             "workflow_plan", "task_status", "supervisor_status", "workflow_list",
-            "workflow_status", "task_list"} <= {tool["name"] for tool in tools}
+            "workflow_status", "task_list", "ecosystem_command", "service_status",
+            "service_up", "service_down"} <= {tool["name"] for tool in tools}
+    assert "Ecosystem commands" in run(hub, "command", "/help")
+    openjarvis_cfg = home / "openjarvis" / "config.toml"
+    openjarvis_cfg.parent.mkdir()
+    openjarvis_cfg.write_text('[agent]\ndefault_agent = "simple"\n', encoding="utf-8")
+    summary = json.loads(run(hub, "install-openjarvis", "--config", str(openjarvis_cfg), "--json"))
+    servers = json.loads((home / "openjarvis" / "ecosystem-mcp.json").read_text())
+    assert servers == [{"name": "ecosystem", "command": "jarvis-hub", "args": ["mcp"],
+                        "include_tools": [tool["name"] for tool in tools]}]
+    assert summary["default_agent"] == "native_react"
     print(f"Wheel {version} passed installation, dependency, asset, CLI, storage and MCP checks.")
 
 

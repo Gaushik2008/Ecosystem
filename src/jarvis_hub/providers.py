@@ -91,10 +91,25 @@ def _prompt(task: str) -> list[str]:
     return ["--", task] if task.startswith("-") else [task]
 
 
+def _selected_model() -> str | None:
+    """Return the user's selected model, or None. Selection is validated on save."""
+    try:
+        from jarvis_hub import preferences
+        model = preferences.selected_model()
+    except (OSError, ValueError):
+        return None
+    if not isinstance(model, str) or not model or any(ord(c) < 33 or ord(c) > 126 for c in model):
+        return None
+    return model
+
+
 def _openjarvis_plan(task: str, cwd: str) -> LaunchPlan:
+    model = _selected_model()
+    model_args = ["-m", model] if model else []
+    note = f" with model {model}" if model else ""
     return LaunchPlan(
-        "openjarvis", "headless", argv=["jarvis", "ask", *_prompt(task)], cwd=cwd,
-        instructions="Runs the task through OpenJarvis's own agent (documented `jarvis ask`).",
+        "openjarvis", "headless", argv=["jarvis", "ask", *model_args, *_prompt(task)], cwd=cwd,
+        instructions=f"Runs the task through OpenJarvis's own agent (documented `jarvis ask`){note}.",
     )
 
 

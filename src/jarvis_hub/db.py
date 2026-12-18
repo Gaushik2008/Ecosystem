@@ -305,10 +305,16 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             max_ver = max(versions, default=0)
             if max_ver > SCHEMA_VERSION:
                 raise ValueError(f"Unsupported database schema version {max_ver} (supported <= {SCHEMA_VERSION}).")
-            if max_ver == SCHEMA_VERSION:
+            required_tables = {"schema_migrations", "tasks", "task_payloads", "task_attempts",
+                               "approval_bindings", "execution_ownership", "workflows",
+                               "workflow_steps", "workflow_dependencies", "workflow_artifacts",
+                               "review_evidence", "runtime_events", "legacy_imports"}
+            if max_ver == SCHEMA_VERSION and required_tables <= tables:
                 conn.execute("COMMIT")
                 return
-        # Run migrations
+        # Run migrations. Every statement is idempotent, so a database that
+        # records the latest version but is missing an older table self-heals
+        # without rewriting existing rows.
         for stmt in (s.strip() for s in _SCHEMA_SQL.split(";") if s.strip()):
             conn.execute(stmt)
         existing = conn.execute("SELECT 1 FROM schema_migrations WHERE version = 1").fetchone()

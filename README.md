@@ -177,29 +177,49 @@ jarvis-hub recommend "fix the bug in our confidential billing code" --json
 
 You get the task analysis, a ranked table, and pros, cons, warnings and setup hints for the top platforms.
 
-### Step 4: Connect it to OpenJarvis
+### Step 4: Connect it to the native OpenJarvis CLI
 
 ```bash
-jarvis-hub config openjarvis
+jarvis-hub install-openjarvis
 ```
 
-Copy the printed block into `~/.openjarvis/config.toml` (the same thing is in `config/openjarvis-mcp.toml.example`):
+This uses only supported OpenJarvis hooks and keeps a backup of `~/.openjarvis/config.toml`.
+It writes `~/.openjarvis/ecosystem-mcp.json` and adds the Ecosystem MCP server to `[tools.mcp]`.
+It enables the Ecosystem tools in `[tools]`, sets `[agent] default_agent = "native_react"`, and installs the
+`$OPENJARVIS_HOME/agents/native_react/system_prompt.md` prompt override. It does not change OpenJarvis source files.
 
-```toml
-[tools.mcp]
-enabled = true
-servers = '[{"name": "hub", "command": "jarvis-hub", "args": ["mcp"]}]'
+Start the native interface as usual:
+
+```bash
+export JARVIS_HUB_ALLOW_RUN=1    # optional: allows approved launches
+jarvis
 ```
 
-Restart `jarvis serve`. OpenJarvis sees eleven tools: `platform_delegate`, `platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`, `supervisor_status`, `task_status`, `task_list`, `workflow_plan`, `workflow_list`, and `workflow_status`.
+The existing OpenJarvis chat, model picker, `/model`, `/runtime`, `/history`, `/clear`, `/help` and all
+`jarvis` subcommands stay in place. OpenJarvis loads sixteen Ecosystem tools: `platform_delegate`,
+`platform_recommend`, `platform_plan`, `platform_run`, `hub_doctor`, `supervisor_status`, `task_status`,
+`task_list`, `workflow_plan`, `workflow_list`, `workflow_status`, `ecosystem_command`, `service_status`,
+`service_up`, `service_down`, and `execution_metrics`.
 
-Ask in chat:
+Ask in chat, for example:
 
 ```
-Which platform should do this: refactor the auth module and add tests?
+Audit BriefReady and fix confirmed bugs.
 ```
 
-> **Verified:** OpenJarvis's own MCP client connected to this server and called `platform_delegate`; the current wheel smoke checks discovery of the expanded tool set. **Not verified:** that the `orchestrator` agent chooses a tool without being asked. If it does not, say "use the platform_recommend tool".
+OpenJarvis recommends a provider, shows the plan, asks for approval, then calls `platform_run` only after you agree.
+Ecosystem slash commands are handled by the native prompt override through `ecosystem_command`:
+
+```
+/agents [use <id>|auto|info <id>]     /models [use <id>|auto]       /tasks [list|show <id>]
+/workflows [list|show <id>]           /projects [add <path> [name]|use <name>|remove <name>]
+/history (native OpenJarvis)          /review [<workflow-id>]       /status      /doctor
+/settings [show|set provider|model|workspace <value>|reset]          /services [status]
+/logs [<task-id>]
+```
+
+Read [the native integration guide](docs/engineering/OPENJARVIS_INTEGRATION.md) for the full flow, approval rules and verification results.
+See `config/openjarvis-mcp.toml.example` for a manual snippet.
 
 ### Step 5: Connect it to Freebuff (optional)
 
@@ -308,7 +328,7 @@ If this fails, run a local model with Ollama instead. The hub does not depend on
 
 | # | Check | Command | Pass looks like |
 |---|---|---|---|
-| 1 | Hub installed | `jarvis-hub --version` | `0.2.0` |
+| 1 | Hub installed | `jarvis-hub --version` | `0.3.0` |
 | 2 | Environment | `jarvis-hub doctor` | No `[FAIL]` |
 | 3 | Scoring | `jarvis-hub recommend "fix a bug"` | Ranked table |
 | 4 | MCP server | `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| jarvis-hub mcp` | JSON listing the platform, task, workflow, supervisor and doctor tools |
@@ -519,6 +539,10 @@ Unknown platform ids and capability names are ignored; a malformed file is ignor
 | `workflow_plan` | `goal` | Offline dependency preview. Never executes. |
 | `workflow_list` | none | Authenticated local workflow checkpoint metadata. Read-only. |
 | `workflow_status` | `id` | One workflow's checkpoint metadata. Read-only; abandoned active state is reported in the response without rewriting history. |
+| `ecosystem_command` | `command` | Run an Ecosystem slash command against live backends (`/agents`, `/models`, `/tasks`, `/workflows`, `/projects`, `/history`, `/review`, `/status`, `/doctor`, `/settings`, `/services`, `/logs`). Service start/stop only returns an approval prompt. |
+| `service_status` | none | Configured local service health. Read-only. |
+| `service_up` | `only?`, `wait?`, `confirm` | Start services. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`; ask the user first. |
+| `service_down` | `only?`, `confirm` | Stop only services started by jarvis-hub. Needs `confirm: true` **and** `JARVIS_HUB_ALLOW_RUN=1`; ask the user first. |
 
 The plan and delegation tools return both text and `structuredContent`.
 Clients identifying themselves as OpenJarvis or Freebuff can receive an
@@ -614,7 +638,8 @@ Example files in `config/`:
 
 ## 12. Known limitations
 
-- **Live inference:** `fcc-claude -p` and the Freebuff SDK runner still need end-to-end verification with configured accounts.
+- **Live inference:** OpenJarvis runs were verified with the local Ollama model. Live `fcc-claude -p` and Freebuff SDK account runs remain unverified.
+- **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
 - **Scores are heuristics**, not measurements.
 - **DO.IT is hand-off only** until it gets an inbound endpoint.
@@ -640,7 +665,7 @@ Build the wheel, then install it into a disposable environment for smoke tests.
 
 ```bash
 python -m pip wheel . --no-deps --wheel-dir dist
-python scripts/check_install.py dist/jarvis_hub-0.2.0-py3-none-any.whl
+python scripts/check_install.py dist/jarvis_hub-0.3.0-py3-none-any.whl
 python -m pytest -q
 node --test tests/freebuff.test.mjs
 ```
@@ -673,6 +698,9 @@ src/jarvis_hub/
   mcp_server.py   stdio MCP server (stdlib only)
   stack.py        up / status / down for FCC, OpenJarvis and DO.IT
   doctor.py       environment checks
+  preferences.py  private provider, model, project and workspace settings
+  ecosystem.py    live backend for native slash commands and MCP
+  openjarvis_integration.py  supported OpenJarvis config and prompt installer
   cli.py          jarvis-hub command
   runners/freebuff/   Node bridge to @codebuff/sdk
 config/           example config files

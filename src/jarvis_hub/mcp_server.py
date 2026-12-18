@@ -106,6 +106,37 @@ TOOLS = [
                         "required": ["id"], "additionalProperties": False},
         "annotations": {"readOnlyHint": True},
     },
+    {
+        "name": "ecosystem_command",
+        "description": ("Run an Ecosystem slash command against live backends. Use for /agents, /models, /tasks, "
+                        "/workflows, /projects, /history, /review, /status, /doctor, /settings, /services and /logs. "
+                        "Selection commands persist a local preference. Service start/stop only returns an approval prompt."),
+        "inputSchema": {"type": "object", "properties": {
+            "command": {"type": "string", "minLength": 1, "maxLength": 4096}},
+            "required": ["command"], "additionalProperties": False},
+    },
+    {
+        "name": "service_status",
+        "description": "Read health of configured local services. Read-only.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "service_up",
+        "description": ("Start configured services (fcc, jarvis, doit). Requires confirm=true and server env "
+                        "JARVIS_HUB_ALLOW_RUN=1. Ask the user before calling."),
+        "inputSchema": {"type": "object", "properties": {
+            "only": {"type": "string"}, "wait": {"type": "number"}, "confirm": {"type": "boolean"}},
+            "required": ["confirm"], "additionalProperties": False},
+    },
+    {
+        "name": "service_down",
+        "description": ("Stop only services started by jarvis-hub. Requires confirm=true and server env "
+                        "JARVIS_HUB_ALLOW_RUN=1. Ask the user before calling."),
+        "inputSchema": {"type": "object", "properties": {
+            "only": {"type": "string"}, "confirm": {"type": "boolean"}},
+            "required": ["confirm"], "additionalProperties": False},
+    },
 ]
 
 
@@ -172,6 +203,60 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
         except (OSError, ValueError):
             return _text("Workflow checkpoint state unavailable or workflow not found.", True)
         return {**_text(json.dumps(result)), "structuredContent": result}
+    if name == "ecosystem_command":
+        if set(args) != {"command"} or not isinstance(args["command"], str):
+            return _text("Expected only a command string.", True)
+        from jarvis_hub import ecosystem
+        result = ecosystem.run_command(args["command"], client=client)
+        return {**_text(result["text"], not result["ok"]), "structuredContent": result}
+    if name in ("service_status", "service_up", "service_down"):
+        if name == "service_status":
+            if args:
+                return _text("service_status accepts no arguments.", True)
+            from jarvis_hub import ecosystem
+            result = ecosystem.run_command("/services", client=client)
+            return {**_text(result["text"], not result["ok"]), "structuredContent": result}
+        allowed = {"only", "confirm"} | ({"wait"} if name == "service_up" else set())
+        if set(args) - allowed:
+            return _text("Unexpected service arguments.", True)
+        if args.get("confirm") is not True:
+            return _text("Refused: confirm must be true. Ask the user first.", True)
+        if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+            return _text("Refused: the server was not started with JARVIS_HUB_ALLOW_RUN=1.", True)
+        only = None
+        raw_only = args.get("only")
+        if raw_only is not None:
+            if not isinstance(raw_only, str) or not raw_only.strip():
+                return _text("Invalid service list.", True)
+            only = [item.strip() for item in raw_only.split(",")]
+            if any(item not in ("fcc", "jarvis", "doit") for item in only):
+                return _text("--only accepts: fcc, jarvis, doit", True)
+        wait = args.get("wait", 60.0)
+        if type(wait) not in (int, float) or not (0 < wait <= 600) or wait != wait:
+            return _text("Invalid wait value.", True)
+        from jarvis_hub import stack
+        from dataclasses import asdict
+        issues = []
+        try:
+            svcs = stack.default_services(allow_run=(name == "service_up"), issues=issues)
+        except (OSError, ValueError) as exc:
+            return _text(f"Stack configuration failed: {exc}", True)
+        problems = [item for item in issues if not only or item.name == "stack" or item.name in only]
+        if problems:
+            return _text(stack.render(problems), True)
+        if name == "service_up":
+            if only:
+                svcs = [svc for svc in svcs if svc.name in only]
+            if only and "doit" in only and not any(svc.name == "doit" for svc in svcs):
+                return _text("doit needs a configured directory (JARVIS_HUB_DOIT_DIR).", True)
+            outcomes = stack.up(svcs, wait=float(wait))
+            ok = all(outcome.ready for outcome in outcomes)
+        else:
+            outcomes = stack.down(only=only)
+            ok = all(outcome.ok or outcome.status == "stopped" for outcome in outcomes)
+        structured = [{**asdict(outcome), "ready": outcome.ready} for outcome in outcomes]
+        return {**_text(stack.render(outcomes) if outcomes else "Nothing to change.", not ok),
+                "structuredContent": {"outcomes": structured}}
     for field in ("task", "platform", "cwd"):
         if field in args:
             value = args[field]
@@ -192,13 +277,22 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
     if name == "platform_delegate":
         if not task or set(args) - {"task", "cwd", "no_llm"}:
             return _text("Read-only proposal requires a task and optional cwd.", True)
-        proposal = propose(task, args.get("cwd") or os.getcwd(), client=client, no_llm=no_llm)
+        from jarvis_hub import preferences
+        try:
+            proposal_cwd = preferences.resolve_cwd(args.get("cwd"))
+        except ValueError as exc:
+            return _text(str(exc), True)
+        proposal = propose(task, proposal_cwd, client=client, no_llm=no_llm)
         return {**_text(proposal.render()), "structuredContent": proposal.to_dict()}
     if name in ("platform_plan", "platform_run"):
         platform = str(args.get("platform", ""))
         if platform not in DEFAULT_PROFILES or not task:
             return _text("Need a valid platform and a task.", True)
-        cwd = args.get("cwd") or os.getcwd()
+        from jarvis_hub import preferences
+        try:
+            cwd = preferences.resolve_cwd(args.get("cwd"))
+        except ValueError as exc:
+            return _text(str(exc), True)
         plan = build_plan(platform, task, cwd)
         if name == "platform_plan":
             return {**_text(plan.describe()), "structuredContent": plan.to_dict()}
@@ -206,9 +300,38 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
             return _text("Refused: confirm must be true. Ask the user first.", True)
         if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
             return _text("Refused: the server was not started with JARVIS_HUB_ALLOW_RUN=1.", True)
-        res = run_plan(plan, cwd=str(cwd))
+        task_id = None
+        state = "handoff"
+        if plan.argv:
+            from jarvis_hub import tasks
+            params = (plan.platform_id, plan.argv, plan.cwd, task,
+                      [plan.mode, plan.stdin, plan.env_extra, 600, plan.expected_artifact])
+            try:
+                with tasks.foreground(*params) as (task_id, digest):
+                    tasks.transition(task_id, "awaiting_approval")
+                    tasks.transition(task_id, "approved", digest=digest)
+                    tasks.transition(task_id, "running", digest=digest)
+                    try:
+                        res = run_plan(plan, cwd=str(cwd))
+                    except Exception:
+                        tasks.transition(task_id, "failed", digest=digest, exit_code=1,
+                                         failure_class="unknown_failure")
+                        raise
+                    state = "succeeded" if res.ok else "failed"
+                    tasks.transition(task_id, state, digest=digest, exit_code=int(not res.ok),
+                                     failure_class=res.error_code, verification=res.verification)
+            except (OSError, ValueError) as exc:
+                return _text(f"Could not update task history: {exc}", True)
+        else:
+            res = run_plan(plan, cwd=str(cwd))
         body = res.output if res.ok else f"{res.note}\n{res.output}".strip()
-        return _text(f"{plan.describe()}\n\n{body}", not res.ok)
+        header = plan.describe()
+        if task_id:
+            header += f"\nTask {task_id} {state} (platform {plan.platform_id})."
+        structured = {"task_id": task_id, "state": state, "platform": plan.platform_id,
+                      "ok": res.ok, "exit_code": res.exit_code, "duration_ms": res.duration_ms,
+                      "verification": res.verification, "note": res.note}
+        return {**_text(f"{header}\n\n{body}", not res.ok), "structuredContent": structured}
     return _text(f"Unknown tool: {name}", True)
 
 
