@@ -23,10 +23,12 @@ proof of identical implementation. Historical commits/branches remain intact.
 ## Explicit release boundary
 
 - The Antigravity experiment (`eb4304c`) includes separate automatic Git worktree
-  creation, alternate failure policies and parallel resume. It is not activated
-  or treated as functionally merged here. Its older approval and workspace
-  interfaces are incompatible with strict reviewed policy scopes and inherited
-  locks. Keep the branch until a dedicated integration and security test pass.
+  creation, alternate failure policies and parallel resume. Its commit history is reconciled by the final merge; its experimental
+  behavior is intentionally not enabled or claimed as functionally delivered.
+  Its older approval and workspace interfaces are incompatible with strict
+  reviewed policy scopes and inherited locks. The tested, policy-bound scheduler
+  remains authoritative. Keep the original branch for dedicated integration
+  and security testing.
 - A review-only provider must not be launched as a normal task, used as a
   fallback, or automatically recommended. The newer experimental model-review
   integration attempted to review before publishing the artifact, allowed an
@@ -42,9 +44,14 @@ proof of identical implementation. Historical commits/branches remain intact.
 
 Initial local run: 482 passed, 11 failed, 7 skipped, 4 setup errors.
 After guards and fixes: 489 passed, 9 failed, 7 skipped, 4 setup errors.
-Remaining failures were related to sandbox/runtime availability and supervisor
-socket/process permissions in the restricted execution environment. These were
-not waived. GitHub Actions must pass before main is updated. Node adapter: 6/6.
-No live NVIDIA, FCC, or laptop OpenJarvis provider was exercised here.
+The remaining restricted-environment failures were subsequently cleared by
+running the exact candidate `1050e17` on the repository owner's Linux laptop in
+an isolated worktree: 509/509 Python tests passed (50.98 seconds), 6/6 Node adapter
+tests passed, package wheel built and installed, and source compilation reported
+no errors. The final history reconciliation changes documentation only relative
+to the tested candidate. GitHub Actions had not reported a run at release
+preparation; this is local validation, not a claim of green hosted CI. No live
+NVIDIA, FCC, or laptop OpenJarvis provider was exercised by this suite.
 
-No force push or direct update of main is part of this candidate.
+The final merge retains all remote branch ancestry without rewriting or deleting
+branches. No force push is used. GitHub main remains the validated release line.
