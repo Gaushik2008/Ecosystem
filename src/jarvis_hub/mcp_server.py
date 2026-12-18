@@ -27,6 +27,7 @@ TOOLS = [
     {
         "name": "platform_delegate",
         "description": ("Propose a platform, trade-offs and hand-off for a task. Read-only. "
+                        "cwd is optional; when omitted it uses the active Ecosystem project workspace. "
                         "Ask before using platform_run with the proposed platform, task and directory."),
         "inputSchema": {"type": "object", "properties": {
             "task": {"type": "string"}, "cwd": {"type": "string"}, "no_llm": _NO_LLM},
@@ -50,7 +51,8 @@ TOOLS = [
     {
         "name": "platform_run",
         "description": ("Launch a task on a platform. Starts an external program that can edit files. Requires "
-                        "confirm=true and the server env JARVIS_HUB_ALLOW_RUN=1. Ask the user before calling."),
+                        "confirm=true and the server env JARVIS_HUB_ALLOW_RUN=1. cwd is optional; it defaults to the "
+                        "active project workspace. Ask the user before calling."),
         "inputSchema": {"type": "object", "properties": {
             "platform": {"type": "string", "enum": _PLATFORMS}, "task": {"type": "string"},
             "cwd": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["platform", "task", "confirm"]},

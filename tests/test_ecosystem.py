@@ -214,8 +214,10 @@ def test_cli_command_and_install_openjarvis(tmp_path, capsys, monkeypatch):
     assert [s["name"] for s in servers] == ["existing", "ecosystem"]
     assert servers[1]["args"] == ["mcp"] and "ecosystem_command" in servers[1]["include_tools"]
     prompt = tmp_path / "agents" / "native_react" / "system_prompt.md"
-    assert openjarvis_integration.MARKER in prompt.read_text(encoding="utf-8")
-    assert "{tool_descriptions}" in prompt.read_text(encoding="utf-8")
+    prompt_body = prompt.read_text(encoding="utf-8")
+    assert openjarvis_integration.MARKER in prompt_body
+    assert "{tool_descriptions}" in prompt_body
+    assert "cwd argument is optional" in prompt_body
     # Idempotent second install keeps one ecosystem server and no duplicate tools.
     assert main(["install-openjarvis", "--config", str(config), "--json"]) == 0
     capsys.readouterr()
