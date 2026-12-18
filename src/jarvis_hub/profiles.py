@@ -129,6 +129,18 @@ DEFAULT_PROFILES: Dict[str, PlatformProfile] = {
         setup_hint="Run the DO.IT app; set its AI backend to OpenJarvis at http://127.0.0.1:8000/v1.",
         dispatch_mode="handoff",
     ),
+    "review": PlatformProfile(
+        id="review",
+        name="Internal Review Provider",
+        summary="Sandboxed local model for independent artifact review. Not user-selectable.",
+        caps=dict(coding=0.0, refactor=0.0, desktop=0.0, voice=0.0, research=0.0,
+                  private=1.0, free=1.0, long_running=0.0, quick_chat=0.0, tool_use=0.0),
+        pros=["Runs in isolated sandbox", "No network access", "Deterministic verification"],
+        cons=["Requires JARVIS_HUB_REVIEW_BINARY", "Linux-only", "Not a general-purpose model"],
+        best_for=["artifact review", "verification"],
+        setup_hint="Set JARVIS_HUB_REVIEW_BINARY to a trusted local model binary (e.g., llama.cpp).",
+        dispatch_mode="headless",
+    ),
 }
 
 

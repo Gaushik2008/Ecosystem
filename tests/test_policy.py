@@ -274,3 +274,101 @@ def test_v3_fallback_requires_allowlist_membership_and_retry_budget(configured):
     path.write_text(json.dumps(policy))
     with pytest.raises(ValueError, match="retry budget"):
         execution_policy.load(path)
+
+
+def test_v3_review_policy_disabled(configured, tmp_path):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, max_workers=1, max_retries=0, provider_limit=1,
+                  providers=["openjarvis", "review"], max_steps=2, max_seconds=240,
+                  fallback_providers=[], fallback=False,
+                  workspaces=[str(tmp_path.resolve())] * 2, priorities=[0, 0],
+                  categories=["coding"], directories=[str(tmp_path.resolve())],
+                  network="allow", sensitivity="public")
+    policy["review"] = "disabled"
+    path.write_text(json.dumps(policy))
+    loaded = execution_policy.load(path)
+    assert loaded["review"] == "disabled"
+
+
+def test_v3_review_policy_advisory(configured, tmp_path):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, max_workers=1, max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "review"], max_steps=2, max_seconds=240,
+                  fallback_providers=["review"], fallback=True,
+                  workspaces=[str(tmp_path.resolve())] * 2, priorities=[0, 0],
+                  categories=["coding"], directories=[str(tmp_path.resolve())],
+                  network="allow", sensitivity="public")
+    policy["review"] = "advisory"
+    path.write_text(json.dumps(policy))
+    loaded = execution_policy.load(path)
+    assert loaded["review"] == "advisory"
+
+
+def test_v3_review_policy_required(configured, tmp_path):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, max_workers=1, max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "review"], max_steps=2, max_seconds=240,
+                  fallback_providers=["review"], fallback=True,
+                  workspaces=[str(tmp_path.resolve())] * 2, priorities=[0, 0],
+                  categories=["coding"], directories=[str(tmp_path.resolve())],
+                  network="allow", sensitivity="public")
+    policy["review"] = "required"
+    path.write_text(json.dumps(policy))
+    loaded = execution_policy.load(path)
+    assert loaded["review"] == "required"
+
+
+def test_v3_review_policy_invalid(configured, tmp_path):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, max_workers=1, max_retries=1, provider_limit=1,
+                  providers=["openjarvis", "review"], max_steps=2, max_seconds=240,
+                  fallback_providers=["review"], fallback=True,
+                  workspaces=[str(tmp_path.resolve())] * 2, priorities=[0, 0],
+                  categories=["coding"], directories=[str(tmp_path.resolve())],
+                  network="allow", sensitivity="public")
+    policy["review"] = "invalid"
+    path.write_text(json.dumps(policy))
+    with pytest.raises(ValueError, match="Invalid review policy"):
+        execution_policy.load(path)
+
+
+def test_v3_review_policy_requires_review_provider(configured, tmp_path):
+    import json
+    from jarvis_hub import policy as execution_policy
+
+    _, path, policy, _ = configured
+    policy.update(version=3, max_workers=1, max_retries=0, provider_limit=1,
+                  providers=["openjarvis"], max_steps=2, max_seconds=240,
+                  fallback_providers=[], fallback=False,
+                  workspaces=[str(tmp_path.resolve())] * 2, priorities=[0, 0],
+                  categories=["coding"], directories=[str(tmp_path.resolve())],
+                  network="allow", sensitivity="public")
+    policy["review"] = "required"
+    path.write_text(json.dumps(policy))
+    with pytest.raises(ValueError, match="Review policy requires"):
+        execution_policy.load(path)
+
+
+@pytest.mark.parametrize("mode", ["required", "advisory"])
+def test_experimental_review_policy_fails_before_any_launch(mode):
+    from jarvis_hub import policy
+    with pytest.raises(ValueError, match="approval and artifact gates"):
+        policy.scope({"review": mode}, [], 60)
+
+
+def test_isolated_reviewer_cannot_be_foreground_fallback():
+    from jarvis_hub import policy
+    with pytest.raises(ValueError, match="fallback provider"):
+        policy.scope({"fallback_providers": ["review"]}, [], 60)

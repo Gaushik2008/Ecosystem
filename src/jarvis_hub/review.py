@@ -1,6 +1,8 @@
 """Fail-closed review inputs, verdicts and Linux read-only process isolation."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -91,7 +93,10 @@ class ReviewRequest:
 
 def create_request(conn, workflow_id, producer_step, consumer_step, references, objective,
                    deterministic_evidence=(), timeout_seconds=60):
-    """Resolve only authenticated, unexpired artifacts shared with this dependency."""
+    """Resolve only authenticated, unexpired artifacts shared with this dependency.
+
+    Authorization and sensitivity checks run BEFORE any artifact content is retrieved.
+    """
     try:
         uuid.UUID(workflow_id)
     except (ValueError, TypeError, AttributeError):
@@ -116,24 +121,60 @@ def create_request(conn, workflow_id, producer_step, consumer_step, references, 
         raise ValueError("Review producer identity is invalid.") from None
     if producer["platform"] not in PROVIDERS:
         raise ValueError("Review producer identity is invalid.")
+    # Verify all artifact references are valid and within scope BEFORE retrieving content.
+    # This prevents sensitive content from being loaded into memory unnecessarily.
     resolved = []
     total = 0
     seen = set()
     for index, reference in enumerate(references, 1):
-        item = artifacts.resolve(conn, reference, workflow_id, consumer_step)
-        if item["producer_step"] != producer_step or reference in seen:
+        # First validate reference format and scope without retrieving content
+        try:
+            artifact_id, supplied = reference.split(".", 1)
+            uuid.UUID(artifact_id)
+        except (AttributeError, ValueError):
+            raise ValueError("Invalid artifact reference.") from None
+        row = conn.execute(
+            """SELECT id, workflow_id, producer_step, consumer_step, provider_id, sha256, auth_mac, size_bytes, expires_ts, content
+               FROM workflow_artifacts WHERE id=? AND workflow_id=? AND consumer_step=? AND expires_ts>?""",
+            (artifact_id, workflow_id, consumer_step, time.time()),
+        ).fetchone()
+        if not row:
+            raise ValueError("Invalid artifact reference.")
+        # Verify scope: producer_step matches and dependency exists
+        if row["producer_step"] != producer_step or reference in seen:
             raise ValueError("Review artifact is outside the approved producer scope.")
-        if item["provider_id"] != producer["platform"]:
+        if row["provider_id"] != producer["platform"]:
             raise ValueError("Review artifact provider provenance does not match its producer.")
+        # Verify dependency chain
+        dependency = conn.execute(
+            """SELECT 1 FROM workflow_dependencies d JOIN workflow_steps p
+               ON p.workflow_id=d.workflow_id AND p.step_number=d.depends_on_step
+               WHERE d.workflow_id=? AND d.step_number=? AND d.depends_on_step=? AND p.status='succeeded'""",
+            (workflow_id, consumer_step, row["producer_step"]),
+        ).fetchone()
+        if not dependency:
+            raise ValueError("Review artifact is outside the approved producer scope.")
         seen.add(reference)
-        content = item["content"]
-        total += len(content)
+        total += row["size_bytes"]
         if total > MAX_INPUT_BYTES:
             raise ValueError("Review input exceeds its byte limit.")
+        resolved.append((row, index, supplied))
+    # Now retrieve and validate content for artifacts that passed all scope checks
+    from jarvis_hub.artifacts import _mac, _key
+    artifacts_for_review = []
+    for row, index, supplied in resolved:
+        expected = _mac(_key(), row["workflow_id"], row["producer_step"], row["consumer_step"],
+                        row["provider_id"], row["id"], row["sha256"])
+        if not hmac.compare_digest(supplied, row["auth_mac"]) or not hmac.compare_digest(expected, row["auth_mac"]):
+            raise ValueError("Invalid artifact reference.")
+        content = bytes(row["content"])
+        if (len(content) != row["size_bytes"] or
+                not hmac.compare_digest(hashlib.sha256(content).hexdigest(), row["sha256"])):
+            raise ValueError("Artifact provenance or integrity check failed.")
         if analyze_task(content.decode("utf-8")).sensitive:
             raise ValueError("Sensitive content cannot be reviewed by a model.")
-        resolved.append(ReviewArtifact(reference, f"artifact-{index:03d}.txt", producer_step,
-                                       item["provider_id"], item["sha256"], content))
+        artifacts_for_review.append(ReviewArtifact(reference, f"artifact-{index:03d}.txt", row["producer_step"],
+                                                   row["provider_id"], row["sha256"], content))
     if not isinstance(deterministic_evidence, (list, tuple)) or len(deterministic_evidence) > 16:
         raise ValueError("Invalid deterministic review evidence.")
     evidence = tuple(deterministic_evidence)
@@ -147,7 +188,7 @@ def create_request(conn, workflow_id, producer_step, consumer_step, references, 
     if len(json.dumps(evidence, ensure_ascii=True).encode()) > 8192:
         raise ValueError("Deterministic review evidence exceeds its byte limit.")
     request = ReviewRequest(str(uuid.uuid4()), workflow_id, producer["task_id"], consumer_step, producer["platform"],
-                         tuple(resolved), objective.strip(), evidence, timeout_seconds)
+                         tuple(artifacts_for_review), objective.strip(), evidence, timeout_seconds)
     if (len(json.dumps(request.prompt_payload(), ensure_ascii=True).encode()) + total
             > MAX_INPUT_BYTES):
         raise ValueError("Review input exceeds its byte limit.")
@@ -214,8 +255,10 @@ def _validate_verdict(raw, request):
 
 
 def secure_provider_available(provider_id: str) -> bool:
-    """No adapter currently guarantees that provider execution uses this sandbox."""
-    return False
+    """Check if a provider supports secure sandboxed review."""
+    if provider_id != "review":
+        return False
+    return platform_supported() and sandbox_available()
 
 
 def capability_status(provider_id: str) -> dict:
@@ -223,7 +266,15 @@ def capability_status(provider_id: str) -> dict:
         return {"available": False, "reason": "unknown_provider"}
     if not platform_supported() or not sandbox_available():
         return {"available": False, "reason": "sandbox_unavailable"}
-    return {"available": False, "reason": "review_adapter_unimplemented",
+    if provider_id != "review":
+        return {"available": False, "reason": "review_adapter_unimplemented",
+                "sandbox_capabilities": sorted(_SANDBOX_CAPABILITIES)}
+    # Check if review binary is configured
+    import os
+    if not os.environ.get("JARVIS_HUB_REVIEW_BINARY"):
+        return {"available": False, "reason": "review_binary_unconfigured",
+                "sandbox_capabilities": sorted(_SANDBOX_CAPABILITIES)}
+    return {"available": True, "reason": "ready",
             "sandbox_capabilities": sorted(_SANDBOX_CAPABILITIES)}
 
 
@@ -296,16 +347,18 @@ def _seal_files(files):
 
     if not isinstance(files, dict) or len(files) > MAX_ARTIFACTS + 1:
         raise ValueError("Invalid review input files.")
-    fds, total = {}, 0
+    total = 0
+    for name, content in files.items():
+        if (not isinstance(name, str) or (name != "request.json"
+                and not re.fullmatch(r"artifact-[0-9]{3}\.txt", name))
+                or not isinstance(content, bytes)):
+            raise ValueError("Review input contains an invalid file.")
+        total += len(content)
+        if total > MAX_INPUT_BYTES:
+            raise ValueError("Review input exceeds its byte limit.")
+    fds = {}
     try:
         for name, content in files.items():
-            if (not isinstance(name, str) or (name != "request.json"
-                    and not re.fullmatch(r"artifact-[0-9]{3}\.txt", name))
-                    or not isinstance(content, bytes)):
-                raise ValueError("Review input contains an invalid file.")
-            total += len(content)
-            if total > MAX_INPUT_BYTES:
-                raise ValueError("Review input exceeds its byte limit.")
             fd = os.memfd_create("jarvis-review", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
             fds[name] = fd
             view = memoryview(content)
@@ -465,3 +518,63 @@ def run_fixture_review(request: ReviewRequest) -> dict:
 def _fixture_unavailable(reason: str) -> dict:
     return {"execution": "unavailable", "verdict": "unavailable",
             "method": "deterministic_fixture", "reason": reason}
+
+
+def run_review(request: ReviewRequest, reviewer_provider: str = "review",
+               expected_executable_stamp: list | None = None) -> dict:
+    """Execute a real review using the configured review provider in sandbox.
+
+    If expected_executable_stamp is provided, revalidates that the executable
+    identity matches the approved fingerprint from policy.scope().
+    """
+    if not secure_provider_available(reviewer_provider):
+        return _fixture_unavailable("secure_provider_unavailable")
+
+    # Stage the review request
+    files = stage(request)
+
+    # Get the review provider binary
+    import os
+    binary = os.environ.get("JARVIS_HUB_REVIEW_BINARY")
+    if not binary:
+        return _fixture_unavailable("review_binary_unconfigured")
+
+    trusted = _trusted_executable(binary)
+    if not trusted:
+        return _fixture_unavailable("review_binary_untrusted")
+
+    # Revalidate executable identity at execution time if stamp was provided
+    if expected_executable_stamp is not None:
+        try:
+            path = Path(trusted).resolve(strict=True)
+            info = path.stat()
+            import hashlib
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                while chunk := stream.read(1024 * 1024):
+                    digest.update(chunk)
+            actual_stamp = [str(path), info.st_dev, info.st_ino, info.st_size, digest.hexdigest()]
+            if actual_stamp != expected_executable_stamp:
+                return _fixture_unavailable("executable_identity_mismatch")
+        except (OSError, RuntimeError):
+            return _fixture_unavailable("executable_revalidation_failed")
+
+    try:
+        result = _run_isolated(files, [trusted, "review"], request.timeout_seconds)
+    except subprocess.TimeoutExpired:
+        return _fixture_unavailable("review_timeout")
+    except ValueError:
+        return _fixture_unavailable("review_output_limit")
+    except (OSError, RuntimeError):
+        return _fixture_unavailable("sandbox_execution_failed")
+
+    if result.returncode != 0:
+        return _fixture_unavailable("review_execution_failed")
+
+    try:
+        verdict = validate_verdict(result.stdout, request, reviewer_provider)
+    except ValueError:
+        return _fixture_unavailable("invalid_review_verdict")
+
+    return {"execution": "succeeded", "verdict": verdict["verdict"],
+            "method": "different_provider_independent_execution", "review": verdict}

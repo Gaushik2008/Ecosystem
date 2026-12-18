@@ -421,3 +421,115 @@ def test_wal_setup_stops_at_deadline(monkeypatch):
     with pytest.raises(sqlite3.OperationalError, match="locked"):
         db._enable_wal(conn)
     assert conn.execute.call_count == 1
+
+
+def test_store_and_get_review_evidence(tmp_path):
+    with db.connect() as conn:
+        wid = str(uuid.uuid4())
+        db.create_workflow(conn, wid=wid, binding="x", timeout_per_step=30, steps=[
+            {"step": 1, "status": "succeeded", "depends_on": []},
+            {"step": 2, "status": "planned", "depends_on": [1]},
+        ])
+        conn.execute("UPDATE workflow_steps SET task_id=?, platform='openjarvis' WHERE workflow_id=? AND step_number=1",
+                     (str(uuid.uuid4()), wid))
+
+        evidence_id = str(uuid.uuid4())
+        task_id = str(uuid.uuid4())
+        db.store_review_evidence(
+            conn,
+            evidence_id=evidence_id,
+            workflow_id=wid,
+            task_id=task_id,
+            producer_step=1,
+            consumer_step=2,
+            reviewer_provider="review",
+            review_policy_version=1,
+            artifact_digests=["a" * 64, "b" * 64],
+            verdict="passed",
+            findings=[{"severity": "info", "summary": "All checks passed"}],
+            evidence=[{"artifact": "artifact-001.txt", "quote": "verified"}],
+            uncertainty="No unresolved uncertainty.",
+            method="different_provider_independent_execution",
+            reviewed_at="2026-12-16T00:00:00+00:00",
+        )
+
+        results = db.get_review_evidence(conn, wid)
+        assert len(results) == 1
+        assert results[0]["evidence_id"] == evidence_id
+        assert results[0]["workflow_id"] == wid
+        assert results[0]["task_id"] == task_id
+        assert results[0]["producer_step"] == 1
+        assert results[0]["consumer_step"] == 2
+        assert results[0]["reviewer_provider"] == "review"
+        assert results[0]["review_policy_version"] == 1
+        assert results[0]["artifact_digests"] == ["a" * 64, "b" * 64]
+        assert results[0]["verdict"] == "passed"
+        assert results[0]["findings"] == [{"severity": "info", "summary": "All checks passed"}]
+        assert results[0]["evidence"] == [{"artifact": "artifact-001.txt", "quote": "verified"}]
+        assert results[0]["uncertainty"] == "No unresolved uncertainty."
+        assert results[0]["method"] == "different_provider_independent_execution"
+        assert results[0]["reviewed_at"] == "2026-12-16T00:00:00+00:00"
+
+        # Test filtering by producer_step
+        results = db.get_review_evidence(conn, wid, producer_step=1)
+        assert len(results) == 1
+
+        results = db.get_review_evidence(conn, wid, producer_step=2)
+        assert len(results) == 0
+
+
+def test_claim_next_queued_task_skips_invalid_workspace(tmp_path):
+    """Regression: claim_next_queued_task must skip tasks with invalid, deleted,
+    or inaccessible workspace directories without crashing the supervisor."""
+    with db.connect() as conn:
+        # Valid task with existing workspace (priority 5)
+        valid_tid, _ = db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="a" * 64,
+            priority=5,
+            timeout=60,
+            durable_payload={"task": "valid task", "cwd": str(tmp_path)},
+        )
+        # Task with nonexistent workspace (priority 9 - highest)
+        db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="b" * 64,
+            priority=9,
+            timeout=60,
+            durable_payload={"task": "nonexistent workspace", "cwd": str(tmp_path / "nonexistent")},
+        )
+        # Task with deleted workspace (create then delete) (priority 8)
+        deleted_dir = tmp_path / "deleted"
+        deleted_dir.mkdir()
+        db.create_task(
+            conn,
+            kind="background",
+            platform="openjarvis",
+            state="queued",
+            digest="c" * 64,
+            priority=8,
+            timeout=60,
+            durable_payload={"task": "deleted workspace", "cwd": str(deleted_dir)},
+        )
+        deleted_dir.rmdir()  # Delete the directory
+
+    # Claim should succeed for valid task, skip invalid ones
+    with db.connect() as conn:
+        claimed = db.claim_next_queued_task(conn, "worker-1")
+
+    assert claimed is not None
+    claimed_task, payload = claimed
+    assert claimed_task["id"] == valid_tid
+    assert claimed_task["state"] == "claimed"
+    assert payload["task"] == "valid task"
+
+    # Invalid tasks should remain queued
+    with db.connect() as conn:
+        queued = conn.execute("SELECT id FROM tasks WHERE state='queued'").fetchall()
+        assert len(queued) == 2

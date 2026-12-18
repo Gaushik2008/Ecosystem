@@ -8,9 +8,10 @@ import re
 import time
 import uuid
 
-from jarvis_hub import checkpoints, db
+from jarvis_hub import checkpoints, db, policy
 from jarvis_hub.router import analyze_task
 from jarvis_hub.verification import read_artifact
+from jarvis_hub import review
 
 MAX_ARTIFACT_BYTES = 65536
 RETENTION_SECONDS = 7 * 24 * 60 * 60
@@ -128,8 +129,103 @@ def context_for_step(conn, workflow_id, step):
     return "".join(parts)
 
 
-def publish_for_dependents(workflow_id, producer, steps, result):
+def _run_review_for_producer(conn, workflow_id, producer, consumer, limits, steps):
+    """Run review for a producer's artifacts before publishing to a consumer."""
+    if not limits or limits.get("review", "disabled") == "disabled":
+        return {"verdict": "passed", "method": "review_disabled"}
+
+    # Collect artifact references for this producer-consumer pair
+    artifact_rows = conn.execute(
+        """SELECT id, auth_mac FROM workflow_artifacts
+           WHERE workflow_id=? AND producer_step=? AND consumer_step=?
+           ORDER BY created_ts""",
+        (workflow_id, producer.number, consumer.number),
+    ).fetchall()
+
+    if not artifact_rows:
+        return {"verdict": "inconclusive", "method": "no_artifacts_to_review"}
+
+    references = [row["id"] + "." + row["auth_mac"] for row in artifact_rows]
+
+    # Get deterministic evidence from the producer's task
+    producer_task = producer.task
+    evidence_rows = conn.execute(
+        """SELECT detail_json FROM runtime_events
+           WHERE entity_type='task' AND entity_id=? AND category='verification'
+           AND json_extract(detail_json, '$.status') = 'passed'""",
+        (producer.task_id,),
+    ).fetchall()
+
+    deterministic_evidence = []
+    for row in evidence_rows:
+        detail = json.loads(row["detail_json"])
+        if "method" in detail and "sha256" in detail:
+            deterministic_evidence.append({
+                "method": detail["method"],
+                "status": detail["status"],
+                "summary": detail.get("summary", "")
+            })
+
+    # Build review request
+    try:
+        request = review.create_request(
+            conn, workflow_id, producer.number, consumer.number, references,
+            objective=f"Verify the artifacts from step {producer.number} satisfy the task: {producer_task}",
+            deterministic_evidence=deterministic_evidence,
+            timeout_seconds=60,
+        )
+    except ValueError:
+        return {"verdict": "inconclusive", "method": "invalid_review_request"}
+
+    # Check if review provider is available
+    if not review.secure_provider_available("review"):
+        if limits.get("review") == "required":
+            return {"verdict": "failed", "method": "review_unavailable", "findings": [{"severity": "high", "summary": "Review required but sandbox unavailable"}]}
+        return {"verdict": "passed", "method": "review_unavailable_advisory"}
+
+    # Get the review provider's executable stamp from policy scope for revalidation at execution time
+    expected_stamp = None
+    try:
+        _, executable_scope = policy.scope(limits, steps, 60)
+        if isinstance(executable_scope, dict) and "identities" in executable_scope:
+            expected_stamp = executable_scope["identities"].get("review")
+    except (ValueError, OSError, RuntimeError):
+        # If scope computation fails, proceed without revalidation (will fail at execution if binary changed)
+        pass
+
+    # Run the review with executable revalidation
+    result = review.run_review(request, "review", expected_executable_stamp=expected_stamp)
+
+    # Store review evidence
+    if result.get("execution") == "succeeded":
+        verdict = result["review"]
+        evidence_id = str(uuid.uuid4())
+        artifact_digests = [v for v in verdict["artifact_digests"].values()]
+        db.store_review_evidence(
+            conn,
+            evidence_id=evidence_id,
+            workflow_id=workflow_id,
+            task_id=producer.task_id,
+            producer_step=producer.number,
+            consumer_step=consumer.number,
+            reviewer_provider="review",
+            review_policy_version=1,
+            artifact_digests=artifact_digests,
+            verdict=verdict["verdict"],
+            findings=verdict["findings"],
+            evidence=verdict["evidence"],
+            uncertainty=verdict["uncertainty"],
+            method=verdict["method"],
+            reviewed_at=verdict["reviewed_at"],
+        )
+
+    return result
+
+
+def publish_for_dependents(workflow_id, producer, steps, result, limits=None):
     """Publish only verified outputs, separately scoped to each direct consumer."""
+    if limits and limits.get("review", "disabled") != "disabled":
+        raise ValueError("Workflow model review is not available until its approval and artifact gates are verified.")
     plan = producer.proposal.plan
     evidence = getattr(result, "verification", None) or {}
     if (producer.status != "succeeded" or not plan or not plan.expected_artifact
@@ -138,8 +234,27 @@ def publish_for_dependents(workflow_id, producer, steps, result):
     consumers = [step for step in steps if producer.number in step.depends_on]
     if not consumers:
         return
+
+    # Collect review results first (within transaction)
+    review_results = []
     with db.connect() as conn, db.transaction(conn):
         for consumer in consumers:
+            # Run review if policy requires it
+            if limits and limits.get("review", "disabled") != "disabled":
+                review_result = _run_review_for_producer(conn, workflow_id, producer, consumer, limits, steps)
+                review_results.append((consumer, review_result))
+            else:
+                review_results.append((consumer, None))
+
+    # Apply results: checkpoint for blocked consumers, then publish artifacts
+    for consumer, review_result in review_results:
+        if review_result and limits.get("review") == "required" and review_result.get("verdict") == "failed":
+            # Mark consumer as blocked due to failed review
+            consumer.status = "blocked"
+            checkpoints.checkpoint(workflow_id, consumer, "blocked")
+            continue
+        # Publish artifact for this consumer
+        with db.connect() as conn, db.transaction(conn):
             publish(conn, workflow_id, producer.number, consumer.number, plan.cwd,
                     plan.expected_artifact, evidence.get("sha256"),
                     provider_id=producer.proposal.platform,

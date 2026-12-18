@@ -4,7 +4,7 @@ from jarvis_hub.dispatch import LaunchPlan, RunResult, build_plan, run_plan
 from jarvis_hub.profiles import DEFAULT_PROFILES, PlatformProfile, load_profiles
 from jarvis_hub.router import Recommendation, analyze_task, recommend
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = [
     "DEFAULT_PROFILES", "PlatformProfile", "load_profiles",
     "Recommendation", "analyze_task", "recommend",

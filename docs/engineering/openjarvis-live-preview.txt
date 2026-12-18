@@ -1,0 +1,74 @@
+=== Native OpenJarvis chat: /agents (live provider probes) ===
+OpenJarvis Chat
+  Engine: ollama  Model: qwen3.5:4b  Agent: native_react
+  Runtime: ctx=default, gpu=default
+  Type /help for commands, /quit to exit.
+
+You>
+Available Ecosystem Agent Platforms (selection: automatic):
+
+ • openjarvis: ready - OpenJarvis (native agents)
+ • claude_code_fcc: ready - Claude Code via Free Claude Code (FCC)
+ • freebuff: CLI only - Automated launch needs Node, @codebuff/sdk and
+   CODEBUFF_API_KEY.
+ • desktop_assistant: manual handoff - DO.IT Desktop Assistant
+
+Options:
+
+ • Use /agents use <id> to manually select a provider (e.g., /agents use
+   openjarvis).
+ • Use /agents auto to return to automatic selection.
+
+You> Goodbye!
+
+=== Native OpenJarvis chat: simple inference ===
+OpenJarvis Chat
+  Engine: ollama  Model: qwen3.5:4b  Agent: native_react
+  Runtime: ctx=default, gpu=default
+  Type /help for commands, /quit to exit.
+
+You>
+CHAT_LIVE_OK
+
+You> Goodbye!
+
+=== Ecosystem MCP platform_run: real OpenJarvis provider output ===
+task: 4fa69d5b-fd47-43c3-a904-cd7d6395c892
+result: ECOSYSTEM_LIVE_OK (state succeeded, duration_ms 26544)
+
+=== Real workflow checkpoint ===
+Workflow a445a1dc-2435-4f18-b4e9-6189a53a1708
+Step 1 — What is 2 + 2? Reply with exactly: WORKFLOW_LIVE_OK
+Why strong at quick chat
+Depends on none
+[openjarvis] mode=headless
+directory: /tmp/ecosystem-wf-WmjVAM
+command: jarvis ask 'What is 2 + 2? Reply with exactly: WORKFLOW_LIVE_OK'
+Runs the task through OpenJarvis's own agent (documented `jarvis ask`).
+Run this now? [y/N] Runner result "  ___                       _                  _     \n / _ \\ _ __   ___ _ __     | | __ _ _ ____   _(_)___ \n| | | | '_ \\ / _ \\ '_ \\ _  | |/ _` | '__\\ \\ / / / __|\n| |_| | |_) |  __/ | | | |_| | (_| | |   \\ V /| \\__ \\\n \\___/| .__/ \\___|_| |_|\\___/ \\__,_|_|    \\_/ |_|___/\n      |_|                                            \n      Personal AI, On Personal Devices\n\nWORKFLOW_LIVE_OK\n"
+Step 1  succeeded  da5a1dc9-a0fd-46b4-911f-347ffc303b84
+
+=== /tasks and /workflows via Ecosystem command ===
+Foreground tasks:
+  da5a1dc9-a0fd-46b4-911f-347ffc303b84  succeeded          openjarvis         2026-12-18T16:34:56+00:00
+  4fa69d5b-fd47-43c3-a904-cd7d6395c892  succeeded          openjarvis         2026-12-18T16:32:55+00:00
+Use /tasks show <id> for execution events, or /logs <id>.
+a445a1dc-2435-4f18-b4e9-6189a53a1708  succeeded            steps 1/1  2026-12-18T16:34:56+00:00
+Use /workflows show <id> for details.
+
+=== /agents and /models live ===
+Ecosystem agent platforms (selection: automatic)
+   openjarvis         ready          OpenJarvis (native agents)
+   claude_code_fcc    ready          Claude Code via Free Claude Code (FCC)
+   freebuff           CLI only       Freebuff
+      Interactive Freebuff CLI found; automated launch needs Node, @codebuff/sdk and CODEBUFF_API_KEY.
+   desktop_assistant  manual handoff DO.IT Desktop Assistant
+Use /agents use <id> for a manual provider, or /agents auto for automatic selection.
+Models for OpenJarvis engine 'ollama' at http://localhost:11434
+Current selection: qwen3.5:4b
+   kimi-k3:cloud
+   qwen3.5:4b (OpenJarvis default)
+Use /models use <id> to select a model for OpenJarvis launches, or /models use auto to clear.
+
+=== Service start/stop ===
+[ ok ] jarvis: started. answering at http://127.0.0.1:8000/health (pid 270790, log /home/gautam/.jarvis-hub/logs/jarvis.log)

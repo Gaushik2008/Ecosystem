@@ -33,7 +33,8 @@ def _metadata(info):
     return _identity(info), info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def _read(root, path, expected_root, *, capture=False, max_bytes=MAX_BYTES):
+def _read(root, path, expected_root, *, capture=False, max_bytes=None):
+    max_bytes = MAX_BYTES if max_bytes is None else min(max_bytes, MAX_BYTES)
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     parts = validate_path(path).split("/")
     with ExitStack() as stack:
