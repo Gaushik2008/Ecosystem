@@ -372,3 +372,98 @@ def test_stage_rejects_path_traversal_and_symlink_artifacts(review_flow, tmp_pat
                               request.artifacts[0].sha256, request.artifacts[0].content),)})
     with pytest.raises(ValueError, match="changed"):
         review.stage(escaped)
+
+
+def test_run_review_requires_secure_provider(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setattr(review, "secure_provider_available", lambda _: False)
+    result = review.run_review(request, "review")
+    assert result["verdict"] == "unavailable"
+    assert result["reason"] == "secure_provider_unavailable"
+
+
+def test_run_review_mock_succeeded(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setenv("JARVIS_HUB_REVIEW_BINARY", "/usr/bin/true")
+    monkeypatch.setattr(review, "secure_provider_available", lambda _: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b'{"request":{}}'})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/true")
+    monkeypatch.setattr(review, "_run_isolated", lambda *args, **kwargs:
+                        subprocess.CompletedProcess([], 0,
+                            json.dumps({
+                                "review_id": request.review_id,
+                                "workflow_id": request.workflow_id,
+                                "task_id": request.task_id,
+                                "artifact_digests": {item.name: item.sha256 for item in request.artifacts},
+                                "verdict": "passed",
+                                "findings": [],
+                                "uncertainty": "No unresolved uncertainty.",
+                                "evidence": [{"artifact": "artifact-001.txt", "quote": "verified output line"}],
+                            }, separators=(',', ':')),
+                            ""))
+    result = review.run_review(request, "review")
+    assert result["execution"] == "succeeded"
+    assert result["verdict"] == "passed"
+    assert result["method"] == "different_provider_independent_execution"
+
+
+def test_run_review_mock_failed(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setenv("JARVIS_HUB_REVIEW_BINARY", "/usr/bin/true")
+    monkeypatch.setattr(review, "secure_provider_available", lambda _: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b'{"request":{}}'})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/true")
+    monkeypatch.setattr(review, "_run_isolated", lambda *args, **kwargs:
+                        subprocess.CompletedProcess([], 0,
+                            json.dumps({
+                                "review_id": request.review_id,
+                                "workflow_id": request.workflow_id,
+                                "task_id": request.task_id,
+                                "artifact_digests": {item.name: item.sha256 for item in request.artifacts},
+                                "verdict": "failed",
+                                "findings": [{"severity": "high", "summary": "Check failed"}],
+                                "uncertainty": "Check failed.",
+                                "evidence": [{"artifact": "artifact-001.txt", "quote": "verified output line"}],
+                            }, separators=(',', ':')),
+                            ""))
+    result = review.run_review(request, "review")
+    assert result["execution"] == "succeeded"
+    assert result["verdict"] == "failed"
+    assert result["review"]["findings"][0]["severity"] == "high"
+
+
+def test_run_review_mock_inconclusive(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setenv("JARVIS_HUB_REVIEW_BINARY", "/usr/bin/true")
+    monkeypatch.setattr(review, "secure_provider_available", lambda _: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b'{"request":{}}'})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/true")
+    monkeypatch.setattr(review, "_run_isolated", lambda *args, **kwargs:
+                        subprocess.CompletedProcess([], 0,
+                            json.dumps({
+                                "review_id": request.review_id,
+                                "workflow_id": request.workflow_id,
+                                "task_id": request.task_id,
+                                "artifact_digests": {item.name: item.sha256 for item in request.artifacts},
+                                "verdict": "inconclusive",
+                                "findings": [],
+                                "uncertainty": "Insufficient evidence.",
+                                "evidence": [],
+                            }, separators=(',', ':')),
+                            ""))
+    result = review.run_review(request, "review")
+    assert result["execution"] == "succeeded"
+    assert result["verdict"] == "inconclusive"
+
+
+def test_run_review_invalid_verdict_fails_closed(review_flow, monkeypatch):
+    _, _, request = review_flow
+    monkeypatch.setenv("JARVIS_HUB_REVIEW_BINARY", "/usr/bin/true")
+    monkeypatch.setattr(review, "secure_provider_available", lambda _: True)
+    monkeypatch.setattr(review, "stage", lambda _: {"request.json": b'{"request":{}}'})
+    monkeypatch.setattr(review, "_trusted_executable", lambda _: "/usr/bin/true")
+    monkeypatch.setattr(review, "_run_isolated", lambda *args, **kwargs:
+                        subprocess.CompletedProcess([], 0, "{}", ""))
+    result = review.run_review(request, "review")
+    assert result["verdict"] == "unavailable"
+    assert result["reason"] == "invalid_review_verdict"

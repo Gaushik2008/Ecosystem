@@ -28,6 +28,12 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
     if pid == "desktop_assistant":
         assert provider.capabilities == {"handoff"} and plan.argv is None
         assert provider.available() is None
+    elif pid == "review":
+        # Review provider requires JARVIS_HUB_REVIEW_BINARY to be configured.
+        # Without it, argv is None but capabilities include review.
+        assert {"foreground", "timeout", "cancellation", "review"} <= provider.capabilities
+        assert plan.argv is None
+        assert provider.available() is True  # bwrap and prlimit available on Linux
     else:
         assert {"foreground", "timeout", "cancellation"} <= provider.capabilities
         assert plan.argv

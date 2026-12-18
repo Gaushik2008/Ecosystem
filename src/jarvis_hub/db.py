@@ -26,7 +26,7 @@ from typing import Any, Iterator
 
 from jarvis_hub.storage import default_state_dir
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_FOREGROUND_TASKS = 200
 MAX_BACKGROUND_TASKS = 200
 MAX_DURABLE_PAYLOADS = 32
@@ -199,6 +199,24 @@ CREATE TABLE IF NOT EXISTS workflow_artifacts (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_artifacts_expiry ON workflow_artifacts (expires_ts);
 
+CREATE TABLE IF NOT EXISTS review_evidence (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+    task_id TEXT NOT NULL,
+    producer_step INTEGER NOT NULL,
+    consumer_step INTEGER NOT NULL,
+    reviewer_provider TEXT NOT NULL,
+    review_policy_version INTEGER NOT NULL,
+    artifact_digests TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK (verdict IN ('passed', 'failed', 'inconclusive', 'unavailable')),
+    findings_json TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    uncertainty TEXT NOT NULL,
+    method TEXT NOT NULL,
+    reviewed_at TEXT NOT NULL,
+    created_ts REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS runtime_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_type TEXT NOT NULL CHECK (entity_type IN ('task', 'workflow', 'supervisor', 'migration')),
@@ -271,23 +289,26 @@ def _secure_sidecars(path: Path) -> None:
 
 
 def _ensure_schema(conn: sqlite3.Connection) -> None:
-    tables = {
-        row[0]
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-    }
-    if "schema_migrations" in tables:
-        versions = [
-            row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
-        ]
-        if any(type(v) is not int or v < 1 for v in versions):
-            raise ValueError("Corrupt schema_migrations table.")
-        max_ver = max(versions, default=0)
-        if max_ver > SCHEMA_VERSION:
-            raise ValueError(f"Unsupported database schema version {max_ver} (supported <= {SCHEMA_VERSION}).")
-        if max_ver == SCHEMA_VERSION:
-            return
+    # Acquire exclusive lock first to prevent concurrent migrations
     conn.execute("BEGIN IMMEDIATE")
     try:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        if "schema_migrations" in tables:
+            versions = [
+                row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
+            ]
+            if any(type(v) is not int or v < 1 for v in versions):
+                raise ValueError("Corrupt schema_migrations table.")
+            max_ver = max(versions, default=0)
+            if max_ver > SCHEMA_VERSION:
+                raise ValueError(f"Unsupported database schema version {max_ver} (supported <= {SCHEMA_VERSION}).")
+            if max_ver == SCHEMA_VERSION:
+                conn.execute("COMMIT")
+                return
+        # Run migrations
         for stmt in (s.strip() for s in _SCHEMA_SQL.split(";") if s.strip()):
             conn.execute(stmt)
         existing = conn.execute("SELECT 1 FROM schema_migrations WHERE version = 1").fetchone()
@@ -301,6 +322,12 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                 (2, "workflow_artifacts", now_iso()),
+            )
+        existing = conn.execute("SELECT 1 FROM schema_migrations WHERE version = 3").fetchone()
+        if not existing:
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (3, "review_evidence", now_iso()),
             )
         conn.execute("COMMIT")
     except BaseException:
@@ -627,7 +654,14 @@ def claim_next_queued_task(
                 payload = in_memory_payloads[tid]
             if payload is None:
                 continue
-            cwd = Path(os.path.realpath(payload["cwd"]))
+            try:
+                cwd = Path(os.path.realpath(payload["cwd"]))
+            except (OSError, ValueError):
+                # Skip tasks with invalid, deleted, or inaccessible workspace directories
+                continue
+            # Also skip if the workspace directory doesn't exist or isn't a directory
+            if not cwd.is_dir():
+                continue
             if any(cwd.is_relative_to(other) or other.is_relative_to(cwd) for other in busy_workspaces):
                 continue
             ts = time.time()
@@ -957,4 +991,86 @@ def get_execution_owner(conn: sqlite3.Connection, owner_type: str, owner_id: str
         (owner_type, owner_id),
     ).fetchone()
     return dict(row) if row else None
+
+
+def store_review_evidence(
+    conn: sqlite3.Connection,
+    *,
+    evidence_id: str,
+    workflow_id: str,
+    task_id: str,
+    producer_step: int,
+    consumer_step: int,
+    reviewer_provider: str,
+    review_policy_version: int,
+    artifact_digests: list[str],
+    verdict: str,
+    findings: list[dict[str, Any]],
+    evidence: dict[str, Any],
+    uncertainty: str,
+    method: str,
+    reviewed_at: str,
+) -> None:
+    """Store review evidence from a sandbox fixture review."""
+    _valid_uuid(evidence_id)
+    _valid_uuid(workflow_id)
+    _valid_uuid(task_id)
+    if verdict not in ("passed", "failed", "inconclusive", "unavailable"):
+        raise ValueError("Invalid verdict")
+    now = time.time()
+    with transaction(conn):
+        conn.execute(
+            """INSERT INTO review_evidence
+               (id, workflow_id, task_id, producer_step, consumer_step,
+                reviewer_provider, review_policy_version, artifact_digests,
+                verdict, findings_json, evidence_json, uncertainty, method, reviewed_at, created_ts)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                evidence_id,
+                workflow_id,
+                task_id,
+                producer_step,
+                consumer_step,
+                reviewer_provider,
+                review_policy_version,
+                json.dumps(artifact_digests),
+                verdict,
+                json.dumps(findings),
+                json.dumps(evidence),
+                uncertainty,
+                method,
+                reviewed_at,
+                now,
+            ),
+        )
+
+
+def get_review_evidence(
+    conn: sqlite3.Connection,
+    workflow_id: str,
+    *,
+    producer_step: int | None = None,
+    consumer_step: int | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve review evidence for a workflow, optionally filtered by step."""
+    _valid_uuid(workflow_id)
+    query = "SELECT * FROM review_evidence WHERE workflow_id = ?"
+    params: list[Any] = [workflow_id]
+    if producer_step is not None:
+        query += " AND producer_step = ?"
+        params.append(producer_step)
+    if consumer_step is not None:
+        query += " AND consumer_step = ?"
+        params.append(consumer_step)
+    query += " ORDER BY created_ts ASC"
+    rows = conn.execute(query, params).fetchall()
+    result = []
+    for row in rows:
+        d = dict(row)
+        d["evidence_id"] = d["id"]
+        d["artifact_digests"] = json.loads(d["artifact_digests"])
+        d["findings"] = json.loads(d["findings_json"])
+        d["evidence"] = json.loads(d["evidence_json"])
+        result.append(d)
+    return result
 

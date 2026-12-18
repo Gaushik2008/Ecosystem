@@ -67,6 +67,7 @@ class Provider:
     probe: Callable[[Lookup], bool | None]
     background: bool = False
     interactive_cli: str | None = None
+    review: bool = False
 
     @property
     def capabilities(self) -> frozenset[str]:
@@ -75,6 +76,8 @@ class Provider:
         capabilities = {"foreground", "timeout", "cancellation"}
         if self.background:
             capabilities.add("background")
+        if self.review:
+            capabilities.add("review")
         return frozenset(capabilities)
 
     def available(self, which: Lookup = _installed, *, interactive: bool = False) -> bool | None:
@@ -122,6 +125,35 @@ def _doit_plan(task: str, cwd: str) -> LaunchPlan:
     )
 
 
+def _review_ready(which: Lookup) -> bool:
+    """Review provider is available only on Linux with sandbox support."""
+    if os.name != "posix" or not hasattr(os, "memfd_create"):
+        return False
+    return which("bwrap") is not None and which("prlimit") is not None
+
+
+def _review_plan(task: str, cwd: str) -> LaunchPlan:
+    """Review provider runs a local model in the sandbox.
+
+    The actual model binary must be configured via JARVIS_HUB_REVIEW_BINARY
+    environment variable pointing to a trusted system binary (e.g., a local
+    model runner like llama.cpp, ollama, or a custom inference binary).
+    """
+    binary = os.environ.get("JARVIS_HUB_REVIEW_BINARY")
+    if not binary:
+        return LaunchPlan(
+            "review", "headless", cwd=cwd,
+            instructions=("Review provider requires JARVIS_HUB_REVIEW_BINARY environment variable "
+                          "set to a trusted local model binary. Example: /usr/local/bin/llama-cli"),
+            verified=False,
+        )
+    return LaunchPlan(
+        "review", "headless", argv=[binary, "review"], cwd=cwd, verified=False,
+        instructions=("Runs local model inference in sandboxed environment for independent review. "
+                      "Requires JARVIS_HUB_REVIEW_BINARY set to a trusted binary."),
+    )
+
+
 def _fcc_ready(which: Lookup) -> bool:
     if not (which("fcc-claude") and which("claude")):
         return False
@@ -137,6 +169,7 @@ PROVIDERS = MappingProxyType({p.id: p for p in (
     Provider("claude_code_fcc", "headless", _fcc_plan, _fcc_ready),
     Provider("freebuff", "sdk", _freebuff_plan, sdk_ready, interactive_cli="freebuff"),
     Provider("desktop_assistant", "handoff", _doit_plan, lambda which: None),
+    Provider("review", "headless", _review_plan, _review_ready, review=True),
 )})
 
 

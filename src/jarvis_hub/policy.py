@@ -32,12 +32,14 @@ def load(path):
     limits = {"version": (1, 1), "max_steps": (1, 5), "max_seconds": (1, 600),
               "max_workers": (1, 1), "max_retries": (0, 0)}
     fields = {"providers", "categories", "directories", "network", "sensitivity", "fallback"}
+    optional_fields = set()
     if isinstance(policy, dict) and policy.get("version") in (2, 3):
         fields.update({"workspaces", "priorities", "provider_limit"})
         version = policy["version"]
         limits.update(version=(version, version), max_workers=(1, 4), provider_limit=(1, 4), max_retries=(0, 3))
         if version == 3:
             fields.add("fallback_providers")
+            optional_fields = {"review"}
         dirs = policy.get("workspaces")
         if "artifacts" in policy:
             from jarvis_hub.verification import validate_path
@@ -54,7 +56,9 @@ def load(path):
                 or not isinstance(ranks, list) or len(ranks) != len(dirs)
                 or any(type(i) is not int or not 0 <= i <= 9 for i in ranks)):
             raise ValueError("Invalid parallel workflow configuration.")
-    if not isinstance(policy, dict) or set(policy) != fields | limits.keys():
+    required_fields = fields | limits.keys()
+    policy_fields = set(policy)
+    if not isinstance(policy, dict) or not required_fields <= policy_fields <= required_fields | optional_fields:
         raise ValueError("Missing or unknown policy field.")
     for key, (low, high) in limits.items():
         if type(policy[key]) is not int or not low <= policy[key] <= high:
@@ -80,6 +84,13 @@ def load(path):
             raise ValueError("Invalid provider fallback allowlist.")
         if policy["fallback"] and policy["max_retries"] < 1:
             raise ValueError("Provider fallback requires a retry budget.")
+        review = policy.get("review", "disabled")
+        if review not in ("disabled", "advisory", "required"):
+            raise ValueError("Invalid review policy. Must be 'disabled', 'advisory', or 'required'.")
+        if review != "disabled" and "review" not in policy["providers"]:
+            raise ValueError("Review policy requires 'review' provider in providers list.")
+        # Add default if not present for downstream use
+        policy["review"] = review
     if any(not os.path.isabs(d) or os.path.realpath(d) != d for d in policy["directories"]):
         raise ValueError("Policy directories must be canonical absolute paths.")
     if policy["version"] >= 2 and any(d not in policy["directories"] for d in policy["workspaces"]):
@@ -129,11 +140,13 @@ def scope(policy, steps, timeout):
             if (candidate.mode != provider.mode or not candidate.argv or candidate.stdin is not None
                     or candidate.env_extra and pid == proposal.platform):
                 raise ValueError("Unsupported provider execution plan.")
+            # Include env_extra in fingerprint for BOTH primary and fallback providers
+            env_hash = hashlib.sha256(json.dumps(candidate.env_extra, sort_keys=True).encode()).hexdigest()
             binary = shutil.which(candidate.argv[0])
             if not binary or not os.path.isabs(binary):
                 if pid == proposal.platform:
                     raise ValueError("Primary provider executable unavailable.")
-                graph_fallback.append([pid, None])
+                graph_fallback.append([pid, None, env_hash])
                 continue
             executable = Path(binary).resolve(strict=True)
             info = executable.stat()
@@ -147,7 +160,9 @@ def scope(policy, steps, timeout):
             identities[pid] = stamp
             executables[pid] = str(executable)
             if pid != proposal.platform:
-                env_hash = hashlib.sha256(json.dumps(candidate.env_extra, sort_keys=True).encode()).hexdigest()
+                graph_fallback.append([pid, candidate.to_dict(), env_hash, stamp])
+            else:
+                # Primary provider's env_extra also bound to fingerprint
                 graph_fallback.append([pid, candidate.to_dict(), env_hash, stamp])
         graph.append([step.number, step.depends_on, step.task, plan.to_dict(),
                       str(directory), identity.st_dev, identity.st_ino, graph_fallback])

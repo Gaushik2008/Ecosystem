@@ -147,7 +147,8 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
                 return 0 if state == "succeeded" else 1
             return _run(steps, as_json, launch, wid, order, guard=guard, deadline=deadline,
                         fallback_providers=limits.get("fallback_providers", ()) if limits else (),
-                        retry_budget=limits["max_retries"] if limits else 0)
+                        retry_budget=limits["max_retries"] if limits else 0,
+                        limits=limits)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError) as exc:
@@ -156,7 +157,7 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
 
 
 def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None,
-         parallel=False, fallback_providers=(), retry_budget=0):
+         parallel=False, fallback_providers=(), retry_budget=0, limits=None):
     if fingerprint and not as_json:
         print("Approval scope", fingerprint)
     execute = wid is not None
@@ -217,7 +218,7 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
             code = 1
         if step.status == "succeeded":
             try:
-                artifacts.publish_for_dependents(wid, step, steps, result)
+                artifacts.publish_for_dependents(wid, step, steps, result, limits)
             except (OSError, ValueError):
                 step.status = "failed"
                 checkpoints.checkpoint(wid, step, step.status)
