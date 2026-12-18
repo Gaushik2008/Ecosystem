@@ -1,0 +1,36 @@
+Ecosystem overview
+  Workspace: briefready (/home/gautam/Desktop/Gaushik/Projects/BriefReady)
+  Provider: automatic | openjarvis=ready, claude_code_fcc=ready, freebuff=CLI only, desktop_assistant=manual handoff
+  Model: qwen3.5:4b (engine: ollama)
+  Tasks: 3 total (interrupted 1, succeeded 2) | Workflows: 1 total (succeeded 1)
+  Commands: /agents /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help
+  Native OpenJarvis: /quit /exit /clear /model /runtime /help /history
+  Tip: Ecosystem slash commands run without a model call. Local replies can take 10-40s.
+
+OpenJarvis Chat
+  Engine: ollama  Model: qwen3.5:4b  Agent: native_react
+  Runtime: ctx=default, gpu=default
+  Type /help for commands, /quit to exit.
+
+You> 
+[ecosystem] /status (deterministic, no model call)
+Service health:
+  [ ok ] fcc: healthy. http://127.0.0.1:8082/health
+  [FAIL] jarvis: failed. http://127.0.0.1:8000/health not answering
+Provider health:
+   openjarvis         ready
+   claude_code_fcc    ready
+   freebuff           CLI only
+   desktop_assistant  manual handoff
+Supervisor: {"accepting": false, "running": false}
+Run enabled (JARVIS_HUB_ALLOW_RUN): off (platform_run/service_up refuse safely)
+
+You> 
+[ecosystem] /tasks (deterministic, no model call)
+Foreground tasks:
+  be404fb3-e67f-467e-b839-1a0ab33a7e5c  interrupted        claude_code_fcc    2026-12-18T17:02:39+00:00
+  da5a1dc9-a0fd-46b4-911f-347ffc303b84  succeeded          openjarvis         2026-12-18T16:34:56+00:00
+  4fa69d5b-fd47-43c3-a904-cd7d6395c892  succeeded          openjarvis         2026-12-18T16:32:55+00:00
+Use /tasks show <id> for execution events, or /logs <id>.
+
+You> Goodbye!

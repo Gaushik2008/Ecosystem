@@ -102,3 +102,11 @@ not in this file.
 - The task ledger stores no task text, working directory or output by design.
   Provider output is shown when `platform_run` returns.
 - FCC and Freebuff live account launches remain separate verification items.
+
+## Daily usability and performance
+
+- `jarvis-hub install-launcher` installs a thin `~/.local/bin/jarvis` wrapper that prints the live Ecosystem overview, handles Ecosystem slash commands deterministically (no model call), and delegates the session to the native OpenJarvis chat. Other `jarvis` subcommands pass through unchanged.
+- The launcher starts native chat with the lean tool set `ecosystem_command,platform_delegate,platform_run`. Measured simple `jarvis ask` latency: 35.1 s with 20 tools, 9.6 s with 3 tools, 2.1 s with direct engine (no agent).
+- `jarvis-hub overview` prints workspace, provider availability, selected model, task counts, workflow counts and commands.
+- Optional faster backend: OpenJarvis has a native `nim` engine. With `NIM_API_KEY` set (never stored in this repo), NVIDIA NIM `qwen/qwen4-35b-a3b` and `nvidia/nemotron-3.5-bolt-e4b` answered in about 0.5 s. Keep `[engine] default = "ollama"` for local inference.
+- FCC proxy health is OK at `http://127.0.0.1:8082/health`, but `fcc-claude -p` currently fails with `unrecognized_model` (`nvidia/nemotron-3-ultra-550b-a55b:free[1m]`) and a Node 12 plugin-hook syntax error. Freebuff automated launch is unavailable because `CODEBUFF_API_KEY` and `@codebuff/sdk` are absent; the CLI is detected as CLI only.

@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -305,4 +307,78 @@ def status(config_path: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
-__all__ = ["install", "status", "openjarvis_config_path", "prompt_text", "MARKER"]
+LAUNCHER_MARKER = "jarvis-hub managed launcher v1"
+
+
+def _find_real_jarvis(target: Path, state_path: Path, real_jarvis: Optional[str]) -> Path:
+    if real_jarvis:
+        real = Path(real_jarvis).expanduser().resolve()
+        if not real.is_file():
+            raise ValueError(f"OpenJarvis executable not found: {real}")
+        return real
+    if state_path.is_file():
+        try:
+            data = json.loads(state_path.read_text(encoding="utf-8"))
+            saved = data.get("real_jarvis") if isinstance(data, dict) else None
+            if isinstance(saved, str) and Path(saved).is_file():
+                return Path(saved).resolve()
+        except (OSError, ValueError):
+            pass
+    if target.is_symlink():
+        resolved = target.resolve()
+        if resolved.is_file():
+            return resolved
+    if target.is_file():
+        text = target.read_text(encoding="utf-8", errors="replace")
+        if LAUNCHER_MARKER in text:
+            raise ValueError("Launcher is already managed but its real OpenJarvis path is unknown. Pass --real-jarvis.")
+        return target.resolve()
+    raise ValueError("No OpenJarvis executable found. Pass --real-jarvis PATH.")
+
+
+def _python_for(real: Path) -> str:
+    try:
+        first = real.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        first = ""
+    if first.startswith("#!"):
+        parts = first[2:].strip().split()
+        if parts and Path(parts[0]).is_file():
+            return parts[0]
+    candidate = real.parent / "python"
+    if candidate.is_file():
+        return str(candidate)
+    return sys.executable
+
+
+def install_launcher(target: Optional[str] = None, real_jarvis: Optional[str] = None,
+                     config_path: Optional[str] = None) -> Dict[str, Any]:
+    """Install a native-OpenJarvis launcher with overview and deterministic commands."""
+    target_path = Path(target).expanduser() if target else Path.home() / ".local" / "bin" / "jarvis"
+    state_path = openjarvis_config_path(config_path).parent / "ecosystem-launcher.json"
+    real = _find_real_jarvis(target_path, state_path, real_jarvis)
+    if not target_path.is_symlink() and target_path.exists() and target_path.resolve() == real:
+        raise ValueError("The launcher target is the real OpenJarvis executable.")
+    python = _python_for(real)
+    bridge = Path(__file__).with_name("openjarvis_launcher.py").resolve()
+    script = f"""#!/usr/bin/env bash
+# {LAUNCHER_MARKER}
+# Native OpenJarvis launcher with live Ecosystem overview and deterministic slash commands.
+REAL_JARVIS={shlex.quote(str(real))}
+PYTHON={shlex.quote(python)}
+BRIDGE={shlex.quote(str(bridge))}
+if [ "$#" -eq 0 ]; then
+  exec "$PYTHON" "$BRIDGE" --real "$REAL_JARVIS"
+fi
+if [ "$1" = "chat" ]; then
+  exec "$PYTHON" "$BRIDGE" --real "$REAL_JARVIS" "$@"
+fi
+exec "$REAL_JARVIS" "$@"
+"""
+    _atomic_write(target_path, script, 0o755)
+    state = {"real_jarvis": str(real), "python": python, "bridge": str(bridge), "target": str(target_path)}
+    _atomic_write(state_path, json.dumps(state, indent=2) + "\n", 0o600)
+    return state
+
+
+__all__ = ["install", "install_launcher", "status", "openjarvis_config_path", "prompt_text", "MARKER"]

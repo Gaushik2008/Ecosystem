@@ -237,6 +237,13 @@ def main(argv=None) -> int:
     i.add_argument("--config", help="path to config.toml (default: OPENJARVIS_CONFIG or ~/.openjarvis/config.toml)")
     i.add_argument("--force", action="store_true", help="replace conflicting MCP servers or prompt override after backup")
     i.add_argument("--json", action="store_true", help="emit the install summary as JSON")
+    sub.add_parser("overview", help="print the compact live Ecosystem startup overview")
+    l = sub.add_parser("install-launcher",
+                       help="install the native jarvis launcher with overview and deterministic slash commands")
+    l.add_argument("--target", help="launcher path (default: ~/.local/bin/jarvis)")
+    l.add_argument("--real-jarvis", help="path to the real OpenJarvis executable")
+    l.add_argument("--config", help="path to OpenJarvis config.toml (for launcher state)")
+    l.add_argument("--json", action="store_true", help="emit the install summary as JSON")
     cmd = sub.add_parser("command", help="run an Ecosystem slash command against live backends")
     cmd.add_argument("text", nargs="+", metavar="COMMAND")
     cmd.add_argument("--json", action="store_true", help="emit the structured command result")
@@ -428,6 +435,24 @@ def main(argv=None) -> int:
             print("Tools enabled: " + ", ".join(summary["tools"]))
             print("Start the native interface with: jarvis")
             print("Set JARVIS_HUB_ALLOW_RUN=1 before launching OpenJarvis to allow approved execution.")
+        return 0
+    if a.cmd == "overview":
+        from jarvis_hub import ecosystem
+        print(ecosystem.overview())
+        return 0
+    if a.cmd == "install-launcher":
+        from jarvis_hub import openjarvis_integration
+        try:
+            summary = openjarvis_integration.install_launcher(a.target, a.real_jarvis, a.config)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if a.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print(f"Installed native OpenJarvis launcher: {summary['target']}")
+            print(f"Real OpenJarvis executable: {summary['real_jarvis']}")
+            print("Start the native interface with: jarvis")
         return 0
     if a.cmd == "command":
         from jarvis_hub import ecosystem

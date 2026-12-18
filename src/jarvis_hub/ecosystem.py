@@ -31,6 +31,12 @@ COMMANDS = (
     "status", "doctor", "settings", "services", "logs", "help",
 )
 
+# Lean toolset for the native OpenJarvis chat. All other Ecosystem tools remain
+# available through MCP and `jarvis-hub`; fewer schemas cut local prompt latency.
+CHAT_TOOLS = (
+    "ecosystem_command", "platform_delegate", "platform_run",
+)
+
 
 def _result(text: str, *, ok: bool = True, structured: Optional[dict] = None) -> Dict[str, Any]:
     return {"ok": ok, "text": text, "structured": structured}
@@ -659,4 +665,48 @@ def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
     return _result(f"Unknown command: {raw}. Use /help for the command list.", ok=False)
 
 
-__all__ = ["COMMANDS", "agent_status", "commands_help", "models_info", "run_command"]
+def _state_counts(rows: List[Dict[str, Any]]) -> str:
+    counts: Dict[str, int] = {}
+    for row in rows:
+        state = str(row.get("state") or "unknown")
+        counts[state] = counts.get(state, 0) + 1
+    summary = f"{len(rows)} total"
+    if counts:
+        summary += " (" + ", ".join(f"{name} {count}" for name, count in sorted(counts.items())) + ")"
+    return summary
+
+
+def overview() -> str:
+    """Compact live startup summary for the native OpenJarvis terminal."""
+    data = preferences.load()
+    projects = preferences.projects_snapshot()
+    current = next((row for row in projects if row.get("current")), None)
+    workspace = f"{current['name']} ({current['path']})" if current else os.getcwd()
+    cfg = _openjarvis_config()
+    selected = preferences.selected_model()
+    model = selected or cfg.get("default_model") or "(config default)"
+    engine = cfg.get("engine") or "ollama"
+    rows = agent_status()
+    selected_provider = next((row["id"] for row in rows if row["selected"]), None)
+    provider_bits = ", ".join(f"{row['id']}={row['status']}" for row in rows)
+    try:
+        foreground = tasks.snapshot_tasks()
+    except (OSError, ValueError):
+        foreground = []
+    try:
+        workflows = checkpoints.public_rows()
+    except (OSError, ValueError):
+        workflows = []
+    lines = [
+        "Ecosystem overview",
+        f"  Workspace: {workspace}",
+        f"  Provider: {selected_provider or 'automatic'} | {provider_bits}",
+        f"  Model: {model} (engine: {engine})",
+        f"  Tasks: {_state_counts(foreground)} | Workflows: {_state_counts(workflows)}",
+        "  Commands: /agents /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
+        "  Native OpenJarvis: /quit /exit /clear /model /runtime /help /history",
+    ]
+    return "\n".join(lines)
+
+
+__all__ = ["CHAT_TOOLS", "COMMANDS", "agent_status", "commands_help", "models_info", "overview", "run_command"]

@@ -236,3 +236,27 @@ def test_cli_command_and_install_openjarvis(tmp_path, capsys, monkeypatch):
     assert status["default_agent"] == "native_react" and status["ecosystem_tools_enabled"]
     assert main(["command", "/help"]) == 0
     assert "Ecosystem commands" in capsys.readouterr().out
+
+
+def test_overview_and_launcher(tmp_path, monkeypatch):
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (True, True))
+    monkeypatch.setattr(ecosystem, "_openjarvis_config",
+                        lambda: {"engine": "ollama", "host": "http://localhost:11434",
+                                 "default_model": "qwen3.5:4b"})
+    text = ecosystem.overview()
+    assert "Ecosystem overview" in text and "Workspace:" in text and "Provider:" in text
+    assert "Model: qwen3.5:4b" in text and "Tasks:" in text and "Workflows:" in text
+    assert "/agents" in text and "/status" in text
+    real = tmp_path / "real-jarvis"
+    real.write_text("#!/usr/bin/env python3\nprint('real')\n", encoding="utf-8")
+    real.chmod(0o755)
+    target = tmp_path / "bin" / "jarvis"
+    summary = openjarvis_integration.install_launcher(
+        str(target), str(real), str(tmp_path / "config.toml"))
+    assert summary["real_jarvis"] == str(real.resolve())
+    body = target.read_text(encoding="utf-8")
+    assert openjarvis_integration.LAUNCHER_MARKER in body
+    assert "openjarvis_launcher.py" in body and target.stat().st_mode & 0o111
+    again = openjarvis_integration.install_launcher(
+        str(target), None, str(tmp_path / "config.toml"))
+    assert again["real_jarvis"] == str(real.resolve())
