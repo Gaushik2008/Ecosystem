@@ -1,7 +1,39 @@
 # Ecosystem (jarvis-hub)
 
-**One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
+**Local-first agentic AI operating layer — one assistant, multiple agents, your existing computer.**
 
+Ecosystem is designed to operate on top of the user's existing operating system (such as Ubuntu or Zorin OS). It is not a replacement kernel, Linux distribution, or bootable OS. No OS reinstallation is required.
+
+## Product vision (target architecture)
+
+DO.IT is the graphical desktop companion for voice and typed instructions. Jarvis is the unified graphical dashboard for conversations, research with clickable sources, coding, tasks, approvals and results. Both are intended to share the Ecosystem orchestration engine.
+
+```mermaid
+flowchart TD
+    U[User] --> D[DO.IT desktop companion]
+    U --> J[Jarvis dashboard]
+    D --> E[Ecosystem intelligence layer]
+    J --> E
+    E --> P[Planning and permission enforcement]
+    P --> A[AI provider routing]
+    P --> C[Computer-use tools]
+    A --> V[Verification]
+    C --> V
+    V --> J
+    V --> D
+```
+
+The target computer-use layer covers the terminal, Chrome, desktop applications, screen and keyboard interaction, system information, and files or directories explicitly made accessible by the user. It should coordinate authorized workflows across applications and agents, including OpenJarvis, Ollama, FCC, Codex, Freebuff, Antigravity, permitted web assistants and optional Omega integration.
+
+Access is permission-scoped, not unrestricted: consequential operations, external disclosure of private files, destructive actions, privileged commands, protected-branch merges and production deployments require appropriate authorization. Execution must be auditable, bounded and cancellable where supported.
+
+The intended workflow is understand → plan → authorize → route → execute → verify → report. Research results should include verifiable citations when required; coding results should include diffs and test evidence.
+
+**Implementation status:** This is the product direction, not a claim that full computer control, a graphical dashboard, direct DO.IT integration or all listed providers are already implemented. The current verified release is described below.
+
+## Current release: jarvis-hub
+
+**One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
 
 **Release verification (20 December 2026):** 549 Python tests (3 skipped) and 6 Node adapter tests passed on the repository owner's Linux laptop against the integrated OpenJarvis candidate. The native launcher, deterministic slash commands, policy-bound orchestration, artifact verification, preferences and MCP integration are included. Experimental worktree scheduling and model-review execution remain outside the enabled release boundary. See [consolidation and verification details](docs/engineering/SAFE_CONSOLIDATION_2026-12-19.md).
 
