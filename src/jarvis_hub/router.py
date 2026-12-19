@@ -244,7 +244,6 @@ def recommend(
     use_llm: Optional[bool] = None,
     use_feedback: bool = True,
     use_history: bool = False,
-    include_omega: bool = False,
 ) -> Recommendation:
     profiles = profiles or load_profiles(overrides_path)
     probes = probes if probes is not None else default_probes()
@@ -264,7 +263,7 @@ def recommend(
             pass
     scores: List[PlatformScore] = []
     for pid, profile in profiles.items():
-        if pid == "review" or (pid == "omega" and not include_omega):
+        if pid == "review":
             continue  # The isolated reviewer is not a normal task runner.
         probe = probes.get(pid)
         try:

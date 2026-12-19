@@ -109,9 +109,6 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
     parallel = limits is not None and limits["version"] >= 2
     steps = [Step(index, task, propose(task, directories[index - 1], no_llm=True), remapped[index - 1])
              for index, task in enumerate(inputs, 1)]
-    if any(step.proposal.platform == "omega" for step in steps):
-        print("Omega is explicit foreground only. Use jarvis-hub run --platform omega.", file=sys.stderr)
-        return 2
     if parallel and "artifacts" in limits:
         for step, artifact in zip(steps, limits["artifacts"]):
             if step.proposal.plan:

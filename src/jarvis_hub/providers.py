@@ -1,14 +1,12 @@
 """Trusted provider adapters. Routing weights never grant execution capabilities."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -75,7 +73,6 @@ class LaunchPlan:
     cwd: Optional[str] = None
     cancelled: Optional[Callable[[], bool]] = field(default=None, repr=False)
     expected_artifact: str | None = None
-    config_fingerprint: str | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict:
         """Public fields only. Keep SDK input and environment out of plans."""
@@ -165,70 +162,6 @@ def _freebuff_plan(task: str, cwd: str) -> LaunchPlan:
         instructions=("The Freebuff CLI has no headless mode, so this uses @codebuff/sdk: run `npm ci --ignore-scripts` "
                       "in the runner folder and set CODEBUFF_API_KEY. Otherwise open `freebuff` and paste the task."),
     )
-
-
-OMEGA_SETUP = ("Optional, explicit-only Omega provider. Set JARVIS_HUB_OMEGA_BINARY and "
-               "JARVIS_HUB_OMEGA_SPEC to trusted absolute file paths after configuring Omega. "
-               "Model connectivity and CLI compatibility are not verified by this check.")
-
-
-def _omega_config() -> tuple[str, str, str] | None:
-    """Do not discover/specify agents from a task or the current workspace."""
-    raw = [os.environ.get(name, "") for name in
-           ("JARVIS_HUB_OMEGA_BINARY", "JARVIS_HUB_OMEGA_SPEC")]
-    if not all(os.path.isabs(path) for path in raw):
-        return None
-    try:
-        binary, spec = [Path(path).resolve(strict=True) for path in raw]
-        identities = []
-        for path in (binary, spec):
-            info = path.stat()
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
-                return None
-            identities.append((str(path), info.st_dev, info.st_ino, info.st_size,
-                               info.st_mtime_ns, info.st_ctime_ns))
-        if not os.access(binary, os.X_OK) or spec.suffix != ".json":
-            return None
-        with spec.open("rb") as stream:
-            content = stream.read(1024 * 1024 + 1)
-        if len(content) > 1024 * 1024 or not isinstance(json.loads(content), dict):
-            return None
-        fingerprint = hashlib.sha256(json.dumps([identities, hashlib.sha256(content).hexdigest()]).encode()).hexdigest()
-        return str(binary), str(spec), fingerprint
-    except (OSError, ValueError, RecursionError, RuntimeError):
-        return None
-
-
-def _omega_ready(which: Lookup) -> bool:
-    config = _omega_config()
-    return bool(config and which(config[0]))
-
-
-def _omega_plan(task: str, cwd: str) -> LaunchPlan:
-    config = _omega_config()
-    note = OMEGA_SETUP
-    from jarvis_hub.router import analyze_task
-    if not config or not task.strip() or task.startswith("-") or "\x00" in task or analyze_task(task).sensitive:
-        return LaunchPlan("omega", "headless", cwd=cwd, verified=False,
-                          instructions=note + " Requires non-sensitive, non-option-like input.")
-    binary, spec, fingerprint = config
-    return LaunchPlan("omega", "headless",
-                      argv=[binary, "run", "--spec", spec, "--input", task, "--no-route-policy"],
-                      cwd=cwd, verified=False, config_fingerprint=fingerprint,
-                      instructions="Runs a trusted Omega agent spec in the selected workspace. "
-                                   "Foreground only; no queue, MCP config, or automatic retry. "
-                                   "The external agent is not sandboxed.")
-
-
-def omega_plan_current(plan: LaunchPlan) -> bool:
-    """Recheck local operator configuration after approval, just before launch."""
-    argv = plan.argv
-    if not argv or len(argv) != 7:
-        return False
-    current = _omega_plan(argv[5], plan.cwd or os.getcwd())
-    return (current.argv == argv and current.config_fingerprint is not None
-            and current.config_fingerprint == plan.config_fingerprint
-            and not plan.env_extra and plan.stdin is None)
 
 
 def _doit_plan(task: str, cwd: str) -> LaunchPlan:
@@ -465,7 +398,6 @@ PROVIDERS = MappingProxyType({p.id: p for p in (
     Provider("claude_code_fcc", "headless", _fcc_plan, _fcc_ready),
     Provider("freebuff", "sdk", _freebuff_plan, sdk_ready, interactive_cli="freebuff"),
     Provider("desktop_assistant", "handoff", _doit_plan, lambda which: None),
-    Provider("omega", "headless", _omega_plan, _omega_ready),
     Provider("review", "headless", _review_plan, _review_ready, review=True),
     Provider("ollama", "headless", _ollama_plan, _ollama_ready),
     Provider("codex", "headless", _codex_plan, _codex_ready),
