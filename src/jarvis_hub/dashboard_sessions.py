@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import dashboard_chat, planner
+from jarvis_hub import dashboard_chat, dashboard_memory, planner
 
 MAX_SESSIONS = 16
 MAX_TURNS = 12
@@ -94,10 +94,11 @@ class Sessions:
             row["turns"][-1]["state"] = "stopping"
             return copy.deepcopy(row)
 
-    def submit(self, sid, text, mode):
+    def submit(self, sid, text, mode, *, use_memory=False):
         if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
                 or any(not c.isprintable() and c not in "\n\t" for c in text)
-                or mode not in ("chat", "plan")):
+                or mode not in ("chat", "plan") or type(use_memory) is not bool
+                or (use_memory and mode != "chat")):
             raise SessionError(400, "Enter 1–4096 characters and choose chat or plan.")
         text = text.strip()
         # Preview plans are synchronous, deterministic and cannot launch.
@@ -121,7 +122,10 @@ class Sessions:
                 row["turns"].append(turn)
                 return copy.deepcopy(row)
             context = []
-            remaining = dashboard_chat.MAX_CONTEXT - len(text)
+            recalled, ids = dashboard_memory.recall(text) if use_memory else ("", [])
+            if use_memory:
+                turn["memory_ids"] = ids
+            remaining = dashboard_chat.MAX_CONTEXT - len(text) - len(recalled)
             for old in reversed(row["turns"]):
                 if old["mode"] != "chat" or old["state"] != "succeeded":
                     continue
@@ -131,6 +135,8 @@ class Sessions:
                 remaining -= cost
                 context[0:0] = [{"role": "user", "content": old["input"]},
                                 {"role": "assistant", "content": old["output"]}]
+            if recalled:
+                context.insert(0, {"role": "system", "content": recalled})
             context.append({"role": "user", "content": text})
             row["turns"].append(turn)
             stop = threading.Event()

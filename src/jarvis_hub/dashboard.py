@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, metrics, preferences
+from jarvis_hub import checkpoints, dashboard_chat, dashboard_memory, db, ecosystem, memory, metrics, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.service import ToolService
 from jarvis_hub.dashboard_sessions import Sessions, SessionError
@@ -342,6 +342,12 @@ class Handler(BaseHTTPRequestHandler):
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")", path):
                 return 200, sessions.get(match[1])
         if method == "POST":
+            if path == "/v1/memories/search":
+                return 200, dashboard_memory.search(self._body())
+            if path == "/v1/memories":
+                return 201, dashboard_memory.save(self._body())
+            if match := re.fullmatch(r"/v1/memories/([0-9a-f]{16})/correct", path):
+                return 200, dashboard_memory.correct(match[1], self._body())
             if path == "/v1/approvals":
                 return 201, api.create_task_approval(self._body())
             if match := re.fullmatch(r"/v1/approvals/(" + ID + ")/approve", path):
@@ -381,8 +387,12 @@ class Handler(BaseHTTPRequestHandler):
                 return 201, sessions.create()
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
-                _expect(data, "text", "mode")
-                return 202, sessions.submit(match[1], data["text"], data["mode"])
+                if isinstance(data, dict) and "use_memory" in data:
+                    _expect(data, "text", "mode", "use_memory")
+                else:
+                    _expect(data, "text", "mode")
+                return 202, sessions.submit(match[1], data["text"], data["mode"],
+                                            use_memory=data.get("use_memory", False))
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):
                 data = self._body()
                 _expect(data, "turn_id")
@@ -408,6 +418,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise SessionError(400, "Model is not reported by local Ollama.")
                 return 200, {"model": preferences.set_model(model)["model"]}
         if method == "DELETE":
+            if match := re.fullmatch(r"/v1/memories/([0-9a-f]{16})", path):
+                if not memory.delete_memory(match[1]):
+                    raise SessionError(404, "Memory not found.")
+                return 200, {"deleted": True}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")", path):
                 sessions.delete(match[1])
                 return 200, {"deleted": True}
@@ -683,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(code, value)
         except SessionError as exc:
             self._json(exc.status, {"error": str(exc)})
+        except (dashboard_memory.DashboardMemoryError, memory.MemoryCapacityError) as exc:
+            self._json(400, {"error": str(exc)})
         except ValueError:
             self._json(400, {"error": "Invalid request or unavailable configuration."})
         except (OSError, RuntimeError):

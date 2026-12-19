@@ -341,3 +341,90 @@ console.log(JSON.stringify(result));
     assert row["turns"][0]["plan"]["preview"]
     assert hub.token not in result.stdout
     assert request(hub, "/v1/sessions/" + row["id"])[1] == row
+
+
+def test_dashboard_memory_crud_and_archive(hub, tmp_path):
+    from jarvis_hub import memory
+    preferences.add_project(str(tmp_path), "demo")
+    saved = {"content": "Prefer concise Python examples", "category": "preference", "project": None}
+    assert request(hub, "/v1/memories", "POST", saved, auth=False)[0] == 401
+    status, entry, _ = request(hub, "/v1/memories", "POST", saved)
+    assert status == 201 and entry["scope"] == "global" and entry["source"] == "user"
+    mid = entry["memory_id"]
+    assert memory.retrieve_memories(query="Python")[0].memory_id == mid
+    code, project, _ = request(hub, "/v1/memories", "POST", {**saved, "project": "demo"})
+    assert code == 201 and project["scope"] == "project"
+    assert request(hub, "/v1/memories", "POST", {**saved, "project": "unknown"})[0] == 400
+    assert request(hub, "/v1/memories", "POST", {**saved, "content": "password=not-a-real-password"})[0] == 400
+    assert request(hub, "/v1/memories", "POST", {**saved, "content": ""})[0] == 400
+    assert request(hub, "/v1/memories", "POST", {**saved, "source": "model"})[0] == 400
+    search = {"query": "Python", "include_expired": False}
+    assert len(request(hub, "/v1/memories/search", "POST", search)[1]["memories"]) == 2
+    code, corrected, _ = request(hub, "/v1/memories/" + mid + "/correct", "POST",
+                                 {"content": "Prefer detailed Python examples"})
+    assert code == 200 and corrected["memory_id"] != mid
+    records = request(hub, "/v1/memories/search", "POST", search)[1]["memories"]
+    assert mid not in [r["memory_id"] for r in records]
+    archived = request(hub, "/v1/memories/search", "POST", {**search, "include_expired": True})[1]["memories"]
+    assert mid in [r["memory_id"] for r in archived]
+    for ident in (mid, corrected["memory_id"], project["memory_id"]):
+        assert request(hub, "/v1/memories/" + ident, "DELETE", auth=False)[0] == 401
+        assert request(hub, "/v1/memories/" + ident, "DELETE")[0] == 200
+    assert memory.retrieve_memories(include_expired=True) == []
+
+
+def test_memory_recall_explicit_and_local_only(hub, monkeypatch):
+    from jarvis_hub import memory
+    global_entry = memory.save_memory("Python preference: detailed examples")
+    memory.save_memory("Python private project fact", scope="project", project="private")
+    memory.save_memory("Python inferred fact", source="model", is_inference=True)
+    contexts = []
+    def fake(messages, emit, stop):
+        contexts.append(messages)
+        emit("okay")
+        return "fixture"
+    monkeypatch.setattr(dashboard_chat, "stream_reply", fake)
+    sid = create(hub)
+    path = "/v1/sessions/" + sid + "/turns"
+    assert request(hub, path, "POST", {"text":"Python help","mode":"chat"})[0] == 202
+    eventually(hub, sid, {"succeeded"})
+    assert contexts[0] == [{"role":"user","content":"Python help"}]
+    assert request(hub, path, "POST", {"text":"Python help","mode":"chat","use_memory":True})[0] == 202
+    turn = eventually(hub, sid, {"succeeded"})
+    assert turn["memory_ids"] == [global_entry.memory_id]
+    assert contexts[1][0]["role"] == "system"
+    context = json.dumps(contexts[1])
+    assert "detailed examples" in context
+    assert "private project fact" not in context and "inferred fact" not in context
+    assert request(hub, path, "POST", {"text":"Python help","mode":"plan","use_memory":True})[0] == 400
+    assert request(hub, path, "POST", {"text":"Python help","mode":"chat","use_memory":"true"})[0] == 400
+
+
+def test_memory_capacity_never_silently_evicts(monkeypatch):
+    from jarvis_hub import memory
+    monkeypatch.setattr(memory, "_MAX_ENTRIES_PER_SCOPE", 2)
+    one = memory.save_memory("First durable fact")
+    two = memory.save_memory("Second durable fact")
+    with pytest.raises(ValueError, match="scope is full"):
+        memory.save_memory("Third durable fact")
+    assert {entry.memory_id for entry in memory.retrieve_memories()} == {one.memory_id, two.memory_id}
+    with pytest.raises(ValueError, match="scope is full"):
+        memory.correct_memory(one.memory_id, "Corrected durable fact")
+    assert {entry.memory_id for entry in memory.retrieve_memories()} == {one.memory_id, two.memory_id}
+
+
+def test_saved_memory_survives_dashboard_restart(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "config.toml"))
+    with serving(DashboardServer(0)) as first:
+        status, saved, _ = request(first, "/v1/memories", "POST",
+                                  {"content": "Keep this durable decision",
+                                   "category": "decision", "project": None})
+        assert status == 201
+        old_token = first.token
+    with serving(DashboardServer(0)) as second:
+        assert second.token != old_token
+        query = {"query": "durable", "include_expired": False}
+        assert request(second, "/v1/memories/search", "POST", query,
+                       headers={"Authorization": "Bearer " + old_token})[0] == 401
+        records = request(second, "/v1/memories/search", "POST", query)[1]["memories"]
+        assert [item["memory_id"] for item in records] == [saved["memory_id"]]

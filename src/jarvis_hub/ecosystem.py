@@ -184,8 +184,7 @@ def _provider_status_detail(pid: str, status: str) -> str:
         if status == "not detected":
             return "Antigravity: DAG scheduler binary not installed. Run `jarvis-hub antigravity` on experiment branch."
     if pid == "claude_website":
-        if status == "not detected":
-            return "Claude Website: network unavailable. Open https://claude.ai/chat manually."
+        return "Claude Website: manual handoff; no automatic network probe or inference."
     if pid == "web_ai":
         if status == "not detected":
             return "Web AI: no proxy/API key configured. Set WEB_AI_PROXY or ANTHROPIC_API_KEY."

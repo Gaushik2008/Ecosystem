@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from jarvis_hub.storage import default_state_dir, writer_lock
+from jarvis_hub.storage import default_state_dir, ensure_private_dir, writer_lock
 from jarvis_hub import db as _db
 
 # ---------------------------------------------------------------------------
@@ -55,6 +55,8 @@ _SENSITIVE_PATTERNS = [
     r"(?i)bearer\s+[a-z0-9\-._~+/]+=*",
     r"(?i)sk-[a-z0-9]{20,}",
     r"(?i)ghp_[a-z0-9]{36,}",
+    r"(?i)github_pat_[a-z0-9_]{20,}",
+    r"(?i)nvapi-[a-z0-9_-]{16,}",
     r"(?i)AKIA[0-9A-Z]{16}",
 ]
 
@@ -106,8 +108,12 @@ def _memory_db_path() -> Path:
 
 def _connect() -> sqlite3.Connection:
     path = _memory_db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir(path.parent)
+    if path.is_symlink():
+        raise ValueError("Memory database must not be a symlink.")
     conn = sqlite3.connect(str(path))
+    if os.name == "posix":
+        os.chmod(path, 0o600)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -205,9 +211,6 @@ def save_memory(
     if scope == "project" and not project:
         raise ValueError("Project scope requires a project name.")
 
-    # Check retention limits
-    _enforce_retention(scope, project)
-
     memory_id = _gen_id(content, scope, project)
     now = time.time()
     tags = tags or []
@@ -230,6 +233,8 @@ def save_memory(
 
     conn = _connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        _enforce_retention(conn, scope, project)
         conn.execute(
             """INSERT INTO memory_entries
                (memory_id, scope, project, category, content, source, provenance,
@@ -246,41 +251,27 @@ def save_memory(
     return entry
 
 
-def _enforce_retention(scope: str, project: Optional[str]) -> None:
-    """Enforce max entries per scope by removing oldest expired/low-confidence entries."""
-    conn = _connect()
-    try:
-        if scope == "project" and project:
-            count = conn.execute(
-                "SELECT COUNT(*) FROM memory_entries WHERE scope=? AND project=?",
-                (scope, project),
-            ).fetchone()[0]
-        else:
-            count = conn.execute(
-                "SELECT COUNT(*) FROM memory_entries WHERE scope=?",
-                (scope,),
-            ).fetchone()[0]
+class MemoryCapacityError(ValueError):
+    """Scope is full; never evict records implicitly."""
 
-        if count >= _MAX_ENTRIES_PER_SCOPE:
-            # Remove oldest entries
-            to_remove = count - _MAX_ENTRIES_PER_SCOPE + 1
-            if scope == "project" and project:
-                rows = conn.execute(
-                    """SELECT memory_id FROM memory_entries WHERE scope=? AND project=?
-                       ORDER BY created_at ASC LIMIT ?""",
-                    (scope, project, to_remove),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """SELECT memory_id FROM memory_entries WHERE scope=?
-                       ORDER BY created_at ASC LIMIT ?""",
-                    (scope, to_remove),
-                ).fetchall()
-            for row in rows:
-                conn.execute("DELETE FROM memory_entries WHERE memory_id=?", (row["memory_id"],))
-            conn.commit()
-    finally:
-        conn.close()
+
+def _enforce_retention(conn: sqlite3.Connection, scope: str, project: Optional[str]) -> None:
+    """Refuse a new record rather than silently deleting important user data.
+
+    Run inside the same write transaction as insertion.
+    """
+    if scope == "project":
+        count = conn.execute(
+            "SELECT COUNT(*) FROM memory_entries WHERE scope=? AND project=?",
+            (scope, project),
+        ).fetchone()[0]
+    else:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM memory_entries WHERE scope=?",
+            (scope,),
+        ).fetchone()[0]
+    if count >= _MAX_ENTRIES_PER_SCOPE:
+        raise MemoryCapacityError("Memory scope is full. Review or delete records before saving more.")
 
 
 def retrieve_memories(
@@ -407,12 +398,16 @@ def _relevance_score(entry: MemoryEntry, query: str) -> float:
 
 def correct_memory(memory_id: str, new_content: str, *, source: str = "user") -> MemoryEntry:
     """Correct/update an existing memory entry."""
+    if (not isinstance(new_content, str) or not new_content.strip()
+            or len(new_content.encode("utf-8")) > _MAX_CONTENT_BYTES or source not in SOURCES):
+        raise ValueError("Invalid corrected memory.")
     new_content = redact_secrets(new_content.strip())
     if _contains_sensitive(new_content):
         raise ValueError("Corrected content contains sensitive data.")
 
     conn = _connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
             "SELECT * FROM memory_entries WHERE memory_id = ?", (memory_id,)
         ).fetchone()
@@ -421,6 +416,9 @@ def correct_memory(memory_id: str, new_content: str, *, source: str = "user") ->
 
         old_entry = _row_to_entry(row)
         now = time.time()
+        if old_entry.expires_at is not None and old_entry.expires_at <= now:
+            raise ValueError("Archived memory cannot be corrected.")
+        _enforce_retention(conn, old_entry.scope, old_entry.project)
 
         # Save correction as new entry, mark old as expired
         new_id = _gen_id(new_content, old_entry.scope, old_entry.project)

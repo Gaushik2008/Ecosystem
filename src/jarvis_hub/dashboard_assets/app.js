@@ -1,5 +1,15 @@
 "use strict";
 const $ = id => document.getElementById(id);
+let theme = localStorage.getItem("ecosystem-theme") === "light" ? "light" : "dark";
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = theme === "light" ? "Dark theme" : "Light theme";
+}
+applyTheme();
+$("theme").addEventListener("click", () => {
+  theme = theme === "light" ? "dark" : "light";
+  localStorage.setItem("ecosystem-theme", theme); applyTheme();
+});
 const fragment = new URLSearchParams(location.hash.slice(1));
 let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") || "";
 let selected = fragment.get("session") || null;
@@ -41,7 +51,7 @@ async function api(path, method = "GET", data) {
   return payload;
 }
 function disconnect() {
-  generation++;
+  generation++; viewGeneration++;
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = null; sessionRows = [];
   $("connection").textContent = "Disconnected";
@@ -76,7 +86,7 @@ function renderSessions() {
       await refreshSessions();
     }, "quiet");
     remove.setAttribute("aria-label", "Delete conversation " + row.id);
-    remove.disabled = active(row);
+    remove.disabled = ["running","stopping"].includes(row.state);
     line.append(open, remove); $("sessions").append(line);
   }
 }
@@ -97,21 +107,69 @@ async function create() {
   await refreshSessions(); await choose(result.id);
   $("prompt").focus();
 }
-// A deliberately small, text-only Markdown subset. Untrusted model output
-// never becomes HTML or links, and cannot invoke any API.
+// Safe DOM-only Markdown subset. No HTML, external resources, or live links.
+function inlineMarkdown(node, text) {
+  const pattern = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    node.append(document.createTextNode(text.slice(cursor, match.index)));
+    const value = match[0], marker = value.startsWith("**") ? 2 : 1;
+    node.append(element(value.startsWith("`") ? "code" : marker === 2 ? "strong" : "em",
+      value.slice(marker, -marker)));
+    cursor = match.index + value.length;
+  }
+  node.append(document.createTextNode(text.slice(cursor)));
+}
 function renderMarkdown(target, text) {
-  let inCode = false, block = [];
+  let inCode = false, block = [], list = null, listType = null;
   const flush = () => {
     if (!block.length) return;
-    if (inCode) { const pre = element("pre"); pre.append(element("code", block.join("\n"))); target.append(pre); }
-    else target.append(element("p", block.join("\n")));
+    if (inCode) {
+      const container = element("div", null, "code-block");
+      const pre = element("pre"); pre.append(element("code", block.join("\n")));
+      const source = block.join("\n");
+      container.append(button("Copy code", () => navigator.clipboard.writeText(source), "quiet"), pre);
+      target.append(container);
+    } else {
+      const p = element("p"); inlineMarkdown(p, block.join("\n")); target.append(p);
+    }
     block = [];
   };
-  for (const line of text.split("\n")) {
-    if (line.startsWith("```")) { flush(); inCode = !inCode; }
-    else if (!inCode && /^#{1,4} /.test(line)) { flush(); target.append(element("h4", line.replace(/^#{1,4} /, ""))); }
-    else if (!inCode && !line.trim()) flush();
-    else block.push(line);
+  const lines = text.split("\n");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
+  const separator = line => line.includes("|") && cells(line).every(cell => /^:?-{3,}:?$/.test(cell));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!inCode && line.includes("|") && i + 1 < lines.length && separator(lines[i+1])) {
+      const headings = cells(line), widths = cells(lines[i+1]);
+      if (headings.length === widths.length && headings.length <= 20) {
+        flush(); list = null;
+        const wrap = element("div", null, "table-wrap");
+        const table = element("table"), thead = element("thead"), tr = element("tr");
+        for (const heading of headings) { const th = element("th"); th.scope = "col"; inlineMarkdown(th, heading); tr.append(th); }
+        thead.append(tr); table.append(thead);
+        const body = element("tbody"); i++;
+        while (i + 1 < lines.length && lines[i+1].includes("|") && cells(lines[i+1]).length === headings.length) {
+          const row = element("tr");
+          for (const cell of cells(lines[++i])) { const td = element("td"); inlineMarkdown(td, cell); row.append(td); }
+          body.append(row);
+        }
+        table.append(body); wrap.append(table); target.append(wrap); continue;
+      }
+    }
+    if (line.startsWith("```")) { flush(); inCode = !inCode; list = null; }
+    else if (inCode) block.push(line);
+    else if (/^#{1,6} /.test(line)) {
+      flush(); list = null; const h = element("h4");
+      inlineMarkdown(h, line.replace(/^#{1,6} /, "")); target.append(h);
+    } else if (/^(?:[-*] |\d+\. )/.test(line)) {
+      flush(); const type = /^\d/.test(line) ? "ol" : "ul";
+      if (!list || listType !== type) { list = element(type); target.append(list); listType = type; }
+      const li = element("li"); inlineMarkdown(li, line.replace(/^(?:[-*] |\d+\. )/, "")); list.append(li);
+    } else if (/^> /.test(line)) {
+      flush(); list = null; const quote = element("blockquote"); inlineMarkdown(quote, line.slice(2)); target.append(quote);
+    } else if (!line.trim()) { flush(); list = null; }
+    else { list = null; block.push(line); }
   }
   flush();
 }
@@ -126,7 +184,13 @@ function renderTranscript() {
     transcript.append(welcome);
   }
   for (const turn of current?.turns || []) {
-    transcript.append(element("div", turn.input, "message user-message"));
+    const message = element("div", null, "message user-message");
+    message.append(element("div", turn.input), button("Save as memory", async () => {
+      if (!confirm("Save this message to your persistent global memory library? Do not save secrets.")) return;
+      await api("/memories", "POST", {content: turn.input, category: "fact", project: null});
+      notice("Saved to your local memory library.");
+    }, "quiet"));
+    transcript.append(message);
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
       "Local model · " + (turn.model || turn.state), "message-label"));
@@ -142,6 +206,8 @@ function renderTranscript() {
       }
     } else {
       if (turn.output) renderMarkdown(reply, turn.output);
+      if (turn.memory_ids) reply.append(element("p", "Recalled " + turn.memory_ids.length + " global memory record(s) at request time.", "muted"));
+      if (turn.output && !active(turn)) reply.append(button("Copy response", () => navigator.clipboard.writeText(turn.output), "quiet"));
       if (active(turn)) reply.append(element("p", turn.state === "stopping" ?
         "Stopping local response; waiting for the stream to end…" : "Generating…", "muted"));
       if (turn.error) reply.append(element("p", turn.error, "error"));
@@ -156,7 +222,7 @@ function renderTranscript() {
 }
 function setView(next) {
   view = next;
-  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",models:"Models"}[view];
+  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",models:"Models",memory:"Memory library"}[view];
   for (const nav of document.querySelectorAll("[data-view]")) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
@@ -196,12 +262,82 @@ function table(rows, columns, detail) {
   }
   grid.append(body); wrap.append(grid); return wrap;
 }
+async function renderMemory(area, epoch) {
+  area.append(element("h2", "Your memory library"), element("p",
+    "Save facts, preferences, decisions and project knowledge locally. Review, correct or delete records any time. No automatic saving. Do not store passwords or API keys.", "muted"));
+  const form = element("form", null, "card memory-form");
+  const input = element("textarea"); input.rows = 4; input.maxLength = 4096; input.required = true;
+  input.placeholder = "An important fact, preference or decision…"; input.setAttribute("aria-label", "Memory content");
+  const category = element("select"); category.setAttribute("aria-label", "Memory category");
+  for (const value of ["fact","preference","decision","knowledge","outcome","conversation"]) {
+    const option = element("option", value); option.value = value; category.append(option);
+  }
+  const project = element("select"); project.setAttribute("aria-label", "Memory scope");
+  const global = element("option", "Personal · global"); global.value = ""; project.append(global);
+  for (const row of snapshot?.projects || []) {
+    const option = element("option", row.name); option.value = row.name; project.append(option);
+  }
+  const submit = element("button", "Save memory", "primary"); submit.type = "submit";
+  const actions = element("div", null, "card-actions"); actions.append(category, project, submit);
+  form.append(input, actions); area.append(form);
+  const search = element("form", null, "card-actions memory-search");
+  const query = element("input"); query.type = "search"; query.maxLength = 256;
+  query.placeholder = "Search memory"; query.setAttribute("aria-label", "Search memory");
+  const archive = element("input"); archive.type = "checkbox";
+  const archiveLabel = element("label"); archiveLabel.append(archive, document.createTextNode(" Include archived"));
+  const go = element("button", "Search", "secondary"); go.type = "submit";
+  search.append(query, archiveLabel, go); area.append(search);
+  const results = element("div"); area.append(results);
+  let requestNumber = 0;
+  const refresh = async () => {
+    const n = ++requestNumber;
+    const data = await api("/memories/search", "POST", {query: query.value.trim(), include_expired: archive.checked});
+    if (view !== "memory" || epoch !== viewGeneration || n !== requestNumber) return;
+    results.replaceChildren();
+    if (!data.memories.length) results.append(element("p", "No matching memories yet.", "muted"));
+    if (data.has_more) results.append(element("p", "Showing the first 30 matches. Refine your search for older records.", "muted"));
+    for (const record of data.memories) {
+      const card = element("article", null, "card memory-card");
+      const archived = record.expires_at !== null && record.expires_at <= Date.now() / 1000;
+      card.append(element("strong", record.category + " · " + (record.project || "Personal") + (archived ? " · archived" : "")),
+        element("p", record.content + (record.truncated ? " … [preview]" : "")),
+        element("small", "Source: " + record.source + (record.is_inference ? " · inferred" : "") + " · " + record.memory_id));
+      const edit = button("Correct", async () => {
+        const value = prompt("Correct this memory (the previous version will be archived):", record.content);
+        if (value === null || !value.trim()) return;
+        await api("/memories/" + record.memory_id + "/correct", "POST", {content:value});
+        await refresh();
+      });
+      edit.disabled = archived || record.truncated;
+      card.append(edit, button("Delete", async () => {
+        if (!confirm("Permanently remove this memory record? Existing chat text is not deleted.")) return;
+        await api("/memories/" + record.memory_id, "DELETE"); await refresh();
+      }));
+      results.append(card);
+    }
+  };
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    action(async () => {
+      submit.disabled = true;
+      try {
+        await api("/memories", "POST", {content: input.value, category: category.value, project: project.value || null});
+        input.value = ""; await refresh();
+      } finally { submit.disabled = false; }
+    });
+  });
+  search.addEventListener("submit", event => { event.preventDefault(); action(refresh); });
+  archive.addEventListener("change", () => action(refresh));
+  await refresh();
+}
 async function renderView() {
   const name = view, area = $("workspace"), epoch = ++viewGeneration;
   if (name === "conversation") return;
   area.replaceChildren();
   if (!snapshot) { area.append(element("p", "Loading local metadata…")); return; }
-  if (name === "tasks") {
+  if (name === "memory") {
+    await renderMemory(area, epoch);
+  } else if (name === "tasks") {
     area.append(element("h2", "Execution history"), element("p", "Tasks, approvals and progress are shared through the authenticated local API with connected clients.", "muted"));
     const approvalForm = element("form", null, "card");
     const platformLabel = element("label", "Platform ");
@@ -366,7 +502,7 @@ async function refreshOverview(force = true) {
     if (!token) return;
     const changed = JSON.stringify(snapshot) !== JSON.stringify(result);
     snapshot = result; renderContext();
-    if (force || (changed && view !== "models")) await renderView();
+    if (force || (changed && !["models", "memory"].includes(view))) await renderView();
   }
   finally { refreshing = false; }
 }
@@ -380,13 +516,17 @@ $("composer").addEventListener("submit", event => {
     try {
       if (!selected) await create();
       const id = selected, epoch = ++generation;
-      const response = await api("/sessions/" + id + "/turns","POST",{text,mode});
-      if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; }
+      const response = await api("/sessions/" + id + "/turns","POST",{text,mode,use_memory: mode === "chat" && $("use-memory").checked});
+      if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
   });
 });
+$("prompt").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !$("send").disabled) { event.preventDefault(); $("composer").requestSubmit(); }
+});
 $("mode").addEventListener("change", () => {
+  $("use-memory").disabled = $("mode").value !== "chat";
   $("mode-note").textContent = $("mode").value === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
     "Uses the selected local Ollama model. No tools or web access.";

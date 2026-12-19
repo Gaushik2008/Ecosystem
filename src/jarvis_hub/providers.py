@@ -276,16 +276,8 @@ def _antigravity_plan(task: str, cwd: str) -> LaunchPlan:
 
 
 def _claude_website_ready(which: Lookup) -> Optional[bool]:
-    """Claude website is reachable when the network path is available."""
-    import subprocess
-    try:
-        result = subprocess.run(
-            ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "https://claude.ai/"],
-            capture_output=True, timeout=3,
-        )
-        return result.returncode == 0 and (result.stdout or b"").startswith(b"2")
-    except Exception:
-        return False
+    """Manual-only handoff. Never contact a remote site during local readiness checks."""
+    return None
 
 
 def _claude_website_plan(task: str, cwd: str) -> LaunchPlan:

@@ -159,3 +159,10 @@ def test_unavailable_cancelled_and_timed_out_are_distinct(monkeypatch):
     assert result.cancelled and result.error_code == "cancelled"
     plan.cancelled = None
     assert run_plan(plan, timeout=0.05).error_code == "execution_timeout"
+
+
+def test_manual_claude_website_probe_never_contacts_network(monkeypatch):
+    def refused(*args, **kwargs):
+        raise AssertionError("Manual readiness must not launch a network probe")
+    monkeypatch.setattr(providers.subprocess, "run", refused)
+    assert providers.PROVIDERS["claude_website"].available() is None

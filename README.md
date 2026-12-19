@@ -75,8 +75,46 @@ native terminal chat.
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
 avatar/voice IPC wiring, live provider inference, full citations and durable
-shared memory are not verified or delivered in this slice. Read the
+conversation history are not verified or delivered in this slice. Read the
 [API guide](docs/engineering/DASHBOARD_API.md) and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).
+
+
+### Personal memory library and chat workspace
+
+The dashboard offers a focused reading column, light and dark themes, a
+safe DOM-rendered Markdown subset (headings, lists, tables, bold, italic, blockquotes
+and code), copy actions and Enter / Shift+Enter composition.
+
+Open **Memory library** to save, search, correct and delete personal facts,
+preferences, decisions or project notes. The existing SQLite store is reused,
+so explicit records survive dashboard restarts. Select a registered project
+when saving project-specific notes, or save globally. In conversations,
+**Save as memory** explicitly saves a user message after confirmation.
+**Recall relevant saved global memories** is an opt-in per-message control:
+it retrieves bounded, user-authored records for local Ollama chat only.
+Project records and inferred facts are excluded from this recall. Recall is
+keyword-based, not guaranteed relevant, and the UI reports the number of
+records supplied rather than claiming the model relied on them.
+
+Corrections archive the old record; search with **Include archived** to
+review or delete those versions. A full scope refuses new records instead
+of silently evicting old ones (500 records per scope, including archives).
+Search shows the latest or most relevant 30 matches; refine the query for
+older entries. The CLI's memory commands use the same local database.
+
+This is an explicit memory store, not an automatic personal-data collector.
+Ordinary conversations still live in the server process; they are not
+automatically indexed or saved. Data is local SQLite, not encrypted at rest.
+Do not enter API keys, passwords or other secrets: obvious credential
+patterns are rejected, but no scanner can recognize every secret. Recall is
+not sent to external providers by the dashboard, and memory never grants
+permission to launch tasks. Existing responses may retain previously
+recalled facts until their conversation is deleted.
+
+Next milestones: opt-in durable conversation history with retention controls,
+reviewable memory candidates and deduplication, project-pinned recall,
+document attachments and citations, export/backup, voice and approved agent
+execution flows. None of these are implied by the current memory library.
 
 ---
 
