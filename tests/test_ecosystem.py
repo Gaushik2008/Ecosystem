@@ -74,6 +74,9 @@ def test_models_live_selection_and_launch_plan(monkeypatch):
     assert plan.argv == ["jarvis", "ask", "-m", "other:7b", "hello"]
     refused = ecosystem.run_command("/models use missing:1b")
     assert not refused["ok"] and preferences.selected_model() == "other:7b"
+    invalid = ecosystem.run_command("/models use qwen:free[1m]")
+    assert not invalid["ok"] and "Invalid model id" in invalid["text"]
+    assert preferences.selected_model() == "other:7b"
     assert ecosystem.run_command("/models use auto")["ok"]
     assert build_plan("openjarvis", "hello").argv == ["jarvis", "ask", "hello"]
 
@@ -238,15 +241,75 @@ def test_cli_command_and_install_openjarvis(tmp_path, capsys, monkeypatch):
     assert "Ecosystem commands" in capsys.readouterr().out
 
 
+def test_provider_states_distinguish_reachability_and_degraded(monkeypatch):
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (True, True))
+    monkeypatch.setattr(ecosystem, "node_runtime",
+                        lambda: {"supported": False, "detail": "v12.22.9 (need Node >= 18; use a current LTS release)"})
+    rows = {row["id"]: row for row in ecosystem.agent_status()}
+    assert rows["openjarvis"]["status"] == "ready"
+    assert rows["claude_code_fcc"]["status"] == "reachable (unverified)"
+    assert "real inference is not verified" in rows["claude_code_fcc"]["status_detail"]
+    assert rows["freebuff"]["status"] == "degraded"
+    assert "Node >= 18" in rows["freebuff"]["status_detail"]
+    text = ecosystem.run_command("/agents")["text"]
+    assert "reachable (unverified)" in text and "real inference is not verified" in text
+    assert "degraded" in text
+    info = ecosystem.run_command("/agents info freebuff")
+    assert info["ok"] and "Automated Freebuff cannot run safely" in info["text"]
+
+
+def test_provider_probe_cache_avoids_repeated_probes(monkeypatch):
+    class FakeProvider:
+        def __init__(self):
+            self.calls = 0
+
+        def available(self, interactive=False):
+            self.calls += 1
+            return True
+
+    fake = FakeProvider()
+    monkeypatch.setattr(ecosystem, "PROVIDERS", {"openjarvis": fake})
+    monkeypatch.delenv("JARVIS_HUB_PROBE_CACHE_SECONDS", raising=False)
+    ecosystem._clear_probe_cache()
+    try:
+        assert ecosystem._provider_ready("openjarvis") == (True, True)
+        assert ecosystem._provider_ready("openjarvis") == (True, True)
+        assert fake.calls == 2
+        monkeypatch.setenv("JARVIS_HUB_PROBE_CACHE_SECONDS", "0")
+        assert ecosystem._provider_ready("openjarvis") == (True, True)
+        assert fake.calls == 4
+    finally:
+        ecosystem._clear_probe_cache()
+
+
 def test_overview_and_launcher(tmp_path, monkeypatch):
     monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (True, True))
     monkeypatch.setattr(ecosystem, "_openjarvis_config",
                         lambda: {"engine": "ollama", "host": "http://localhost:11434",
                                  "default_model": "qwen3.5:4b"})
+    project = tmp_path / "briefready"
+    (project / ".git").mkdir(parents=True)
+    (project / ".git" / "HEAD").write_text("ref: refs/heads/feature/native\n", encoding="utf-8")
+    preferences.add_project(str(project), "briefready")
+    preferences.use_project("briefready")
+    task_id, digest = tasks.create("openjarvis", ["jarvis", "ask", "x"], str(project), "x")
+    tasks.transition(task_id, "awaiting_approval")
     text = ecosystem.overview()
     assert "Ecosystem overview" in text and "Workspace:" in text and "Provider:" in text
     assert "Model: qwen3.5:4b" in text and "Tasks:" in text and "Workflows:" in text
+    assert "Git: feature/native" in text
+    assert "approvals 1" in text and "completed 0" in text and "failed 0" in text
+    assert f"Recent: task {task_id[:8]} awaiting_approval" in text
+    assert "Verification: passed 0, failed 0" in text and "Review evidence: 0" in text
     assert "/agents" in text and "/status" in text
+    tasks.transition(task_id, "approved", digest=digest)
+    tasks.transition(task_id, "running", digest=digest)
+    tasks.transition(task_id, "succeeded", digest=digest, exit_code=0,
+                     verification={"status": "passed", "path": "out.txt"})
+    done = ecosystem.overview()
+    assert "completed 1" in done and "Verification: passed 1, failed 0" in done
+    assert f"Recent: task {task_id[:8]} succeeded" in done
+    assert not (project / ".git" / "HEAD").is_symlink()
     real = tmp_path / "real-jarvis"
     real.write_text("#!/usr/bin/env python3\nprint('real')\n", encoding="utf-8")
     real.chmod(0o755)

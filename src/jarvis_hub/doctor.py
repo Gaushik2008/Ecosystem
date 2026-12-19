@@ -7,7 +7,7 @@ import shutil
 import time
 from typing import List, Tuple
 
-from jarvis_hub import feedback, stack
+from jarvis_hub import feedback, providers, stack
 from jarvis_hub.dispatch import RUNNER
 
 Check = Tuple[str, str, str]  # (label, status ok|warn|fail, detail)
@@ -20,13 +20,15 @@ def run_checks(*, service_details: dict | None = None) -> List[Check]:
         p = shutil.which(name)
         c.append((label, "ok" if p else level, p or f"not on PATH. {hint}".strip()))
 
-    has("node", "Node.js", "warn", "Needed for DO.IT, Freebuff and its SDK runner.")
+    node = providers.node_runtime()
+    c.append(("Node.js", "ok" if node["installed"] and node["supported"] else "warn", str(node["detail"])))
     has("claude", "Claude Code CLI", "warn", "Install Claude Code first.")
     has("fcc-claude", "fcc-claude (FCC launcher)", "warn", "Install Free Claude Code.")
     has("jarvis", "OpenJarvis CLI (jarvis)", "warn", "Install OpenJarvis (uv sync).")
     issues = []
     services = stack.default_services(issues=issues)
     c.extend(("Stack configuration", "fail", issue.detail) for issue in issues)
+    fcc_ready = None
     for svc in services:
         if not svc.health_url:
             continue
@@ -34,6 +36,8 @@ def run_checks(*, service_details: dict | None = None) -> List[Check]:
         code = stack.probe(svc.health_url)
         elapsed = round((time.monotonic() - started) * 1000, 2)
         ready = code is not None and 200 <= code < 300
+        if svc.name == "fcc":
+            fcc_ready = ready
         detail = f"HTTP {code}" if code is not None else "not reachable"
         label = f"{svc.name} {svc.health_url}"
         remedy = None
@@ -48,6 +52,13 @@ def run_checks(*, service_details: dict | None = None) -> List[Check]:
                 "remediation": remedy,
             }
         c.append((label, "ok" if ready else "warn", detail))
+    if fcc_ready is not None:
+        if fcc_ready:
+            c.append(("FCC inference", "warn",
+                      "proxy reachable only; real inference is not verified. Run one small `fcc-claude -p` task "
+                      "to check the model id and Node compatibility."))
+        else:
+            c.append(("FCC inference", "warn", "unavailable until the FCC proxy is reachable."))
     try:
         counts = feedback.load()
         c.append(("Local feedback", "ok", f"{len(counts)} rated platforms"))

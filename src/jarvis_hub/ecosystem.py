@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -20,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from jarvis_hub import checkpoints, db, doctor, preferences, stack, supervisor, tasks
 from jarvis_hub.http_client import build_opener, endpoint_host
 from jarvis_hub.profiles import DEFAULT_PROFILES
-from jarvis_hub.providers import PROVIDERS
+from jarvis_hub.providers import PROVIDERS, node_runtime
 
 SELECTABLE_PROVIDERS = tuple(pid for pid in DEFAULT_PROFILES if pid != "review")
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
@@ -42,10 +43,33 @@ def _result(text: str, *, ok: bool = True, structured: Optional[dict] = None) ->
     return {"ok": ok, "text": text, "structured": structured}
 
 
+_PROBE_CACHE: Dict[Tuple[Any, ...], Tuple[float, Tuple[Optional[bool], Optional[bool]]]] = {}
+
+
+def _clear_probe_cache() -> None:
+    _PROBE_CACHE.clear()
+
+
+def _probe_cache_seconds() -> float:
+    raw = os.environ.get("JARVIS_HUB_PROBE_CACHE_SECONDS", "5")
+    try:
+        return max(0.0, min(60.0, float(raw)))
+    except ValueError:
+        return 5.0
+
+
 def _provider_ready(pid: str) -> Tuple[Optional[bool], Optional[bool]]:
     provider = PROVIDERS.get(pid)
     if provider is None:
         return None, None
+    key = (pid, os.environ.get("JARVIS_HUB_HOME", ""), os.environ.get("PATH", ""),
+           bool(os.environ.get("CODEBUFF_API_KEY")))
+    ttl = _probe_cache_seconds()
+    now = time.monotonic()
+    if ttl:
+        cached = _PROBE_CACHE.get(key)
+        if cached and cached[0] > now:
+            return cached[1]
     automation = interactive = None
     try:
         automation = provider.available(interactive=False)
@@ -55,17 +79,40 @@ def _provider_ready(pid: str) -> Tuple[Optional[bool], Optional[bool]]:
         interactive = provider.available(interactive=True)
     except Exception:
         interactive = None
-    return automation, interactive
+    result = (automation, interactive)
+    if ttl:
+        _PROBE_CACHE[key] = (now + ttl, result)
+    return result
 
 
-def _ready_label(automation: Optional[bool], interactive: Optional[bool], mode: str) -> str:
+def _ready_label(automation: Optional[bool], interactive: Optional[bool], mode: str,
+                 pid: Optional[str] = None) -> str:
     if mode == "handoff" or automation is None:
         return "manual handoff" if mode == "handoff" else "not detected"
     if automation is True:
+        if pid == "claude_code_fcc":
+            # Proxy health does not prove model or inference compatibility.
+            return "reachable (unverified)"
         return "ready"
     if interactive is True:
         return "CLI only"
     return "not detected"
+
+
+def _provider_status_detail(pid: str, status: str) -> str:
+    if pid == "claude_code_fcc":
+        if status == "reachable (unverified)":
+            return ("FCC proxy health only; real inference is not verified. Run one small "
+                    "`fcc-claude -p` task to check the model id and Node compatibility.")
+        if status == "not detected":
+            return "Install fcc-claude and claude, then start the FCC proxy (jarvis-hub up --only fcc)."
+    if pid == "freebuff":
+        if status == "degraded":
+            detail = node_runtime().get("detail") or "unsupported Node.js runtime"
+            return f"Automated Freebuff cannot run safely: {detail}. Update Node, install @codebuff/sdk and set CODEBUFF_API_KEY."
+        if status == "CLI only":
+            return "Interactive Freebuff CLI found; automated launch needs Node >= 18, @codebuff/sdk and CODEBUFF_API_KEY."
+    return ""
 
 
 def agent_status() -> List[Dict[str, Any]]:
@@ -74,10 +121,13 @@ def agent_status() -> List[Dict[str, Any]]:
     for pid in SELECTABLE_PROVIDERS:
         profile = DEFAULT_PROFILES[pid]
         automation, interactive = _provider_ready(pid)
+        status = _ready_label(automation, interactive, profile.dispatch_mode, pid)
+        if pid == "freebuff" and automation is True and not node_runtime()["supported"]:
+            status = "degraded"
         rows.append({
             "id": pid, "name": profile.name, "mode": profile.dispatch_mode,
             "automation_ready": automation, "interactive_ready": interactive,
-            "status": _ready_label(automation, interactive, profile.dispatch_mode),
+            "status": status, "status_detail": _provider_status_detail(pid, status),
             "selected": selected == pid, "auto": selected is None,
             "summary": profile.summary, "setup_hint": profile.setup_hint,
         })
@@ -89,9 +139,9 @@ def agents_text(rows: List[Dict[str, Any]]) -> str:
     lines = ["Ecosystem agent platforms (selection: " + (selected or "automatic") + ")"]
     for row in rows:
         mark = "*" if row["selected"] else " "
-        lines.append(f" {mark} {row['id']:18} {row['status']:14} {row['name']}")
-        if row["id"] == "freebuff" and row["status"] == "CLI only":
-            lines.append("      Interactive Freebuff CLI found; automated launch needs Node, @codebuff/sdk and CODEBUFF_API_KEY.")
+        lines.append(f" {mark} {row['id']:18} {row['status']:22} {row['name']}")
+        if row.get("status_detail") and not (row["status"] == "ready"):
+            lines.append("      " + row["status_detail"])
     lines.append("Use /agents use <id> for a manual provider, or /agents auto for automatic selection.")
     return "\n".join(lines)
 
@@ -399,9 +449,11 @@ def _cmd_agents(args: List[str]) -> Dict[str, Any]:
         if row is None:
             return _result(f"Unknown agent platform: {pid}", ok=False)
         profile = DEFAULT_PROFILES[pid]
-        lines = [f"{row['name']} ({pid})", profile.summary, f"Status: {row['status']}",
-                 "Pros:", *[f"- {x}" for x in profile.pros], "Cons:",
-                 *[f"- {x}" for x in profile.cons], f"Setup: {profile.setup_hint}"]
+        lines = [f"{row['name']} ({pid})", profile.summary, f"Status: {row['status']}"]
+        if row.get("status_detail"):
+            lines.append(f"Detail: {row['status_detail']}")
+        lines.extend(["Pros:", *[f"- {x}" for x in profile.pros], "Cons:",
+                      *[f"- {x}" for x in profile.cons], f"Setup: {profile.setup_hint}"])
         return _result("\n".join(lines), structured=row)
     return _result("Usage: /agents [use <id>|auto|info <id>]", ok=False)
 
@@ -418,6 +470,11 @@ def _cmd_models(args: List[str]) -> Dict[str, Any]:
             preferences.set_model(None)
             info = models_info()
             return _result("Model selection cleared.\n" + models_text(info), structured=info)
+        if not _MODEL_RE.fullmatch(choice):
+            return _result(
+                f"Invalid model id '{choice}'. Use letters, digits, '.', '_', ':', '/' or '-' (max 256 chars).",
+                ok=False,
+            )
         info = models_info()
         if choice not in info["models"]:
             return _result(f"Model '{choice}' is not reported by Ollama at {info['host']}.", ok=False,
@@ -547,6 +604,11 @@ def _cmd_settings(args: List[str]) -> Dict[str, Any]:
             if value.strip().lower() in ("auto", "clear", "default"):
                 preferences.set_model(None)
             else:
+                if not _MODEL_RE.fullmatch(value):
+                    return _result(
+                        f"Invalid model id '{value}'. Use letters, digits, '.', '_', ':', '/' or '-' (max 256 chars).",
+                        ok=False,
+                    )
                 info = models_info()
                 if value not in info["models"]:
                     return _result(f"Model '{value}' is not reported by Ollama at {info['host']}.", ok=False)
@@ -665,6 +727,90 @@ def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
     return _result(f"Unknown command: {raw}. Use /help for the command list.", ok=False)
 
 
+def _read_small(path: Path, limit: int = 4096) -> str:
+    try:
+        if not path.is_file():
+            return ""
+        with path.open("rb") as handle:
+            raw = handle.read(limit + 1)
+        if len(raw) > limit:
+            return ""
+        return raw.decode("utf-8", "replace").strip()
+    except OSError:
+        return ""
+
+
+def _git_branch(workspace: str) -> str:
+    """Read the current Git branch without running a process or touching secrets."""
+    root = Path(workspace)
+    marker = root / ".git"
+    gitdir: Optional[Path] = None
+    if marker.is_dir():
+        gitdir = marker
+    elif marker.is_file():
+        pointer = _read_small(marker)
+        if pointer.startswith("gitdir:"):
+            target = pointer.split(":", 1)[1].strip()
+            if target and "\0" not in target:
+                gitdir = Path(target) if os.path.isabs(target) else (root / target).resolve()
+    if gitdir is None:
+        return "unknown"
+    head = _read_small(gitdir / "HEAD")
+    if head.startswith("ref: refs/heads/"):
+        branch = head[len("ref: refs/heads/"):]
+        if branch and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", branch):
+            return branch
+        return "unknown"
+    if re.fullmatch(r"[0-9a-f]{40}", head):
+        return head[:7] + " (detached)"
+    return "unknown"
+
+
+_TASK_BUCKETS = {
+    "created": "queued", "queued": "queued", "pending": "queued", "planned": "queued",
+    "awaiting_approval": "approvals",
+    "approved": "running", "running": "running", "claimed": "running",
+    "succeeded": "completed",
+    "failed": "failed", "timed_out": "failed",
+    "cancelled": "stopped", "interrupted": "stopped",
+}
+_WORKFLOW_BUCKETS = {
+    "planned": "queued", "pending": "queued", "awaiting_approval": "queued",
+    "running": "running", "cancelling": "running",
+    "succeeded": "completed",
+    "failed": "failed", "unknown": "failed", "interrupted": "failed",
+    "completion_uncertain": "failed",
+    "cancelled": "stopped", "unavailable": "stopped", "handoff": "stopped",
+    "local_only": "stopped", "in_process": "stopped",
+}
+
+
+def _bucket_counts(rows: List[Dict[str, Any]], mapping: Dict[str, str]) -> Dict[str, int]:
+    counts = {name: 0 for name in ("running", "queued", "completed", "failed", "approvals", "stopped", "other")}
+    for row in rows:
+        state = str(row.get("state") or "unknown")
+        counts[mapping.get(state, "other")] += 1
+    return counts
+
+
+def _verification_counts() -> Dict[str, int]:
+    if not db.db_path().exists():
+        return {"passed": 0, "failed": 0}
+    try:
+        with db.connect(read_only=True) as conn:
+            rows = conn.execute(
+                """SELECT state, COUNT(*) AS n FROM runtime_events
+                   WHERE entity_type = 'task' AND category = 'verification' GROUP BY state"""
+            ).fetchall()
+    except Exception:
+        return {"passed": 0, "failed": 0}
+    counts = {"passed": 0, "failed": 0}
+    for row in rows:
+        state = str(row["state"])
+        counts[state] = counts.get(state, 0) + int(row["n"])
+    return counts
+
+
 def _state_counts(rows: List[Dict[str, Any]]) -> str:
     counts: Dict[str, int] = {}
     for row in rows:
@@ -681,7 +827,9 @@ def overview() -> str:
     data = preferences.load()
     projects = preferences.projects_snapshot()
     current = next((row for row in projects if row.get("current")), None)
-    workspace = f"{current['name']} ({current['path']})" if current else os.getcwd()
+    workspace_path = current["path"] if current else os.getcwd()
+    workspace = f"{current['name']} ({current['path']})" if current else workspace_path
+    branch = _git_branch(workspace_path)
     cfg = _openjarvis_config()
     selected = preferences.selected_model()
     model = selected or cfg.get("default_model") or "(config default)"
@@ -694,15 +842,50 @@ def overview() -> str:
     except (OSError, ValueError):
         foreground = []
     try:
+        background = supervisor.snapshot()
+    except (OSError, ValueError):
+        background = []
+    try:
         workflows = checkpoints.public_rows()
     except (OSError, ValueError):
         workflows = []
+    task_rows = [*foreground, *background]
+    task_counts = _bucket_counts(task_rows, _TASK_BUCKETS)
+    workflow_counts = _bucket_counts(workflows, _WORKFLOW_BUCKETS)
+    pending_workflow_approvals = sum(
+        1 for wf in workflows for step in wf.get("steps", [])
+        if isinstance(step, dict) and step.get("status") == "awaiting_approval"
+    )
+    approvals = task_counts["approvals"] + pending_workflow_approvals
+    verification = _verification_counts()
+    try:
+        review_count = len(_review_rows(None))
+    except Exception:
+        review_count = 0
+    recent = []
+    for row in task_rows:
+        recent.append((str(row.get("updated_at") or ""),
+                       f"task {str(row.get('id', ''))[:8]} {row.get('state')}"))
+    for row in workflows:
+        recent.append((str(row.get("updated_at") or ""),
+                       f"workflow {str(row.get('id', ''))[:8]} {row.get('state')}"))
+    latest = max(recent, key=lambda item: item[0], default=None)
+    recent_text = f"{latest[1]} at {latest[0]}" if latest else "none"
+    stopped_tasks = f", stopped {task_counts['stopped']}" if task_counts["stopped"] else ""
+    stopped_workflows = f", stopped {workflow_counts['stopped']}" if workflow_counts["stopped"] else ""
     lines = [
         "Ecosystem overview",
-        f"  Workspace: {workspace}",
+        f"  Workspace: {workspace} | Git: {branch}",
         f"  Provider: {selected_provider or 'automatic'} | {provider_bits}",
         f"  Model: {model} (engine: {engine})",
-        f"  Tasks: {_state_counts(foreground)} | Workflows: {_state_counts(workflows)}",
+        (f"  Tasks: running {task_counts['running']}, queued {task_counts['queued']}, "
+         f"completed {task_counts['completed']}, failed {task_counts['failed']}{stopped_tasks}, "
+         f"approvals {approvals} ({len(task_rows)} total)"),
+        (f"  Workflows: running {workflow_counts['running']}, queued {workflow_counts['queued']}, "
+         f"completed {workflow_counts['completed']}, failed {workflow_counts['failed']}{stopped_workflows} "
+         f"({len(workflows)} total) | Verification: passed {verification.get('passed', 0)}, "
+         f"failed {verification.get('failed', 0)} | Review evidence: {review_count}"),
+        f"  Recent: {recent_text}",
         "  Commands: /agents /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
         "  Native OpenJarvis: /quit /exit /clear /model /runtime /help /history",
     ]

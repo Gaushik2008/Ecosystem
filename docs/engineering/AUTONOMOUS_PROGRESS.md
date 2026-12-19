@@ -297,3 +297,40 @@ smoke, and `git diff --check`. Next: commit, push and open one focused PR, then
 verify CI and post-merge main. The fixture is not AI review; keep provider and
 workflow completion integration disabled until a real adapter satisfies the
 documented sandbox contract.
+
+### Direct main mission · 19 December 2026
+
+Fetched origin/main `05410611b7aa3672a3f39c84560cb9da640690ab` (PR #36 merged;
+PR #34 merged; every remote branch 0 commits ahead of main). GitHub Actions
+was disabled at repository level (`enabled=false`), which explains missing
+runs and a queued dispatch from 18 December. Actions was enabled through the
+GitHub API so PR and main checks can run; hosted results are recorded after
+this checkpoint.
+
+PR #35 head `ad46120` is already an ancestor of main. Its content was integrated
+through PR #36; its base branch remains `codex/sandbox-fixture-review`. No
+force push, branch deletion or history rewrite was used.
+
+Focused P1 improvements on `codex/daily-reliability-main`:
+
+- Live overview now includes the current Git branch, explicit running, queued,
+  completed, failed and stopped task buckets, workflow buckets, approval count,
+  verification passed/failed counts, review-evidence count and recent activity.
+  All values come from live probes, SQLite records or read-only files.
+- Provider readiness no longer labels FCC `ready` from proxy health alone. It is
+  `reachable (unverified)` until a real inference run confirms model and runtime
+  compatibility. `/doctor` adds the same warning.
+- Automated Freebuff reports `degraded` when Node.js is older than 18 with a
+  version-specific message; `/doctor` reports the detected Node version.
+- Model ids are validated before saving. Unsupported characters such as the
+  `[1m]` suffix in `qwen:free[1m]` return a clear error.
+- Provider probes use a bounded in-process cache (default 5 seconds) to avoid
+  duplicate live probes in one command.
+- README and integration docs document pip/uv install, launcher install, backup,
+  uninstall and the readiness labels.
+
+Local verification on this Linux host: full Python suite **512 passed**, Node 22
+adapter tests **6/6 passed** (Node 12 lacks `--test`), `compileall`, wheel build
+and isolated `scripts/check_install.py` smoke passed, `git diff --check` clean.
+Live overview produced real workspace, Git branch, provider, model and count
+rows. Hosted GitHub Actions status is recorded in the final delivery report.
