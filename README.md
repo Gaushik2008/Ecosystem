@@ -328,6 +328,67 @@ Run `jarvis-hub metrics --json` or call the MCP tool `execution_metrics` with an
 
 ---
 
+## Research and knowledge engine
+
+Ecosystem includes a source-grounded research engine and privacy-aware persistent memory layer.
+
+### Research engine
+
+- **Query planning**: determines whether a question needs external research before searching.
+- **Search provider abstraction**: DuckDuckGo (free), Brave (API key), Tavily (API key).
+- **Secure webpage retrieval**: SSRF protection blocks private IPs, localhost, cloud metadata, non-HTTP schemes.
+- **PDF and document extraction**: bounded downloads (5 MB), max 5 redirects, 15s fetch timeout.
+- **Evidence extraction**: extracts structured evidence from retrieved sources.
+- **Source deduplication**: removes duplicate sources by URL.
+- **Credibility assessment**: evaluates source reliability.
+- **Claim-to-source linking**: maps claims to supporting evidence.
+- **Contradiction detection**: identifies conflicting claims across sources.
+- **Citation generation**: creates traceable citations for all material claims.
+- **Uncertainty reporting**: distinguishes retrieved evidence from model inference.
+- **Prompt-injection defense**: treats webpage content as untrusted.
+
+Usage: `jarvis-hub command "research <question>"`
+
+### Persistent memory
+
+- **Privacy-aware**: separate SQLite database (`memory.db`) from task ledger.
+- **Categories**: fact, decision, preference, outcome, knowledge, conversation.
+- **Scopes**: global or project-specific.
+- **Provenance**: every entry has source, timestamp, confidence score.
+- **Secret redaction**: API keys, tokens, passwords, bearer tokens, AWS keys, GitHub PATs automatically redacted.
+- **Cross-project isolation**: project-scoped retrieval prevents unauthorized disclosure.
+- **Relevance ranking**: context retrieval based on task relevance.
+- **Memory correction**: update existing entries.
+- **Deletion**: remove specific entries or entire project memories.
+- **Export**: full memory export as JSON.
+- **Retention controls**: optional expiration dates.
+
+Usage:
+- `jarvis-hub command "memory save <text> [global|project <name>] [category <cat>]"`
+- `jarvis-hub command "memory list [global|project <name>]"`
+- `jarvis-hub command "memory delete <id>"`
+- `jarvis-hub command "memory export"`
+- `jarvis-hub command "memory context <task> [project <name>]"`
+
+### Personal assistant workflows
+
+- **Daily planning**: task analysis and platform recommendations.
+- **Document summarization**: research engine extracts and summarizes documents.
+- **Learning assistance**: research engine provides evidence-based answers.
+- **Technical research**: source-grounded research with citations.
+- **Coding support**: multi-agent orchestration for development tasks.
+- **Authorized recurring tasks**: scheduler and supervisor for background work.
+- **Personal productivity**: memory stores preferences, decisions, and outcomes.
+
+### Interface
+
+- **Jarvis (native terminal)**: slash commands (`/research`, `/memory`, `/tasks`, `/workflows`, `/projects`, `/status`, `/doctor`).
+- **Jarvis (graphical dashboard)**: authenticated loopback API with sessions, streaming, task management.
+- **DO.IT (desktop companion)**: voice and typed input, opens detailed answers in Jarvis.
+- **Formatted output**: readable markdown with citations, code blocks, and execution evidence.
+
+---
+
 ## Privacy and safety
 
 - CLI execution continues to require interactive confirmation unless `--yes` is provided.
