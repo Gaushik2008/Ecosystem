@@ -64,7 +64,7 @@ def _provider_ready(pid: str) -> Tuple[Optional[bool], Optional[bool]]:
         return None, None
     key = (pid, os.environ.get("JARVIS_HUB_HOME", ""), os.environ.get("PATH", ""),
            bool(os.environ.get("CODEBUFF_API_KEY")))
-    ttl = _probe_cache_seconds()
+    ttl = 0 if pid == "omega" else _probe_cache_seconds()
     now = time.monotonic()
     if ttl:
         cached = _PROBE_CACHE.get(key)
@@ -90,6 +90,8 @@ def _ready_label(automation: Optional[bool], interactive: Optional[bool], mode: 
     if mode == "handoff" or automation is None:
         return "manual handoff" if mode == "handoff" else "not detected"
     if automation is True:
+        if pid == "omega":
+            return "configured (unverified)"
         if pid == "claude_code_fcc":
             # Proxy health does not prove model or inference compatibility.
             return "reachable (unverified)"
@@ -100,6 +102,9 @@ def _ready_label(automation: Optional[bool], interactive: Optional[bool], mode: 
 
 
 def _provider_status_detail(pid: str, status: str) -> str:
+    if pid == "omega":
+        from jarvis_hub.providers import OMEGA_SETUP
+        return OMEGA_SETUP
     if pid == "claude_code_fcc":
         if status == "reachable (unverified)":
             return ("FCC proxy health only; real inference is not verified. Run one small "
