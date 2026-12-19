@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import {createCompanion} from "../src/jarvis_hub/runners/doit/client.mjs";
+
+const token = "a".repeat(43);
+const id = "d9eea580-1b87-4db1-b423-bcf883f4c0a6";
+
+async function mock(fn, handler) {
+  const server = http.createServer(handler);
+  await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
+  try { await fn(createCompanion({port:server.address().port,token})); }
+  finally { await new Promise(resolve => server.close(resolve)); }
+}
+
+test("DO.IT bridge sends scoped bearer-authenticated planning request", async () => {
+  await mock(async client => {
+    assert.equal((await client.createSession()).id,id);
+    const reply = await client.submit(id,"Fix the tests");
+    assert.equal(reply.mode,"plan");
+    assert.equal(new URL(client.dashboardLink(id)).search,"");
+    assert.match(new URL(client.dashboardLink(id)).hash, /session=/);
+    assert.throws(() => client.getSession("../../etc/passwd"), /Invalid/);
+  }, async (req,res) => {
+    assert.equal(req.headers.authorization,"Bearer "+token);
+    assert.equal(req.method,"POST");
+    const chunks=[]; for await (const c of req) chunks.push(c);
+    const payload=JSON.parse(Buffer.concat(chunks));
+    if(req.url==="/v1/sessions"){ assert.deepEqual(payload,{}); res.end(JSON.stringify({id})); }
+    else { assert.equal(req.url,`/v1/sessions/${id}/turns`); assert.deepEqual(payload,{text:"Fix the tests",mode:"plan"}); res.end(JSON.stringify(payload)); }
+  });
+});
+
+test("DO.IT bridge never follows redirects or exposes raw upstream errors", async () => {
+  await mock(async client => {
+    await assert.rejects(client.listSessions(), /HTTP 302/);
+  }, (req,res) => { res.writeHead(302,{Location:"http://example.com/"}); res.end("private"); });
+  await mock(async client => {
+    await assert.rejects(client.overview(), /Invalid dashboard response/);
+  }, (req,res) => res.end("not json"));
+});
+
+test("DO.IT bridge rejects invalid configuration and oversized responses", async () => {
+  assert.throws(() => createCompanion({port:0,token}));
+  assert.throws(() => createCompanion({port:8765,token:"bad"}));
+  await mock(async client => {
+    await assert.rejects(client.overview(), /exceeds limit/);
+  }, (req,res) => res.end("X".repeat(2 * 1024 * 1024 + 1)));
+});

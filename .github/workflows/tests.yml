@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/freebuff.test.mjs
+      - run: node --test tests/freebuff.test.mjs tests/doit.test.mjs
 
   portable-checkpoints:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
@@ -49,3 +49,17 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install '.[dev]'
       - run: python -m pytest -q tests/test_planner.py tests/test_workflow.py tests/test_checkpoints.py
+
+  dashboard-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[dev]' 'playwright==1.62.0'
+      - run: python -m playwright install --with-deps chromium
+      - run: node --check src/jarvis_hub/dashboard_assets/app.js
+      - run: python -m pytest -q tests/test_dashboard_browser.py
+        env:
+          ECOSYSTEM_BROWSER_TEST: '1'

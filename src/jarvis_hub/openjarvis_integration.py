@@ -370,6 +370,10 @@ BRIDGE={shlex.quote(str(bridge))}
 if [ "$#" -eq 0 ]; then
   exec "$PYTHON" "$BRIDGE" --real "$REAL_JARVIS"
 fi
+if [ "$1" = "dashboard" ]; then
+  shift
+  exec jarvis-hub dashboard "$@"
+fi
 if [ "$1" = "chat" ]; then
   exec "$PYTHON" "$BRIDGE" --real "$REAL_JARVIS" "$@"
 fi

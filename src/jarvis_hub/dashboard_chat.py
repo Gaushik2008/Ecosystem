@@ -1,0 +1,108 @@
+"""Bounded, tool-free Ollama chat for the local dashboard and companion API."""
+from __future__ import annotations
+
+import ipaddress
+import json
+import threading
+import time
+import urllib.request
+from urllib.parse import urlsplit
+
+from jarvis_hub import ecosystem, preferences
+from jarvis_hub.http_client import build_opener
+
+MAX_PROMPT = 4096
+MAX_OUTPUT = 24_000
+MAX_CONTEXT = 24_000
+MAX_LINE = 64 * 1024
+MAX_STREAM = 2 * 1024 * 1024
+CHAT_SECONDS = 120
+
+
+def local_ollama():
+    """Pin loopback, reject credentials, paths, remote hosts and redirects.
+
+    This is not a guarantee of a daemon's internal behavior. The user must
+    trust the locally installed Ollama service and model.
+    """
+    cfg = ecosystem._openjarvis_config()
+    if cfg["engine"] not in ("", "ollama"):
+        raise ValueError("Dashboard chat requires the configured Ollama engine.")
+    try:
+        parsed = urlsplit(cfg["host"])
+        if (parsed.scheme != "http" or parsed.username is not None
+                or parsed.password is not None or parsed.path not in ("", "/")
+                or parsed.query or parsed.fragment or parsed.port == 0
+                or any(c.isspace() or ord(c) < 32 for c in cfg["host"])):
+            raise ValueError
+        host = parsed.hostname
+        if host == "localhost":
+            host = "127.0.0.1"
+        if host not in ("127.0.0.1", "::1"):
+            raise ValueError
+        ip = ipaddress.ip_address(host)
+        endpoint = f"http://{'[' + host + ']' if ip.version == 6 else host}:{parsed.port or 80}"
+    except (TypeError, ValueError):
+        raise ValueError("Dashboard chat only connects to a literal local Ollama endpoint.") from None
+    return endpoint, preferences.selected_model() or cfg["default_model"]
+
+
+def _cloud_model(name: str) -> bool:
+    return name.lower().endswith(("-cloud", ":cloud")) or ":cloud-" in name.lower()
+
+
+def model_info():
+    endpoint, selected = local_ollama()
+    names = [name for name in ecosystem._fetch_ollama_models(endpoint) if not _cloud_model(name)]
+    return {"models": names, "selected": selected or None, "endpoint": endpoint,
+            "inference_verified": False}
+
+
+def stream_reply(messages: list[dict], emit, stop: threading.Event):
+    """Read bounded NDJSON from Ollama; never accept tools or execute output."""
+    endpoint, model = local_ollama()
+    if not model or not ecosystem._MODEL_RE.fullmatch(model):
+        raise ValueError("Select an installed Ollama model in Models first.")
+    # Ollama cloud models can forward even loopback requests. Refuse known
+    # remote identifiers and require a model reported by the local daemon.
+    if _cloud_model(model):
+        raise ValueError("Cloud model identifiers are not supported by dashboard chat.")
+    if model not in ecosystem._fetch_ollama_models(endpoint):
+        raise ValueError("Selected Ollama model is not installed.")
+    if stop.is_set():
+        return model
+    payload = {"model": model, "stream": True, "messages": [
+        {"role": "system", "content": "You are a conversational assistant. You have no tools, "
+         "web access or workspace access. Do not claim to execute tasks or verify external facts."},
+        *messages], "options": {"num_predict": 2048}}
+    req = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    deadline = time.monotonic() + CHAT_SECONDS
+    total = 0
+    output = 0
+    with build_opener(endpoint).open(req, timeout=30) as response:
+        while not stop.is_set():
+            if time.monotonic() >= deadline:
+                raise ValueError("Local model response exceeded the time limit.")
+            line = response.readline(MAX_LINE + 1)
+            total += len(line)
+            if not line or len(line) > MAX_LINE or total > MAX_STREAM:
+                raise ValueError("Incomplete or oversized local model response.")
+            value = json.loads(line)
+            if not isinstance(value, dict) or value.get("error"):
+                raise ValueError("Local model reported an error.")
+            msg = value.get("message", {})
+            if not isinstance(msg, dict) or msg.get("tool_calls"):
+                raise ValueError("Unexpected tool or message in local model response.")
+            piece = msg.get("content", "")
+            if (not isinstance(piece, str) or output + len(piece) > MAX_OUTPUT
+                    or any(ord(c) < 32 and c not in "\n\r\t" for c in piece)):
+                raise ValueError("Local model output exceeded the limit.")
+            output += len(piece)
+            if piece and not stop.is_set():
+                emit(piece)
+            if value.get("done") is True:
+                if not output:
+                    raise ValueError("Local model returned no text.")
+                return model
+    return model

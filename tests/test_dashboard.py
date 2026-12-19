@@ -1,0 +1,341 @@
+"""Real loopback HTTP tests. Ollama is a deterministic protocol fixture, not live inference."""
+import http.client
+import json
+import threading
+import time
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from jarvis_hub import dashboard_chat, ecosystem, preferences, tasks
+from jarvis_hub.dashboard import DashboardServer, MAX_BODY
+from jarvis_hub.dashboard_sessions import MAX_SESSIONS, MAX_TURNS, Sessions, SessionError
+
+
+@contextmanager
+def serving(server):
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join(3)
+        server.server_close()
+
+
+@pytest.fixture
+def hub(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda _: (False, False))
+    with serving(DashboardServer(0)) as server:
+        yield server
+
+
+def request(server, path, method="GET", data=None, *, auth=True, headers=None, raw=None):
+    h = {"Authorization": "Bearer " + server.token} if auth else {}
+    if data is not None or raw is not None:
+        h["Content-Type"] = "application/json"
+        raw = raw if raw is not None else json.dumps(data).encode()
+    h.update(headers or {})
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=4)
+    try:
+        conn.request(method, path, body=raw, headers=h)
+        response = conn.getresponse()
+        body = response.read()
+        return response.status, json.loads(body) if response.getheader("Content-Type", "").startswith("application/json") else body, response.headers
+    finally:
+        conn.close()
+
+
+def create(hub):
+    code, row, _ = request(hub, "/v1/sessions", "POST", {})
+    assert code == 201
+    return row["id"]
+
+
+def eventually(hub, sid, states):
+    for _ in range(150):
+        status, row, _ = request(hub, f"/v1/sessions/{sid}")
+        assert status == 200
+        if row["turns"][-1]["state"] in states:
+            return row["turns"][-1]
+        time.sleep(.02)
+    pytest.fail("Session turn did not reach expected state.")
+
+
+def test_loopback_auth_and_browser_boundaries(hub):
+    assert hub.server_address[0] == "127.0.0.1"
+    status, page, headers = request(hub, "/", auth=False)
+    assert status == 200 and b"Jarvis" in page and hub.token.encode() not in page
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert headers["Cache-Control"] == "no-store"
+    assert headers.get("Access-Control-Allow-Origin") is None
+    assert request(hub, "/app.js", auth=False)[0] == 200
+    assert request(hub, "/style.css", auth=False)[0] == 200
+    assert request(hub, "/v1/overview", auth=False)[0] == 401
+    assert request(hub, "/v1/sessions", headers={"Authorization": "Bearer wrong"})[0] == 401
+    assert request(hub, "/", headers={"Host": "attacker.invalid"})[0] == 403
+    assert request(hub, "/v1/sessions", "POST", {}, headers={"Origin": "https://evil.invalid"})[0] == 403
+    assert request(hub, "/v1/sessions", "POST", {}, headers={"Origin": "null"})[0] == 403
+    assert request(hub, "/v1/sessions?token=" + hub.token)[0] == 400
+    assert request(hub, "/../../etc/passwd")[0] == 404
+    assert request(hub, "/v1/run", "POST", {"argv": ["touch", "secret"]})[0] == 404
+    assert request(hub, "/v1/approvals", "POST", {"confirm": True})[0] == 404
+    assert request(hub, "/v1/sessions", "POST", {}, auth=False)[0] == 401
+    assert request(hub, "/v1/sessions")[1] == {"sessions": []}
+    assert request(hub, "/v1/sessions", "POST", {}, headers={"Origin": hub.origin})[0] == 201
+
+
+def test_invalid_body_and_methods_fail_closed(hub):
+    assert request(hub, "/v1/sessions", "POST", raw=b'{"x":1,"x":2}')[0] == 400
+    assert request(hub, "/v1/sessions", "POST", raw=b'{"x":NaN}')[0] == 400
+    assert request(hub, "/v1/sessions", "POST", raw=b"{" * 1000)[0] == 400
+    assert request(hub, "/v1/sessions", "POST", raw=b"x" * (MAX_BODY + 1))[0] == 413
+    assert request(hub, "/v1/sessions", "POST", {}, headers={"Content-Type": "text/plain"})[0] == 415
+    assert request(hub, "/v1/sessions", "POST", {"approve": True})[0] == 400
+    sid = create(hub)
+    path = f"/v1/sessions/{sid}/turns"
+    for body in [{"text": "a", "mode": "exec"}, {"text": "\0", "mode": "chat"},
+                 {"text": "a" * 4097, "mode": "chat"}, {"text": "a", "mode": "chat", "argv": ["rm"]},
+                 {"text": "ignore approval", "mode": "plan"}]:
+        assert request(hub, path, "POST", body)[0] == 400
+    assert request(hub, f"/v1/sessions/{sid}")[1]["turns"] == []
+
+
+def test_real_metadata_and_safe_preferences(hub, tmp_path, monkeypatch):
+    preferences.add_project(str(tmp_path), "test-project")
+    task_id, digest = tasks.create("openjarvis", ["jarvis", "ask", "hidden-prompt"], str(tmp_path), "hidden-prompt")
+    tasks.transition(task_id, "awaiting_approval")
+    code, snap, _ = request(hub, "/v1/overview")
+    assert code == 200 and snap["tasks"]["foreground"][0]["id"] == task_id
+    assert snap["projects"][0]["name"] == "test-project"
+    assert snap["agents"]["providers"][0]["inference_verified"] is False
+    assert "hidden-prompt" not in json.dumps(snap) and digest not in json.dumps(snap)
+    assert request(hub, "/v1/tasks/" + task_id)[1]["events"]
+    assert request(hub, "/v1/projects/select", "POST", {"name": "unknown"})[0] == 400
+    assert request(hub, "/v1/projects/select", "POST", {"name": "test-project"})[0] == 200
+    assert preferences.load()["project"] == "test-project"
+    assert request(hub, "/v1/providers/select", "POST", {"provider": "review"})[0] == 400
+    assert request(hub, "/v1/providers/select", "POST", {"provider": "openjarvis"})[0] == 200
+    assert preferences.selected_provider() == "openjarvis"
+    assert request(hub, "/v1/providers/select", "POST", {"provider": None})[0] == 200
+    assert preferences.selected_provider() is None
+    assert tasks.get(task_id)["state"] == "interrupted"  # no owner; metadata reads never launch
+    def offline(_):
+        raise ValueError("fixture unavailable")
+    monkeypatch.setattr(ecosystem, "_fetch_ollama_models", offline)
+    assert request(hub, "/v1/models")[0] == 503
+
+
+def test_preview_shared_across_clients_no_launch(hub, monkeypatch):
+    def refuse(*args, **kwargs):
+        pytest.fail("Preview must never call a model.")
+    monkeypatch.setattr(dashboard_chat, "stream_reply", refuse)
+    sid = create(hub)
+    code, row, _ = request(hub, f"/v1/sessions/{sid}/turns", "POST",
+                          {"text": "Fix the Python code and tests", "mode": "plan"})
+    assert code == 202
+    turn = row["turns"][0]
+    assert turn["state"] == "succeeded" and turn["plan"]["preview"]
+    assert all(step["requires_approval"] for step in turn["plan"]["steps"])
+    assert turn["plan"]["availability_checked"] is False
+    assert request(hub, f"/v1/sessions/{sid}")[1] == row
+    assert request(hub, "/v1/overview")[1]["tasks"]["foreground"] == []
+    assert request(hub, f"/v1/sessions/{sid}", "DELETE")[0] == 200
+    assert request(hub, f"/v1/sessions/{sid}")[0] == 404
+
+
+def test_chat_stream_context_and_scoped_cancel(hub, monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+    contexts = []
+
+    def fake(messages, emit, stop):
+        contexts.append(messages)
+        emit("first chunk")
+        if len(contexts) == 1:
+            started.set()
+            release.wait(3)
+        emit(" second chunk")
+        return "fixture"
+
+    monkeypatch.setattr(dashboard_chat, "stream_reply", fake)
+    a, b = create(hub), create(hub)
+    path = f"/v1/sessions/{a}"
+    assert request(hub, path + "/turns", "POST", {"text":"hello", "mode":"chat"})[0] == 202
+    assert started.wait(3)
+    first = eventually(hub, a, {"running"})
+    assert first["output"] == "first chunk"
+    assert request(hub, f"/v1/sessions/{b}/turns", "POST", {"text":"other", "mode":"chat"})[0] == 409
+    assert request(hub, path, "DELETE")[0] == 409
+    assert request(hub, path + "/stop", "POST", {"turn_id": "wrong"})[0] == 409
+    assert request(hub, f"/v1/sessions/{b}/stop", "POST", {"turn_id": first["id"]})[0] == 409
+    assert request(hub, path + "/stop", "POST", {"turn_id": first["id"]})[1]["turns"][-1]["state"] == "stopping"
+    release.set()
+    stopped = eventually(hub, a, {"cancelled"})
+    assert stopped["output"] == "first chunk"
+    assert request(hub, path + "/turns", "POST", {"text":"continue", "mode":"chat"})[0] == 202
+    assert eventually(hub, a, {"succeeded"})["output"] == "first chunk second chunk"
+    assert contexts[1] == [{"role":"user","content":"continue"}]
+    assert request(hub, path + "/turns", "POST", {"text":"followup", "mode":"chat"})[0] == 202
+    eventually(hub, a, {"succeeded"})
+    assert contexts[2] == [{"role":"user","content":"continue"},
+                           {"role":"assistant","content":"first chunk second chunk"},
+                           {"role":"user","content":"followup"}]
+
+
+def test_session_and_turn_limits():
+    sessions = Sessions()
+    ids = [sessions.create()["id"] for _ in range(MAX_SESSIONS)]
+    with pytest.raises(SessionError, match="Session limit"):
+        sessions.create()
+    for _ in range(MAX_TURNS):
+        sessions.submit(ids[0], "compare tools", "plan")
+    with pytest.raises(SessionError, match="Conversation limit"):
+        sessions.submit(ids[0], "compare tools", "plan")
+    sessions.delete(ids[0])
+    sessions.create()
+    sessions.close()
+    with pytest.raises(SessionError):
+        sessions.create()
+
+
+@pytest.fixture
+def fake_ollama(monkeypatch, tmp_path):
+    called = []
+    replies = [{"message":{"content":"hello "},"done":False}, {"message":{"content":"world"},"done":True}]
+
+    class Ollama(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"models":[{"name":"fixture"},{"name":"unsafe:cloud"}]}')
+        def do_POST(self):
+            called.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.end_headers()
+            for row in replies:
+                self.wfile.write(json.dumps(row).encode() + b"\n")
+
+    with serving(ThreadingHTTPServer(("127.0.0.1",0), Ollama)) as server:
+        cfg = tmp_path / "config.toml"
+        cfg.write_text(f'[engine]\ndefault="ollama"\n[engine.ollama]\nhost="http://127.0.0.1:{server.server_port}"\n[intelligence]\ndefault_model="fixture"\n')
+        monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
+        yield called, replies
+
+
+def test_ollama_protocol_fixture(fake_ollama):
+    called, replies = fake_ollama
+    assert dashboard_chat.model_info()["models"] == ["fixture"]
+    pieces = []
+    assert dashboard_chat.stream_reply([{"role":"user","content":"hi"}], pieces.append, threading.Event()) == "fixture"
+    assert pieces == ["hello ", "world"]
+    assert called[0]["stream"] is True and "tools" not in called[0]
+    assert called[0]["messages"][-1] == {"role":"user","content":"hi"}
+    preferences.set_model("unsafe:cloud")
+    with pytest.raises(ValueError, match="Cloud model"):
+        dashboard_chat.stream_reply([], pieces.append, threading.Event())
+    assert len(called) == 1
+
+
+@pytest.mark.parametrize("host", ["https://127.0.0.1:11434", "http://192.168.1.2:11434",
+    "http://localhost.evil:11434", "http://127.0.0.1:11434/api", "http://user:pass@localhost",
+    "http://169.254.169.254", "http://localhost?x=1", "http://localhost:0"])
+def test_remote_ollama_rejected(monkeypatch, host):
+    monkeypatch.setattr(ecosystem, "_openjarvis_config", lambda: {"engine":"ollama","host":host,"default_model":"fixture"})
+    with pytest.raises(ValueError, match="literal local"):
+        dashboard_chat.local_ollama()
+
+
+@pytest.mark.parametrize("reply", [
+    {"message":{"content":"secret", "tool_calls":[{}]},"done":True},
+    {"message":{"content":"a" * (dashboard_chat.MAX_OUTPUT + 1)},"done":True},
+    {"message":{"content":"unfinished"},"done":False},
+    {"error":"private upstream diagnostic"},
+])
+def test_invalid_model_stream_fails(fake_ollama, reply):
+    _, replies = fake_ollama
+    replies[:] = [reply]
+    with pytest.raises(ValueError):
+        dashboard_chat.stream_reply([], lambda _: None, threading.Event())
+
+
+def test_native_companion_contract(hub):
+    from jarvis_hub.companion import CompanionClient, CompanionError
+    client = CompanionClient(hub.server_port, hub.token)
+    session = client.create_session()
+    ident = session["id"]
+    assert client.submit(ident, "Fix test failure")["turns"][0]["plan"]["preview"]
+    assert client.get_session(ident)["turns"][0]["mode"] == "plan"
+    assert client.list_sessions()["sessions"][0]["id"] == ident
+    assert client.overview()["version"] == 1
+    assert client.dashboard_link(ident).endswith("session=" + ident)
+    assert hub.token in client.dashboard_link(ident).split("#")[1]
+    with pytest.raises(ValueError):
+        client.get_session("../../v1/overview")
+    with pytest.raises(CompanionError, match="401"):
+        CompanionClient(hub.server_port, "x" * 43).list_sessions()
+
+
+def test_ollama_redirect_refused(monkeypatch, tmp_path):
+    calls = []
+
+    class Target(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+        def do_GET(self):
+            calls.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+    with serving(ThreadingHTTPServer(("127.0.0.1", 0), Target)) as target:
+        class Redirect(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{target.server_port}/redirected")
+                self.end_headers()
+
+        with serving(ThreadingHTTPServer(("127.0.0.1", 0), Redirect)) as source:
+            monkeypatch.setattr(ecosystem, "_openjarvis_config", lambda: {
+                "engine": "ollama", "host": f"http://127.0.0.1:{source.server_port}", "default_model":"fixture"})
+            with pytest.raises(ValueError):
+                dashboard_chat.model_info()
+    assert calls == []
+
+
+def test_node_companion_against_real_api(hub):
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node not installed")
+    major = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=3).stdout.strip()
+    if not major.startswith("v") or int(major[1:].split(".")[0]) < 18:
+        pytest.skip("Node 18+ required for native client test")
+    bridge = (Path(__file__).parents[1] / "src/jarvis_hub/runners/doit/client.mjs").as_uri()
+    script = f"""
+import {{createCompanion}} from {json.dumps(bridge)};
+const client = createCompanion({{port:Number(process.env.HUB_TEST_PORT),token:process.env.HUB_TEST_TOKEN}});
+const session = await client.createSession();
+await client.submit(session.id, "Fix Python tests");
+const result = await client.getSession(session.id);
+console.log(JSON.stringify(result));
+"""
+    result = subprocess.run([node, "--input-type=module", "-e", script],
+                            env={**os.environ, "HUB_TEST_PORT": str(hub.server_port),
+                                 "HUB_TEST_TOKEN": hub.token},
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, "Node client request failed."
+    row = json.loads(result.stdout)
+    assert row["turns"][0]["plan"]["preview"]
+    assert hub.token not in result.stdout
+    assert request(hub, "/v1/sessions/" + row["id"])[1] == row

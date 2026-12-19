@@ -115,3 +115,14 @@ Linux Bubblewrap/`prlimit` sandbox and returns only `inconclusive`; it does not
 assess correctness. The provider registry has no compatible review adapter, so
 model review remains unavailable and no review participates in workflow
 completion. See [REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).
+
+## Local graphical communication layer
+
+`dashboard.py` serves an authenticated loopback-only browser UI and v1 API.
+`dashboard_sessions.py` owns bounded in-memory conversation sessions;
+`dashboard_chat.py` streams tool-free Ollama text and reuses local model
+preferences. Offline plan previews use `planner.plan`. Existing execution
+metadata views and preferences provide dashboard navigation without granting
+launch authority. `companion.py` and the Node DO.IT client use the same API.
+The native OpenJarvis CLI/MCP path is preserved. See [DASHBOARD_API.md](DASHBOARD_API.md)
+for contracts and [UNIFIED_PLATFORM_AUDIT.md](UNIFIED_PLATFORM_AUDIT.md) for scope.

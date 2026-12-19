@@ -147,9 +147,10 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard
     checkpoints.register(sub)
     planner.register(sub)
+    dashboard.register(sub)
     r = sub.add_parser("recommend", help="rank platforms for a task (read-only)")
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
@@ -252,6 +253,8 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "dashboard":
+        return dashboard.command(a)
     if a.cmd == "metrics":
         from jarvis_hub.metrics import render as render_metrics, snapshot
         try:

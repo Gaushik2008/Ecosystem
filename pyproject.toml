@@ -25,7 +25,7 @@ where = ["src"]
 exclude = ["jarvis_hub.runners.freebuff.node_modules*"]
 
 [tool.setuptools.package-data]
-jarvis_hub = ["runners/freebuff/*.mjs", "runners/freebuff/package*.json"]
+jarvis_hub = ["runners/freebuff/*.mjs", "runners/freebuff/package*.json", "dashboard_assets/*.html", "dashboard_assets/*.css", "dashboard_assets/*.js", "runners/doit/*.mjs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

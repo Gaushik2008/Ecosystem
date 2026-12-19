@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis | Ecosystem</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<div id="app" class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">J</span><div><strong>Jarvis</strong><small>Ecosystem</small></div></div>
+    <button id="new-session" class="primary">+ New conversation</button>
+    <nav aria-label="Main navigation">
+      <button data-view="conversation" aria-current="page">Conversation</button>
+      <button data-view="tasks">Tasks &amp; workflows</button>
+      <button data-view="agents">Agents</button>
+      <button data-view="projects">Projects</button>
+      <button data-view="models">Models</button>
+    </nav>
+    <div class="history"><h2>Conversations</h2><input id="search" type="search" placeholder="Find a conversation" aria-label="Filter conversation titles or IDs"><div id="sessions"></div></div>
+    <div class="sidebar-bottom"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="disconnect" class="quiet">Disconnect</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><small>Personal workspace</small><h1 id="view-title">Conversation</h1></div><button id="refresh" class="secondary">Refresh</button></header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section id="conversation" class="conversation">
+      <div id="transcript" class="transcript" aria-live="polite">
+        <div class="welcome"><div class="orb" aria-hidden="true">J</div><h2>What would you like to do?</h2><p>Ask your local model a question, or create a review-only plan for an agent task.</p></div>
+      </div>
+      <form id="composer" class="composer">
+        <label for="prompt" class="sr-only">Your request</label>
+        <textarea id="prompt" maxlength="4096" rows="3" placeholder="Ask Jarvis or describe a goal…" required></textarea>
+        <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
+        <p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
+      </form>
+    </section>
+    <section id="workspace" class="workspace" hidden></section>
+  </main>
+  <aside class="context" aria-label="Workspace status">
+    <div class="panel-title"><h2>Workspace</h2></div>
+    <div class="context-card"><small>Active project</small><strong id="project-name">—</strong><span id="project-branch" class="muted">—</span></div>
+    <div class="context-card"><small>Local model</small><strong id="model-name">—</strong><span id="provider-name" class="muted">Routing: —</span></div>
+    <div class="panel-title"><h2>Task activity</h2></div>
+    <div class="stat-grid"><div><small>Running</small><strong id="running">—</strong></div><div><small>Awaiting approval</small><strong id="approvals">—</strong></div><div><small>Completed</small><strong id="completed">—</strong></div><div><small>Failed</small><strong id="failed">—</strong></div></div>
+    <div class="panel-title"><h2>Agent availability</h2></div>
+    <div id="agent-summary"></div>
+    <p class="hint">Task execution and approvals remain in the existing CLI or MCP. Conversation history lives in this dashboard process only.</p>
+  </aside>
+</div>
+<dialog id="auth">
+  <form id="auth-form"><h2>Connect to Ecosystem</h2><p>Enter the private token from your dashboard terminal. This instance only accepts local connections.</p><label for="token">Session token</label><input id="token" type="password" autocomplete="off" required><button class="primary" type="submit">Connect</button><p id="auth-error" role="alert"></p></form>
+</dialog>
+</body>
+</html>
