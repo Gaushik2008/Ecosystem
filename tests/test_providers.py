@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,6 +65,25 @@ def test_fcc_requires_both_binaries_and_a_healthy_proxy(monkeypatch):
     assert calls == []
     assert not provider.available(lambda name: True)
     assert calls == [1.0]
+
+
+def test_node_runtime_reports_unsupported_old_versions(monkeypatch):
+    assert providers.parse_node_major("v22.16.0") == 22
+    assert providers.parse_node_major("v12.22.9") == 12
+    assert providers.parse_node_major("not-a-version") is None
+    monkeypatch.setattr(providers.shutil, "which", lambda name: "/usr/bin/node")
+    monkeypatch.setattr(providers.subprocess, "run",
+                        lambda *a, **kw: SimpleNamespace(returncode=0, stdout="v12.22.9\n", stderr=""))
+    old = providers.node_runtime()
+    assert old["installed"] and not old["supported"] and old["major"] == 12
+    assert "Node >= 18" in old["detail"]
+    monkeypatch.setattr(providers.subprocess, "run",
+                        lambda *a, **kw: SimpleNamespace(returncode=0, stdout="v22.16.0\n", stderr=""))
+    current = providers.node_runtime()
+    assert current["supported"] and current["major"] == 22 and "Node >=" not in current["detail"]
+    monkeypatch.setattr(providers.shutil, "which", lambda name: None)
+    missing = providers.node_runtime()
+    assert not missing["installed"] and not missing["supported"]
 
 
 @pytest.mark.parametrize("pid", ["unknown", "desktop_assistant", "review"])

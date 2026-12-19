@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -26,6 +27,37 @@ def _installed(name: str) -> bool:
 def sdk_ready(which: Lookup = _installed) -> bool:
     return bool(which("node") and os.environ.get("CODEBUFF_API_KEY")
                 and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file())
+
+
+MIN_NODE_MAJOR = 18
+
+
+def parse_node_major(text: str) -> Optional[int]:
+    match = re.match(r"^v?(\d+)\.", (text or "").strip())
+    return int(match.group(1)) if match else None
+
+
+def node_runtime() -> Dict[str, object]:
+    """Bounded Node.js runtime probe for compatibility diagnostics."""
+    path = shutil.which("node")
+    if not path:
+        return {"installed": False, "path": None, "version": None, "major": None,
+                "supported": False,
+                "detail": "not on PATH. Needed for the Freebuff SDK runner."}
+    try:
+        result = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=1.5)
+        version = (result.stdout or result.stderr or "").strip()
+        returncode = result.returncode
+    except (OSError, subprocess.SubprocessError):
+        return {"installed": True, "path": path, "version": None, "major": None,
+                "supported": False, "detail": "version probe failed or timed out."}
+    major = parse_node_major(version)
+    supported = returncode == 0 and major is not None and major >= MIN_NODE_MAJOR
+    detail = version or "unknown version"
+    if not supported:
+        detail += f" (need Node >= {MIN_NODE_MAJOR}; use a current LTS release)"
+    return {"installed": True, "path": path, "version": version or None, "major": major,
+            "supported": supported, "detail": detail}
 
 
 @dataclass

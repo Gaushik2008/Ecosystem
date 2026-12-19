@@ -72,6 +72,7 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | Packaging (`pip install`, `jarvis-hub` command, runner file included) | **Tested** |
 | Stack launcher (`up` / `status` / `down`) | **Tested** with stand-in services across separate processes. Also verified `jarvis serve` with a fixture model. Live FCC and DO.IT startup remain untested |
 | `jarvis ask "<task>"` launch of OpenJarvis | Tested with the installed CLI and a fixture model. Live inference remains untested |
+| Launcher overview | Live overview reads real local provider, task, workflow, approval, verification and Git state. FCC is shown as reachable only when the proxy and binaries respond; inference is not claimed |
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | SDK 0.10.7 imported locally. Result handling tested offline. No live account run |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
@@ -147,16 +148,20 @@ cd Ecosystem
 
 ### Step 2: Install it
 
-Pick **one**. An editable install is recommended because the Freebuff runner lives inside the source folder.
+Pick **one**. Published-style installs are supported with both `pip` and `uv`. An editable install is recommended because the Freebuff runner lives inside the source folder.
 
 ```bash
-# Option A: uv (installs the jarvis-hub command on your PATH)
+# Option A: uv tool (installs the jarvis-hub command on your PATH)
+uv tool install .
+# or, for development:
 uv tool install --editable .
 
-# Option B: a virtual environment
+# Option B: pip in a virtual environment
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e .
+pip install .
+# or, for development:
+pip install -e ".[dev]"
 ```
 
 Check it:
@@ -191,12 +196,41 @@ It writes `~/.openjarvis/ecosystem-mcp.json` and adds the Ecosystem MCP server t
 It enables the Ecosystem tools in `[tools]`, sets `[agent] default_agent = "native_react"`, and installs the
 `$OPENJARVIS_HOME/agents/native_react/system_prompt.md` prompt override. It does not change OpenJarvis source files.
 
-Start the native interface as usual:
+Install the launcher wrapper so typing `jarvis` prints the live overview and handles Ecosystem slash
+commands without a model call. The real OpenJarvis executable is recorded and still runs all other
+`jarvis` subcommands. Installation is idempotent and refuses to point the wrapper at itself:
+
+```bash
+jarvis-hub install-launcher
+# If OpenJarvis is not on PATH yet, point to the real executable explicitly:
+# jarvis-hub install-launcher --real-jarvis /path/to/OpenJarvis/.venv/bin/jarvis
+```
+
+Install-to-launch flow: install Ecosystem, run `install-openjarvis`, run `install-launcher`, set optional
+providers, then type `jarvis`:
 
 ```bash
 export JARVIS_HUB_ALLOW_RUN=1    # optional: allows approved launches
 jarvis
 ```
+
+The startup overview shows the active workspace and Git branch, provider readiness, selected model,
+running/queued/completed/failed tasks, approvals, workflow and verification counts, recent activity
+and available commands. `/status` and `/doctor` report live details. `fcc-claude` is labelled
+`reachable (unverified)` until a real inference run confirms it; an old Node.js runtime marks
+automated Freebuff as `degraded`.
+
+#### Backup and uninstall
+
+- Backups: `~/.openjarvis/config.toml.pre-ecosystem.bak` and, when an existing prompt override was
+  replaced, `~/.openjarvis/agents/native_react/system_prompt.md.pre-ecosystem.bak`. Restore them with
+  `cp` to undo the config and prompt changes.
+- Launcher: the real OpenJarvis executable path is saved in `~/.openjarvis/ecosystem-launcher.json`.
+  To remove the wrapper, delete `~/.local/bin/jarvis` and restore your original launcher or symlink
+  with the path from that file.
+- Package and data: run `pip uninstall jarvis-hub` or `uv tool uninstall jarvis-hub`. Remove
+  `~/.openjarvis/ecosystem-mcp.json` and your private `~/.jarvis-hub` state directory if you no longer
+  want tasks, workflow checkpoints, preferences or service records.
 
 The existing OpenJarvis chat, model picker, `/model`, `/runtime`, `/history`, `/clear`, `/help` and all
 `jarvis` subcommands stay in place. OpenJarvis loads sixteen Ecosystem tools: `platform_delegate`,
