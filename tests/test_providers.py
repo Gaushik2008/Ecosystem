@@ -26,7 +26,14 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
     assert provider.id == pid == plan.platform_id
     assert provider.mode == DEFAULT_PROFILES[pid].dispatch_mode == plan.mode
     assert plan.cwd == str(tmp_path)
-    if pid == "desktop_assistant":
+    if provider.mode == "handoff" and pid != "desktop_assistant":
+        assert provider.capabilities == {"handoff"} and plan.argv is None
+        assert provider.available() is None or isinstance(provider.available(), bool)
+    elif pid == "omega":
+        assert plan.argv is None  # option-like input must not launch
+        assert "foreground" in provider.capabilities
+        assert "background" not in provider.capabilities
+    elif pid == "desktop_assistant":
         assert provider.capabilities == {"handoff"} and plan.argv is None
         assert provider.available() is None
     elif pid == "review":

@@ -22,24 +22,29 @@ This is a **separate, standalone repo**. It does not modify any of the four proj
 
 ---
 
-## Jarvis graphical dashboard (first integration slice)
+## Jarvis graphical dashboard and local API
 
 ```bash
 jarvis-hub dashboard
 ```
 
-Open the private URL shown in the terminal. The bundled dashboard provides
-local Ollama chat, review-only plans, shared ephemeral conversation sessions,
-task/workflow metadata, project and model selection, and agent diagnostics.
-No provider execution or approvals are exposed through the new API.
-Existing CLI/MCP stays unchanged. Reinstall the native launcher to also
-use `jarvis dashboard`; bare `jarvis` still starts native terminal chat.
+Open the private URL shown in the terminal. The bundled dashboard and
+versioned loopback API provide local Ollama chat, review-only plans, shared
+conversation sessions with linked task IDs, structured one-time task approvals,
+task submission/cancellation, task/workflow status, SSE progress, execution
+logs, verified artifact retrieval, project registration/selection, model and
+provider selection, health and diagnostics. Every API call requires the
+process bearer token; bindings are loopback-only with exact Host/Origin checks.
+Providers are executed through the existing orchestration engine and task
+ledger, never a duplicate runner. Existing CLI/MCP stays unchanged. Reinstall
+the native launcher to also use `jarvis dashboard`; bare `jarvis` still starts
+native terminal chat.
 
-The versioned API and Electron/Python companion clients are ready for
-DesktopAssistant integration. The actual DO.IT avatar/voice connection, live
-provider inference, full citations and durable shared memory are not verified
-or delivered in this slice. Read the [API guide](docs/engineering/DASHBOARD_API.md)
-and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).
+The Python and Electron main-process companion clients speak the same backend,
+so the dashboard and DO.IT share conversation and task state. The actual DO.IT
+avatar/voice IPC wiring, live provider inference, full citations and durable
+shared memory are not verified or delivered in this slice. Read the
+[API guide](docs/engineering/DASHBOARD_API.md) and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).
 
 ---
 
@@ -98,10 +103,10 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | SDK 0.10.7 imported locally. Result handling tested offline. No live account run |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
-| Graphical dashboard | Loopback API and sessions fixture-tested; real Chromium CI and owner laptop inference verification required |
+| Graphical dashboard and local API | Loopback API, sessions, scoped approvals, task submission/cancellation, SSE, logs, artifacts, concurrency and auth fixture-tested with deterministic providers; real Chromium CI and owner laptop inference verification required |
 | Independent AI review | A deterministic sandbox protocol fixture is available on supported Linux hosts. It always returns **inconclusive**; **no AI provider is enabled**, and review does not affect workflow completion; see [the review threat model](docs/engineering/REVIEW_SANDBOX.md) |
 | FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
-| DO.IT | Native execution remains a **manual hand-off**. New authenticated dashboard API and companion clients are fixture-tested; actual desktop IPC/voice wiring is pending |
+| DO.IT | Native execution remains a **manual hand-off**. Shared authenticated API and Python/Node companion clients are fixture-tested against the real loopback server; actual desktop IPC/voice wiring is pending |
 
 Anything marked unverified is flagged again where you use it.
 

@@ -29,13 +29,21 @@ class Sessions:
         self._active = None
         self._stop = None
         self._closed = False
+        self._active_tasks = set()
+
+    def mark_task(self, task_id, active):
+        with self._lock:
+            if active:
+                self._active_tasks.add(task_id)
+            else:
+                self._active_tasks.discard(task_id)
 
     def create(self):
         with self._lock:
             if self._closed or len(self._sessions) >= MAX_SESSIONS:
                 raise SessionError(409, "Session limit reached. Delete an inactive session.")
             sid = str(uuid.uuid4())
-            self._sessions[sid] = {"id": sid, "created_at": _now(), "turns": []}
+            self._sessions[sid] = {"id": sid, "created_at": _now(), "turns": [], "task_ids": []}
             return copy.deepcopy(self._sessions[sid])
 
     def _get(self, sid):
@@ -46,7 +54,7 @@ class Sessions:
     def list(self):
         with self._lock:
             return [{"id": row["id"], "created_at": row["created_at"],
-                     "turn_count": len(row["turns"]),
+                     "turn_count": len(row["turns"]), "task_count": len(row["task_ids"]),
                      "title": " ".join(row["turns"][0]["input"].split())[:80] if row["turns"] else "New conversation",
                      "state": row["turns"][-1]["state"] if row["turns"] else "idle"}
                     for row in reversed(list(self._sessions.values()))]
@@ -55,11 +63,26 @@ class Sessions:
         with self._lock:
             return copy.deepcopy(self._get(sid))
 
+    def has(self, sid):
+        with self._lock:
+            return sid in self._sessions and not self._closed
+
+    def attach_task(self, sid, task_id):
+        if str(uuid.UUID(task_id)) != task_id:
+            raise SessionError(400, "Invalid task identifier.")
+        with self._lock:
+            row = self._get(sid)
+            if task_id not in row["task_ids"]:
+                row["task_ids"].append(task_id)
+            return copy.deepcopy(row)
+
     def delete(self, sid):
         with self._lock:
-            self._get(sid)
+            row = self._get(sid)
             if self._active == sid:
                 raise SessionError(409, "Stop and wait for the active request before deleting.")
+            if any(task_id in self._active_tasks for task_id in row["task_ids"]):
+                raise SessionError(409, "Stop or wait for linked tasks before deleting.")
             del self._sessions[sid]
 
     def stop(self, sid, turn_id):

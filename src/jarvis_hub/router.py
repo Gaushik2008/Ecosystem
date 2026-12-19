@@ -287,6 +287,17 @@ def recommend(
                 if updated != score.score:
                     score.reasons.append(f"retained outcomes {updated - score.score:+.1f} points")
                     score.score = updated
+            # Latency adjustment: prefer faster providers for quick_chat tasks.
+            duration_info = stats.get("duration", {})
+            mean_sec = duration_info.get("mean_seconds") if isinstance(duration_info, dict) else None
+            if mean_sec is not None and analysis.needs.get("quick_chat", 0) >= 0.5:
+                # Cap latency penalty at 3 points for slow providers (>30s mean).
+                latency_penalty = min(3.0, max(0.0, (mean_sec - 10.0) / 10.0))
+                if latency_penalty > 0:
+                    updated = round(max(0.0, score.score - latency_penalty), 1)
+                    if updated != score.score:
+                        score.reasons.append(f"latency {updated - score.score:+.1f} points")
+                        score.score = updated
         scores.append(score)
     scores.sort(key=lambda s: s.score, reverse=True)
     return Recommendation(task=task, analysis=analysis, ranked=scores)

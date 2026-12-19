@@ -350,9 +350,12 @@ Delivered on a dedicated integration branch: authenticated local graphical
 dashboard, bounded ephemeral sessions, tool-free local Ollama streaming
 through a protocol fixture, deterministic review-only planning, metadata
 views and validated selection; versioned API and Python/Node native companion
-clients. No execution/approval endpoint and no changes to OpenJarvis or
-DesktopAssistant. Native terminal launcher is preserved, with explicit
-`jarvis dashboard` subcommand.
+clients. Extended on a stacked branch with structured one-time task approvals,
+task submission/cancellation, shared session/task state, SSE progress, task
+and workflow status/logs/artifacts, provider/project/model endpoints and
+health/diagnostics. Execution reuses the existing CLI foreground engine and
+task ledger; no changes to OpenJarvis or DesktopAssistant. Native terminal
+launcher is preserved, with explicit `jarvis dashboard` subcommand.
 
 Baseline cloud suite: 492 passed, 7 skipped, 9 failed and 4 errors from
 sandbox/supervisor permission restrictions. Full post-change run before the
@@ -362,5 +365,6 @@ Focused dashboard + existing launcher suite including the two later cases:
 installation passed. Actual browser could not start in this restricted host
 (the Chromium binary is missing); a dedicated opt-in browser test is configured
 in hosted CI. Live Ollama/FCC/Freebuff, full DO.IT voice IPC flow, source
-evidence, scoped dashboard executions and durable conversation memory remain
-unverified or unimplemented. See [API guide](DASHBOARD_API.md).
+evidence and durable conversation memory remain unverified or unimplemented;
+scoped dashboard executions and shared task/conversation state are now
+delivered and covered by deterministic fixture tests. See [API guide](DASHBOARD_API.md).

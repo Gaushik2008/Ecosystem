@@ -45,9 +45,11 @@ flowchart TD
   Verify --> Ledger
 ```
 
-The dashboard does not connect the preview planner to the execution boundary.
-The solid planner link is **preview-only**. The dashed avatar link is a tested
-client contract awaiting the real DesktopAssistant integration.
+The dashboard preview planner remains preview-only. Task execution is a
+separate explicit flow: structured approval bound to the exact scope, one-time
+consumption, then the existing CLI foreground orchestration and task ledger.
+The dashed avatar link is a tested client contract awaiting the real
+DesktopAssistant integration.
 
 - Python 3.10+ standard library, SQLite, HTTP server, bundled HTML/CSS/JS.
 - Optional Node SDK adapter for Freebuff; Node standard library companion client.
@@ -84,7 +86,7 @@ client contract awaiting the real DesktopAssistant integration.
 | Unbounded work | One in-flight chat, bounded sessions/turns/context/stream/output, 8 request workers, socket timeouts | Stronger aggregate deadline enforcement against stalling local daemon; event rate limits |
 | Stopping / restart | Stop scoped to exact turn; suppress late chunks; no replay; process exit erases sessions | Cannot prove upstream compute instantly stops; durable cancellation/recovery not implemented for chat |
 | Untrusted model/view content | Text DOM rendering, fenced code and headings only; no links/HTML execution, no tool calls | Rich safe rendering and source validation |
-| Approval escalation | No launch, approve, shell, deploy, task cancel or file-read API; existing CLI/MCP gates unchanged | Design authenticated scoped approvals, user confirmation, and safe status/cancel API before exposing execution |
+| Approval escalation | No shell/deploy/arbitrary-file-read API. Task launch requires authenticated structured approval bound to exact scope and single consumption; cancellation is authenticated and scoped; CLI/MCP gates unchanged | Keep approval display/consent in native UI, test real clients and watch replay/concurrency regressions |
 | Shared project races | Explicit validated selection of existing project only; chat reads no project files | Atomic project-bound execution scope, project Git metadata beyond branch |
 | Cross-platform | Pure Python + bundled assets | Desktop tests on real Linux/Windows/macOS, packaging and portability verification |
 | Research / memory | No fabricated citations or persistent chat history | Source-grounded retrieval with SSRF controls; consent-based memory, export/delete |
@@ -96,9 +98,10 @@ client contract awaiting the real DesktopAssistant integration.
    FCC, Freebuff, OpenJarvis, Ollama individually on owner machine; review Omega
    separately, with real documented CLI verification. Evaluate Codex and other
    supported adapters without adding unsafe launch shortcuts.
-3. **Phase 2 / 4 first slice:** local API, shared sessions and graphical dashboard
-   delivered in this branch. Browser CI, actual-model smoke, API hardening and
-   user-approved launch integration are next.
+3. **Phase 2 / 4 first slice:** local API, shared sessions, structured approvals,
+   task submission/cancellation, SSE progress and graphical dashboard delivered
+   in this branch. Browser CI, actual-model smoke, real desktop consent wiring
+   and broader API hardening are next.
 4. **Phase 3 DO.IT:** wire Electron main process to the provided companion
    client; reuse existing STT/TTS and avatar states; spoken summary + browser
    handoff; test permission prompts and disconnect behavior. See API guide.

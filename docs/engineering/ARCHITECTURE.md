@@ -118,11 +118,16 @@ completion. See [REVIEW_SANDBOX.md](REVIEW_SANDBOX.md).
 
 ## Local graphical communication layer
 
-`dashboard.py` serves an authenticated loopback-only browser UI and v1 API.
-`dashboard_sessions.py` owns bounded in-memory conversation sessions;
-`dashboard_chat.py` streams tool-free Ollama text and reuses local model
-preferences. Offline plan previews use `planner.plan`. Existing execution
-metadata views and preferences provide dashboard navigation without granting
-launch authority. `companion.py` and the Node DO.IT client use the same API.
-The native OpenJarvis CLI/MCP path is preserved. See [DASHBOARD_API.md](DASHBOARD_API.md)
-for contracts and [UNIFIED_PLATFORM_AUDIT.md](UNIFIED_PLATFORM_AUDIT.md) for scope.
+`dashboard.py` serves an authenticated loopback-only browser UI and v1 API,
+including SSE streams, artifact downloads and health/diagnostics.
+`local_api.py` owns process-local structured one-time approvals, bounded run
+results and thin adapters over existing tasks, workflows, artifacts,
+preferences, providers and diagnostics. It launches foreground tasks by
+calling the existing `cli._foreground` orchestration rather than duplicating
+the engine. `dashboard_sessions.py` owns bounded in-memory conversation
+sessions and linked task IDs; `dashboard_chat.py` streams tool-free Ollama
+text and reuses local model preferences. Offline plan previews use
+`planner.plan`. `companion.py` and the Node DO.IT client use the same API and
+share sessions/tasks with the dashboard. The native OpenJarvis CLI/MCP path is
+preserved. See [DASHBOARD_API.md](DASHBOARD_API.md) for contracts and
+[UNIFIED_PLATFORM_AUDIT.md](UNIFIED_PLATFORM_AUDIT.md) for scope.

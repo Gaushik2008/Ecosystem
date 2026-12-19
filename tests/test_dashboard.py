@@ -82,7 +82,9 @@ def test_loopback_auth_and_browser_boundaries(hub):
     assert request(hub, "/v1/sessions?token=" + hub.token)[0] == 400
     assert request(hub, "/../../etc/passwd")[0] == 404
     assert request(hub, "/v1/run", "POST", {"argv": ["touch", "secret"]})[0] == 404
-    assert request(hub, "/v1/approvals", "POST", {"confirm": True})[0] == 404
+    # Approval creation is authenticated and exact-field only; unknown fields fail closed.
+    assert request(hub, "/v1/approvals", "POST", {"confirm": True})[0] == 400
+    assert request(hub, "/v1/approvals", "POST", {"confirm": True}, auth=False)[0] == 401
     assert request(hub, "/v1/sessions", "POST", {}, auth=False)[0] == 401
     assert request(hub, "/v1/sessions")[1] == {"sessions": []}
     assert request(hub, "/v1/sessions", "POST", {}, headers={"Origin": hub.origin})[0] == 201

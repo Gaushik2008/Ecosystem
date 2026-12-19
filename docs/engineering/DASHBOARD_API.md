@@ -1,4 +1,4 @@
-# Jarvis graphical dashboard and companion API (v1)
+# Jarvis dashboard and authenticated local API (v1)
 
 ## Start and stop
 
@@ -11,129 +11,309 @@ jarvis-hub dashboard --port 8765
 ```
 
 Open the private URL printed in your terminal. It has a temporary token in a
-URL fragment, not an HTTP query. The dashboard removes that fragment from
-the address bar and keeps the token in that browser tab's session storage.
-Do not share the link, capture it in screenshots or log it. Ctrl+C stops the
-service; a restarted service has a new token and no conversation history.
+URL fragment, not an HTTP query. The dashboard removes that fragment from the
+address bar and keeps the token in that browser tab's session storage. Do not
+share the link, capture it in screenshots or log it. Ctrl+C stops the service;
+a restarted service has a new token, new in-memory approvals and no
+conversation history. Task/workflow records in the existing SQLite store remain.
 
 If the native launcher is installed, reinstall it after upgrading Ecosystem
 to add `jarvis dashboard` as an alias. Bare `jarvis` remains the native
-OpenJarvis terminal chat. If Bash has a stale function named `jarvis`,
-inspect it with `type -a jarvis` and use `jarvis-hub dashboard` directly;
-do not overwrite your shell configuration automatically.
+OpenJarvis terminal chat. If Bash has a stale function named `jarvis`, inspect
+it with `type -a jarvis` and use `jarvis-hub dashboard` directly; do not
+overwrite your shell configuration automatically.
 
 Ollama chat reads the engine and default model from the existing OpenJarvis
 configuration, or the selected model from Ecosystem preferences. Install/run
-Ollama locally and choose an installed model under Models. A local model
-list is not proof of inference. Dashboard chat rejects non-loopback URLs and
-known cloud model identifiers; it trusts the user-operated local model
-daemon not to forward requests. No tool or web access is provided. Plan mode
-uses the deterministic offline planner and works without Ollama.
+Ollama locally and choose an installed model under Models. A local model list
+is not proof of inference. Dashboard chat rejects non-loopback URLs and known
+cloud model identifiers; it trusts the user-operated local model daemon not to
+forward requests. It has no tools or web access. Plan mode uses the
+deterministic offline planner and works without Ollama.
 
 ## Contract and authorization
 
-The server binds **127.0.0.1 only** on one port. All `/v1/` calls require
-`Authorization: Bearer <process token>`. Browser calls must use the exact
-local origin and Host. Native clients should omit Origin; CORS is disabled.
-POST request bodies require `Content-Type: application/json`, exact fields,
-one Content-Length, and at most 32 KiB. Responses are JSON, bounded at 2 MiB.
-Errors have an `error` field; handle 400, 401, 403, 404, 409, 413, 415 and 503.
-The unauthenticated root and static assets contain no user data. Do not
-expose the server by proxying it to a remote interface.
+- The server binds **127.0.0.1 only**. It is not a remote service and must not
+  be proxied or exposed on another interface.
+- Every `/v1/` call, including health, diagnostics, SSE streams, task
+  submission, cancellation and approvals, requires
+  `Authorization: Bearer <process token>`. There is no anonymous privileged
+  endpoint.
+- Browser calls must use the exact loopback `Host` and, when present, the exact
+  local `Origin`. `Sec-Fetch-Site` may be `same-origin` or `none`; cross-site
+  browser requests are rejected. `Forwarded` and `X-Forwarded-*` headers are
+  rejected. Native clients should omit `Origin`. CORS is disabled.
+- POST bodies require a single `Content-Length`, `Content-Type:
+  application/json`, exact allowed fields, no duplicate JSON keys, no NaN or
+  infinity, and at most 32 KiB. Side-effect endpoints that take no arguments
+  (`approve` takes a digest, `deny`/`cancel` take none) accept either an empty
+  body or `{}`.
+- Paths with a query string or fragment are rejected (400). Unknown paths are
+  404; unsupported methods are 405. Responses are JSON bounded at 2 MiB, except
+  verified artifact downloads (`text/plain`, bounded at 64 KiB).
+- Security headers include `Cache-Control: no-store`, CSP with no inline/remote
+  script, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`.
+  Request bodies, prompts and tokens are never written to server logs.
+- Errors are JSON `{"error":"..."}`. Handle 400, 401, 403, 404, 405, 409, 413,
+  415, 428/503-style startup failures, 500 and 503. Error messages do not
+  include upstream secrets, prompts or tracebacks.
+- The connection pool is bounded (32 active sockets), sessions are bounded,
+  approvals expire after 10 minutes, and at most 8 API-submitted foreground
+  tasks may be active concurrently. Existing workspace locks still serialize
+  overlapping workspaces; a second task in the same workspace returns a failed
+  task with `workspace_busy` rather than overlapping.
 
-| Method | Path | Request / meaning |
+### Endpoint summary
+
+| Method | Path | Meaning |
 | --- | --- | --- |
-| GET | /v1/overview | Provider probes, safe task/workflow records, registered projects, preferences, aggregate metrics; individual unavailable views are null with errors |
-| GET | /v1/models | Local Ollama model discovery; inference not verified by the probe |
-| POST | /v1/models/select | `{"model":"installed-id"}` or null to reset |
-| POST | /v1/providers/select | `{"provider":"openjarvis"}` or null for automatic; preference only |
-| POST | /v1/projects/select | `{"name":"registered-project"}`; preference only |
-| GET | /v1/tasks/{id} | Existing task metadata and state events; no task text/output |
-| POST | /v1/sessions | Empty JSON object creates an ephemeral session |
-| GET | /v1/sessions | IDs, titles (first prompt preview), times, state, turn counts |
-| GET | /v1/sessions/{id} | Full in-memory session including turns |
-| POST | /v1/sessions/{id}/turns | `{"text":"your request","mode":"plan"}` or chat; returns session snapshot |
-| POST | /v1/sessions/{id}/stop | `{"turn_id":"active-id"}`; marks stopping, then cancelled once worker exits |
-| DELETE | /v1/sessions/{id} | Deletes inactive session |
+| GET | `/v1/health` | Authenticated health: version, loopback/auth flags, DB presence/readability, run gate, approval/task counts |
+| GET | `/v1/diagnostics` | Authenticated diagnostics: existing `doctor` checks, provider readiness, Node/Python runtime, supervisor state, aggregate metrics; no secret values or token |
+| GET | `/v1/overview` | Safe overview metadata for the dashboard |
+| GET | `/v1/providers` | Provider discovery/readiness, capabilities, selected provider; probes never claim verified inference |
+| GET | `/v1/providers/{id}` | One provider with pros/cons/best-for and readiness |
+| POST | `/v1/providers/select` | `{"provider":"openjarvis"}` or `null` for automatic; preference only |
+| GET | `/v1/models` | Local Ollama model discovery; `inference_verified:false` |
+| POST | `/v1/models/select` | `{"model":"installed-id"}` or `null` to reset; validated against local discovery |
+| GET | `/v1/projects` | Registered projects, existence, active flag and Git branch |
+| POST | `/v1/projects` | `{"path":"/existing/dir","name":"optional"}` registers a project |
+| POST | `/v1/projects/select` | `{"name":"registered-project"}` selects the active project |
+| GET | `/v1/sessions` | Shared in-memory conversation summaries |
+| POST | `/v1/sessions` | Empty JSON object creates an ephemeral conversation |
+| GET | `/v1/sessions/{id}` | Conversation turns and linked `task_ids` |
+| POST | `/v1/sessions/{id}/turns` | `{"text":"...","mode":"plan"|"chat"}`; plan is preview-only, chat is tool-free local Ollama |
+| POST | `/v1/sessions/{id}/stop` | `{"turn_id":"active-id"}` stops the active chat turn |
+| DELETE | `/v1/sessions/{id}` | Deletes an inactive session with no active linked tasks |
+| GET | `/v1/approvals` | Recent structured approval requests (newest first) |
+| POST | `/v1/approvals` | Creates a structured task approval request (see below) |
+| GET | `/v1/approvals/{id}` | One approval, its exact scope, scope digest and state |
+| POST | `/v1/approvals/{id}/approve` | `{"scope_digest":"<64-hex>"}` approves the exact scope once |
+| POST | `/v1/approvals/{id}/deny` | Denies a pending or approved request; empty body or `{}` |
+| POST | `/v1/tasks` | `{"approval_id":"...","session_id":"optional"}` consumes the approval and runs the task |
+| GET | `/v1/tasks` | Existing foreground/background task metadata (no prompts/output for non-API tasks) |
+| GET | `/v1/tasks/{id}` | Task metadata/state events plus retained API result/output/artifact metadata |
+| POST | `/v1/tasks/{id}/cancel` | Requests cancellation; idempotent for terminal tasks |
+| GET | `/v1/tasks/{id}/logs` | All safe engine runtime events for the task, plus retained output/result for API-submitted tasks |
+| GET | `/v1/tasks/{id}/artifacts` | Metadata for a verified artifact retained by an API-submitted task |
+| GET | `/v1/tasks/{id}/artifacts/content` | Verified artifact bytes |
+| GET | `/v1/tasks/{id}/events` | SSE progress stream for one task |
+| GET | `/v1/workflows` | Existing workflow checkpoint metadata |
+| GET | `/v1/workflows/{id}` | One workflow with steps and runtime events |
+| GET | `/v1/workflows/{id}/logs` | Workflow metadata and runtime events |
+| POST | `/v1/workflows/{id}/cancel` | Cancels an active existing workflow; idempotent when terminal |
+| GET | `/v1/workflows/{id}/events` | SSE snapshots until the workflow becomes terminal |
+| GET | `/v1/workflows/{id}/artifacts` | Unexpired workflow artifact metadata |
+| GET | `/v1/workflows/{id}/artifacts/{artifact_id}` | Verified workflow artifact bytes (provenance, MAC, dependency and SHA-256 rechecked) |
+| GET | `/v1/events` | Global SSE stream of safe engine task/workflow runtime events |
 
-No endpoint launches agents, executes shell commands, reads arbitrary files,
-starts services, approves work, cancels existing CLI jobs, pushes code or
-deploys. This is an intentional authorization boundary. The existing CLI/MCP
-continues to handle those capabilities. Selecting a provider in the dashboard
-affects the existing routing preference, not the Ollama-only conversation or
-offline capability-ranked plan.
+Existing CLI and MCP commands remain unchanged and use the same task ledger,
+workflow store, provider contracts and workspace/approval policies.
+
+## Structured approvals and task execution
+
+Task execution is never authorized by the bearer token alone. A client must
+create, approve and consume a structured approval that is bound to the exact
+launch scope:
+
+1. `POST /v1/approvals` with
+   `{"platform":"openjarvis","task":"...","cwd":"...","project":"...","timeout":600,"expected_artifact":"relative/path"}`.
+   `platform` and `task` are required. Provide `project` **or** `cwd` (not both);
+   if neither is provided, the active project or server working directory is
+   used. Platforms are limited to foreground-capable providers (`openjarvis`,
+   `claude_code_fcc`, `freebuff`); `desktop_assistant` handoff and the internal
+   `review` provider are refused. `task` is 1–4096 printable characters, timeout
+   is 1–3600 seconds, and `expected_artifact` is validated as a safe relative
+   path.
+2. The response has `id`, `state:"pending"`, `created_at`, `expires_at` (10
+   minutes), `scope`, the public `plan`, and `scope_digest`. `scope` includes
+   the exact platform, mode, task text, absolute working directory, timeout,
+   argv and expected artifact. The digest also covers hidden plan fields such as
+   env/stdin so a change to routing/model inputs is detectable; secrets are not
+   returned. **Show the user the scope before approval.**
+3. `POST /v1/approvals/{id}/approve` with the exact `scope_digest`. A wrong
+   digest is rejected (409). Repeated approval with the same digest while still
+   approved is idempotent and does not create a second token. `deny`, expiry or
+   consumption makes the request unusable.
+4. `POST /v1/tasks` with `{"approval_id":"..."}` and optional `session_id`.
+   The server atomically verifies `approved` state and expiry, marks the
+   approval `consumed` **before** starting the worker, and starts the existing
+   `cli._foreground` path with the stored plan. A consumed approval ID is
+   permanently replay-rejected (409); concurrent submissions race atomically
+   so at most one task starts. Reusing an unknown/expired/denied/pending
+   approval fails closed. If a `session_id` is supplied, the task ID is linked
+   into that shared session's `task_ids`.
+5. The response is `202` with the task metadata, `id`, `approval_id` and, when
+   attached, `session_id`. Progress is observable through task status, logs,
+   `/v1/tasks/{id}/events`, or `/v1/events`. Cancellation is
+   `POST /v1/tasks/{id}/cancel`; it writes the existing cancellation marker and
+   the owning runner transitions the task to `cancelled`. Terminal cancellation
+   is idempotent and reports `cancellation_requested:false`.
+
+The API layer does not implement a second runner: it validates and binds the
+approval, then calls the same `_foreground` orchestration used by the CLI,
+which owns task-ledger creation, provider dispatch, workspace locks, fallback
+policy and cancellation. Task text, prompts and working directories remain out
+of the persistent task ledger. For API-submitted tasks only, bounded output and
+result metadata are retained in process memory and erased when the service
+stops. API-submitted tasks retain at most the last 128 run records.
 
 ## Shared sessions and progress
 
-Each session has an ID, creation time, and ordered turns. A turn has an ID,
-input, mode, state, creation timestamp, output, error, model, and (for
-planning) structured plan. Plan success means a proposal was produced,
-never that its steps ran. A chat moves through running, optionally stopping,
-then succeeded/failed/cancelled. Poll the session every 700–1000 ms while
-active. Output is cumulative; render new suffixes only, treat partial and
-failed output as incomplete. Use the same session ID from the dashboard and
-desktop companion to maintain continuity. A session's deletion erases it
-from this process. The service limits 16 sessions, 12 turns per session,
-4096 input characters, 24,000 context and output characters and one active
-chat globally. Local model generation has a 120-second checked deadline,
-30-second socket inactivity timeout and 2 MiB total NDJSON limit; a blocked
-read may delay stop/deadline observation. Stopping does not guarantee remote
-or daemon-side compute has immediately stopped.
+Each session has an ID, creation time, ordered turns and `task_ids`. A turn has
+an ID, input, mode, state, timestamps, output, error, model and (for planning)
+a structured plan. Plan success means a proposal was produced, never that it
+ran. A chat moves through `running`, optionally `stopping`, then
+`succeeded`/`failed`/`cancelled`; poll the session every 700–1000 ms while
+active. Output is cumulative; treat partial and failed output as incomplete.
+Use the same session ID from the dashboard and DO.IT to share conversation
+continuity, and pass that session ID when submitting an approved task to share
+its task ID too. Session deletion erases it from this process and is refused
+while a linked task is active. Limits: 16 sessions, 12 turns per session,
+4096 input characters, 24,000 context/output characters, one active chat
+globally. Local model generation has a 120-second checked deadline, 30-second
+socket inactivity timeout and 2 MiB total NDJSON limit; a blocked read may delay
+stop/deadline observation. Stopping does not guarantee remote compute stops.
 
-In-memory chat context includes recent successful chat turns only;
-plan previews and incomplete chats are not sent to the local model. No
-automatic retry, replay or persistence. The dashboard displays headings,
-plain text and fenced code safely, not full Markdown, clickable citations
-or model-generated executable content.
+Chat context includes recent successful chat turns only; plan previews and
+incomplete chats are not sent to the local model. No automatic retry, replay
+or persistence. The dashboard renders headings, plain text and fenced code
+safely, never HTML, clickable citations or executable model content.
+
+### Server-sent events (SSE)
+
+`GET /v1/tasks/{id}/events`, `GET /v1/workflows/{id}/events` and
+`GET /v1/events` require the bearer token and exact local Host/Origin, then
+return `Content-Type: text/event-stream; charset=utf-8`. No query string is
+accepted; use the standard `Last-Event-ID` request header for resumption.
+JavaScript browser clients use `fetch()` with the Authorization header (not
+`EventSource`, which cannot send Authorization headers).
+
+Frames use standard SSE fields:
+
+```text
+id: 12
+event: task
+data: {"version":1,"type":"task","seq":12,"entity_type":"task","entity_id":"<task-id>","category":"state","state":"running","detail":null,"at":"...","at_ts":123.4,"task_id":"<task-id>"}
+
+```
+
+- Task stream: replays task events (or events after `Last-Event-ID`), then emits
+  `event: task_complete` with the terminal task detail (including retained
+  output/result for API tasks) and closes. Legacy JSON-only ledgers are
+  replayed as state events.
+- Workflow stream: emits `event: workflow` snapshots whenever state/steps change
+  and closes with `event: workflow_complete` once the workflow is no longer
+  `running`/`cancelling`.
+- Global stream: starts at the current event cursor unless `Last-Event-ID` is
+  supplied, then streams safe runtime events (task/workflow state, verification,
+  cancellation, failover and retry). Keepalive comments start with `:` every
+  10 seconds.
+- Invalid `Last-Event-ID`, unknown task/workflow IDs and unauthenticated
+  requests return JSON errors before any stream starts.
+
+## Execution logs and artifacts
+
+- `/v1/tasks/{id}/logs` returns `version`, `task_id`, safe `task` metadata,
+  engine `events` (category, state, safe detail, timestamps), retained `output`,
+  `result`, `output_available`, and `artifacts`. For CLI/MCP-created tasks the
+  output remains unavailable (`output_available:false`) because the existing
+  ledger intentionally does not persist task output. Execution events include
+  state transitions, verification, cancellation requests, retries and provider
+  failover.
+- API-submitted tasks with a verified `expected_artifact` retain up to 64 KiB
+  of that UTF-8-ish verified file in memory only. `/v1/tasks/{id}/artifacts`
+  lists name/SHA-256/size/download; `/v1/tasks/{id}/artifacts/content` serves
+  the retained bytes with `ETag` and `X-Content-SHA256`.
+- Workflow artifacts are read from the existing authenticated
+  `workflow_artifacts` store. Listing returns metadata only. Download calls the
+  existing `artifacts.resolve` checks: workflow/step scope, HMAC reference,
+  successful direct dependency, expiration, size and SHA-256 integrity. Tampered
+  or expired artifacts return 404 and are never served. Download responses are
+  `text/plain` with `ETag`, `X-Content-SHA256`, `no-store` and
+  `Content-Disposition: attachment`.
+- Artifact download endpoints reject unauthenticated requests and path traversal;
+  only UUID-scoped stored artifacts are accessible. There is no arbitrary
+  filesystem read endpoint.
+
+## Health and diagnostics
+
+- `/v1/health` is fast and non-probing: returns API version, service name,
+  `loopback_only:true`, auth mode, elapsed API uptime, database presence and
+  readability, whether `JARVIS_HUB_ALLOW_RUN=1` is set, and active/pending
+  counts. It never returns the token or filesystem paths.
+- `/v1/diagnostics` reuses existing `doctor.run_checks`, `metrics.snapshot`,
+  provider readiness and supervisor status. Checks may probe configured local
+  services. Secret values and the bearer token are never included. A failing
+  provider/service is reported as a warning/failure check, not a server crash.
 
 ## DO.IT integration handoff
 
-DesktopAssistant main currently uses `electron/integrations/openjarvis/`
-and IPC through `electron/preload.js` (`window.assistant.openjarvis`).
-It already has STT/TTS, consent, memory and avatar mechanisms. Integrate
-the new packaged `jarvis_hub/runners/doit/client.mjs` in the **Electron main
-process**, not renderer. It uses only Node's HTTP client and cannot follow
-redirects; tests exercise planning, auth, and malformed responses.
+DesktopAssistant main currently uses `electron/integrations/openjarvis/` and
+IPC through `electron/preload.js` (`window.assistant.openjarvis`). It already
+has STT/TTS, consent, memory and avatar mechanisms. Integrate the packaged
+`jarvis_hub/runners/doit/client.mjs` in the **Electron main process**, not the
+renderer. It uses only Node's HTTP client, cannot follow redirects, and exposes
+session, approval, task, workflow, project, provider, model, health/diagnostic
+and task-stream methods. Keep the token in main-process memory; never expose it
+via preload or logs.
 
 ```js
 import { createCompanion } from './client.mjs';
 // Obtain port/token from the owner via a private main-process settings dialog.
-// Keep the token in main-process memory. Never expose it via preload or logs.
 const hub = createCompanion({ port: 8765, token: privateToken });
 const session = await hub.createSession();
 await hub.submit(session.id, recognizedText, 'plan');
-// Later: hub.getSession(session.id), poll progress, hub.stop(session.id, turnId).
+
+const approval = await hub.createApproval({ platform: 'openjarvis', task: recognizedText });
+// Show approval.scope.task, approval.scope.cwd and approval.scope.argv to the user,
+// obtain explicit consent, then:
+await hub.approve(approval.id, approval.scope_digest);
+const task = await hub.submitTask(approval.id, session.id);
+for await (const event of hub.streamTask(task.id)) {
+  // event.event is "task" or "task_complete"; event.data carries safe progress.
+  if (event.event === 'task_complete') break;
+}
+const result = await hub.getTask(task.id);
+// Later: hub.cancelTask(task.id), hub.taskLogs(task.id), hub.getSession(session.id).
 // On user action: shell.openExternal(hub.dashboardLink(session.id)).
 ```
 
-Use `plan` by default for voice requests that may change a workspace or
-external state. For ordinary conversation choose `chat` explicitly, after
-indicating the local model context. No ambiguous voice command should reach
-a destructive execution path. Use the existing TTS to communicate a short
-summary, never an unverified completion claim; show lengthy responses and
-plans in the dashboard. Keep the same session ID during the process lifetime.
-On HTTP 401/404 ask the user to reconnect rather than silently replaying.
+Use `plan` by default for voice requests that may change a workspace or external
+state. For ordinary conversation choose `chat` explicitly. Never let an
+ambiguous voice command approve its own scope; approval must be an explicit
+user action after displaying the exact scope. Use existing TTS for a short
+summary and show lengthy output/plans in the dashboard. Keep the same session
+ID during the process lifetime. On HTTP 401/404 ask the user to reconnect
+rather than silently replaying. On 409 replay/expiry, request a fresh approval.
 
 Python native client `jarvis_hub.companion.CompanionClient(port, token)` offers
-the parallel contract (create/list/get/submit/stop/overview/dashboard_link).
-
-These clients are implemented and tested against deterministic fixtures.
-DesktopAssistant itself was inspected read-only; its renderer, IPC, microphone,
-TTS and physical avatar are **not yet wired or verified** with this API. A
-separate, reviewed DesktopAssistant change is needed. The API deliberately
-does not broaden the existing desktop shell/consent permission model.
+the parallel contract (sessions, approvals, tasks, task stream, logs, artifacts,
+workflows, projects, providers, models, health/diagnostics, dashboard link).
+Both clients are tested against a real loopback server using deterministic
+provider fixtures; DesktopAssistant's renderer, IPC, microphone, TTS and
+physical avatar are not wired by this repository slice and remain a separate
+reviewed change. No new provider execution permission is added to the desktop
+shell; it must still obtain explicit user consent according to its own rules.
 
 ## Verification
 
 ```bash
-python -m pytest -q tests/test_dashboard.py
+python -m pytest -q tests/test_dashboard.py tests/test_local_api.py
+python -m pytest -q
 node --test tests/doit.test.mjs tests/freebuff.test.mjs
+node --check src/jarvis_hub/runners/doit/client.mjs
 node --check src/jarvis_hub/dashboard_assets/app.js
-# Optional real Chromium browser test; also configured as a hosted CI job.
-python -m pip install playwright==1.62.0
-python -m playwright install chromium
-ECOSYSTEM_BROWSER_TEST=1 python -m pytest -q tests/test_dashboard_browser.py
+python -m compileall -q src
+python -m pip wheel . --no-deps --wheel-dir dist
+python scripts/check_install.py dist/jarvis_hub-*.whl
 ```
 
-Browser tests use isolated synthetic data and a fake Ollama protocol,
-not a live model. See the [audit](UNIFIED_PLATFORM_AUDIT.md) for limitations.
+The integration suite covers real loopback HTTP, two independent authenticated
+clients sharing conversation and task state, approval scope binding and replay
+rejection, concurrent submissions/cancels, cancellation of a running task,
+SSE progress, task and workflow artifact retrieval, logs, provider/project/model
+metadata, health/diagnostics, malformed/CSRF/DNS-rebinding requests, the
+Node DO.IT client and the unchanged CLI/MCP paths. Browser, live Ollama/FCC/
+Freebuff inference and DesktopAssistant IPC/voice remain environment-dependent
+and are not claimed as live-verified by fixture tests.

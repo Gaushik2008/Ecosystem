@@ -202,7 +202,67 @@ async function renderView() {
   area.replaceChildren();
   if (!snapshot) { area.append(element("p", "Loading local metadata…")); return; }
   if (name === "tasks") {
-    area.append(element("h2", "Execution history"), element("p", "Recorded metadata only. Approval and cancellation use the existing CLI/MCP.", "muted"));
+    area.append(element("h2", "Execution history"), element("p", "Tasks, approvals and progress are shared through the authenticated local API with connected clients.", "muted"));
+    const approvalForm = element("form", null, "card");
+    const platformLabel = element("label", "Platform ");
+    const platformSelect = element("select");
+    for (const [value, label] of [["openjarvis", "OpenJarvis"], ["claude_code_fcc", "Claude Code (FCC)"], ["freebuff", "Freebuff"]]) {
+      const option = element("option", label); option.value = value; platformSelect.append(option);
+    }
+    platformLabel.append(platformSelect);
+    const taskInput = element("input"); taskInput.placeholder = "Task to approve"; taskInput.maxLength = 4096; taskInput.required = true;
+    taskInput.setAttribute("aria-label", "Task to approve");
+    const requestButton = element("button", "Request approval", "primary"); requestButton.type = "submit";
+    const approvalRow = element("div", null, "card-actions");
+    approvalRow.append(platformLabel, taskInput, requestButton);
+    approvalForm.append(element("h3", "Structured task approval"), approvalRow);
+    approvalForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const task = taskInput.value.trim(); if (!task) return;
+      action(async () => {
+        const created = await api("/approvals", "POST", {platform: platformSelect.value, task});
+        taskInput.value = "";
+        notice("Approval requested. Review the exact scope before approving; scope " + created.scope_digest.slice(0, 12) + "…");
+        await renderView();
+      });
+    });
+    area.append(approvalForm, element("h3", "Approval requests"));
+    try {
+      const approvals = await api("/approvals");
+      if (view !== name || epoch !== viewGeneration) return;
+      if (!approvals.approvals.length) area.append(element("p", "No approval requests."));
+      for (const approval of approvals.approvals) {
+        const card = element("article", null, "card");
+        card.append(element("strong", approval.scope.platform + " · " + approval.state),
+          element("p", approval.scope.task),
+          element("p", "Directory: " + approval.scope.cwd, "muted"),
+          element("p", "Scope: " + approval.scope_digest.slice(0, 16) + "… · expires " + approval.expires_at, "muted"));
+        if (approval.state === "pending") {
+          card.append(button("Approve exact scope", async () => {
+            await api("/approvals/" + approval.id + "/approve", "POST", {scope_digest: approval.scope_digest});
+            await refreshOverview(); await renderView();
+          }, "primary"), button("Deny", async () => {
+            await api("/approvals/" + approval.id + "/deny", "POST", {});
+            await renderView();
+          }));
+        } else if (approval.state === "approved") {
+          card.append(button("Run approved task", async () => {
+            const payload = {approval_id: approval.id};
+            if (selected) payload.session_id = selected;
+            const created = await api("/tasks", "POST", payload);
+            notice("Task " + created.id.slice(0, 8) + " submitted · state " + created.state + ".");
+            await refreshOverview(); await renderView();
+          }, "primary"), button("Deny", async () => {
+            await api("/approvals/" + approval.id + "/deny", "POST", {});
+            await renderView();
+          }));
+        }
+        area.append(card);
+      }
+    } catch (error) {
+      if (view === name && epoch === viewGeneration && token) area.append(element("p", error.message, "error"));
+    }
+    area.append(element("h3", "Execution records"));
     const rows = snapshot.tasks ? [...snapshot.tasks.foreground, ...snapshot.tasks.background] : null;
     if (!rows) area.append(element("p", "Task metadata unavailable.", "error"));
     else if (!rows.length) area.append(element("p", "No tasks recorded."));
@@ -210,10 +270,20 @@ async function renderView() {
       const details = element("div");
       area.append(table(rows, [["Task", row => button(row.id.slice(0,8), async () => {
         const result = await api("/tasks/" + row.id);
+        const logs = await api("/tasks/" + row.id + "/logs");
         details.replaceChildren(element("h3", "Task " + row.id),
           element("p", "State: " + result.state + " · provider: " + result.platform));
-        const events = result.events || [];
-        details.append(events.length ? table(events, [["State", ev => ev.state], ["Recorded", ev => ev.at]]) : element("p", "No recorded events."));
+        if (["running", "awaiting_approval", "approved"].includes(result.state)) {
+          details.append(button("Cancel task", async () => {
+            await api("/tasks/" + row.id + "/cancel", "POST", {});
+            notice("Cancellation requested for task " + row.id.slice(0, 8) + ".");
+            await refreshOverview(); await renderView();
+          }));
+        }
+        if (result.output) details.append(element("pre", result.output));
+        if (result.error) details.append(element("p", result.error, "error"));
+        const events = logs.events || [];
+        details.append(events.length ? table(events, [["Category", ev => ev.category], ["State", ev => ev.state], ["Recorded", ev => ev.at]]) : element("p", "No recorded events."));
       }, "quiet")], ["State", row => row.state], ["Agent",row => row.platform], ["Updated",row => typeof row.updated_at === "number" ? new Date(row.updated_at * 1000).toLocaleString() : row.updated_at]]), details);
     }
     area.append(element("h3", "Workflows"));
@@ -239,7 +309,27 @@ async function renderView() {
       area.append(card);
     }
   } else if (name === "projects") {
-    area.append(element("h2", "Registered projects"), element("p", "Register projects using jarvis-hub command /projects add <path> [name]. Selecting a project never changes repository files.", "muted"));
+    area.append(element("h2", "Registered projects"), element("p", "Register and select local project directories through the authenticated API. Selecting a project never changes repository files.", "muted"));
+    const projectForm = element("form", null, "card");
+    const pathInput = element("input"); pathInput.placeholder = "/absolute/path/to/project"; pathInput.required = true;
+    pathInput.setAttribute("aria-label", "Project directory path");
+    const nameInput = element("input"); nameInput.placeholder = "optional-name"; nameInput.maxLength = 64;
+    nameInput.setAttribute("aria-label", "Optional project name");
+    const addButton = element("button", "Register project", "primary"); addButton.type = "submit";
+    const projectRow = element("div", null, "card-actions"); projectRow.append(pathInput, nameInput, addButton);
+    projectForm.append(element("h3", "Register a project"), projectRow);
+    projectForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const path = pathInput.value.trim(); if (!path) return;
+      const name = nameInput.value.trim();
+      action(async () => {
+        const payload = {path}; if (name) payload.name = name;
+        await api("/projects", "POST", payload);
+        pathInput.value = ""; nameInput.value = "";
+        await refreshOverview(); await renderView();
+      });
+    });
+    area.append(projectForm);
     if (!snapshot.projects) area.append(element("p", "Project metadata unavailable.", "error"));
     else if (!snapshot.projects.length) area.append(element("p", "No projects registered."));
     for (const row of snapshot.projects || []) {

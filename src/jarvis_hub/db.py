@@ -704,6 +704,103 @@ def get_task_events(conn: sqlite3.Connection, task_id: str) -> list[dict[str, An
     return [{"state": r["state"], "at": r["at"]} for r in rows]
 
 
+def get_entity_events(
+    conn: sqlite3.Connection,
+    entity_type: str,
+    entity_id: str,
+    *,
+    after_id: int = 0,
+    limit: int = 500,
+) -> list[dict[str, Any]]:
+    """Read bounded safe runtime events for one entity in ascending order."""
+    if entity_type not in ("task", "workflow", "supervisor", "migration"):
+        raise ValueError("Invalid event entity type.")
+    _valid_uuid(entity_id)
+    if type(after_id) is not int or after_id < 0:
+        raise ValueError("Invalid event cursor.")
+    if type(limit) is not int or not 1 <= limit <= 2000:
+        raise ValueError("Invalid event limit.")
+    rows = conn.execute(
+        """SELECT id, entity_type, entity_id, category, state, detail_json, created_at, created_ts
+           FROM runtime_events
+           WHERE entity_type = ? AND entity_id = ? AND id > ?
+           ORDER BY id ASC LIMIT ?""",
+        (entity_type, entity_id, after_id, limit),
+    ).fetchall()
+    events: list[dict[str, Any]] = []
+    for row in rows:
+        detail = None
+        if row["detail_json"] is not None:
+            try:
+                parsed = json.loads(row["detail_json"])
+                detail = parsed if isinstance(parsed, (dict, list)) else None
+            except (ValueError, TypeError):
+                detail = None
+        events.append({
+            "seq": row["id"], "entity_type": row["entity_type"], "entity_id": row["entity_id"],
+            "category": row["category"], "state": row["state"], "detail": detail,
+            "at": row["created_at"], "at_ts": row["created_ts"],
+        })
+    return events
+
+
+def latest_event_id(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COALESCE(MAX(id), 0) FROM runtime_events").fetchone()
+    return int(row[0])
+
+
+def events_after(conn: sqlite3.Connection, after_id: int, *, limit: int = 500) -> list[dict[str, Any]]:
+    """Read all bounded runtime events after a cursor, for local SSE progress."""
+    if type(after_id) is not int or after_id < 0:
+        raise ValueError("Invalid event cursor.")
+    if type(limit) is not int or not 1 <= limit <= 2000:
+        raise ValueError("Invalid event limit.")
+    rows = conn.execute(
+        """SELECT id, entity_type, entity_id, category, state, detail_json, created_at, created_ts
+           FROM runtime_events WHERE id > ? ORDER BY id ASC LIMIT ?""",
+        (after_id, limit),
+    ).fetchall()
+    events: list[dict[str, Any]] = []
+    for row in rows:
+        detail = None
+        if row["detail_json"] is not None:
+            try:
+                parsed = json.loads(row["detail_json"])
+                detail = parsed if isinstance(parsed, (dict, list)) else None
+            except (ValueError, TypeError):
+                detail = None
+        events.append({
+            "seq": row["id"], "entity_type": row["entity_type"], "entity_id": row["entity_id"],
+            "category": row["category"], "state": row["state"], "detail": detail,
+            "at": row["created_at"], "at_ts": row["created_ts"],
+        })
+    return events
+
+
+def list_workflow_artifacts(conn: sqlite3.Connection, workflow_id: str) -> list[dict[str, Any]]:
+    """List unexpired artifact metadata; payload bytes stay out of the listing."""
+    _valid_uuid(workflow_id)
+    rows = conn.execute(
+        """SELECT id, workflow_id, producer_step, consumer_step, provider_id, sha256,
+                  size_bytes, created_ts, expires_ts
+           FROM workflow_artifacts
+           WHERE workflow_id = ? AND expires_ts > ?
+           ORDER BY producer_step ASC, created_ts ASC""",
+        (workflow_id, time.time()),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_workflow_artifact(conn: sqlite3.Connection, workflow_id: str, artifact_id: str) -> dict[str, Any] | None:
+    _valid_uuid(workflow_id)
+    _valid_uuid(artifact_id)
+    row = conn.execute(
+        "SELECT * FROM workflow_artifacts WHERE id = ? AND workflow_id = ? AND expires_ts > ?",
+        (artifact_id, workflow_id, time.time()),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def list_tasks(conn: sqlite3.Connection, *, kind: str | None = None) -> list[dict[str, Any]]:
     if kind:
         rows = conn.execute(
