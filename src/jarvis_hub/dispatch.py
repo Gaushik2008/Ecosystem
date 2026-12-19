@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, sdk_ready
+from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, sdk_ready, omega_plan_current
 from jarvis_hub.storage import LockBusy
 from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
@@ -146,6 +146,8 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
             check = ArtifactCheck(target, plan.expected_artifact) if plan.expected_artifact is not None else None
             if plan.cancelled and plan.cancelled():
                 raise _Cancelled
+            if plan.platform_id == "omega" and not omega_plan_current(plan):
+                return RunResult(False, "", "Omega configuration or approved command changed.", error_code="invalid_configuration")
             process_options = {"pass_fds": tuple(lock_fds)} if os.name == "posix" else {}
             proc = subprocess.Popen(
                 [os.path.abspath(exe), *plan.argv[1:]],
@@ -174,4 +176,6 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     if proc.returncode != 0:
         return RunResult(False, out, err or f"Exit code {proc.returncode}",
                          error_code="task_failure", exit_code=proc.returncode)
+    if plan.platform_id == "omega" and not out.strip():
+        return RunResult(False, "", "Omega returned no answer.", error_code="invalid_output", exit_code=proc.returncode)
     return RunResult(True, out, exit_code=proc.returncode, verification=evidence)

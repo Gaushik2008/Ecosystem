@@ -64,6 +64,8 @@ def run_checks(*, service_details: dict | None = None) -> List[Check]:
         c.append(("Local feedback", "ok", f"{len(counts)} rated platforms"))
     except (OSError, ValueError) as exc:
         c.append(("Local feedback", "warn", str(exc)))
+    c.append(("Omega (optional)", "ok" if providers.PROVIDERS["omega"].available() else "warn",
+              providers.OMEGA_SETUP))
     has("freebuff", "Freebuff CLI", "warn", "npm install -g freebuff")
     c.append(("CODEBUFF_API_KEY", "ok" if os.environ.get("CODEBUFF_API_KEY") else "warn",
               "set" if os.environ.get("CODEBUFF_API_KEY") else "not set (only needed for automated Freebuff)"))

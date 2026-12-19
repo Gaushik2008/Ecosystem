@@ -80,7 +80,7 @@ def load(path):
                 or not all(isinstance(item, str) for item in fallback)
                 or len(set(fallback)) != len(fallback)
                 or not set(fallback) <= set(policy["providers"])
-                or not set(policy["providers"]) <= set(PROVIDERS)):
+                or not set(policy["providers"]) <= set(PROVIDERS) - {"omega"}):
             raise ValueError("Invalid provider fallback allowlist.")
         if policy["fallback"] and policy["max_retries"] < 1:
             raise ValueError("Provider fallback requires a retry budget.")
@@ -104,6 +104,8 @@ def scope(policy, steps, timeout):
     # newly published artifact. Do not allow a workflow to claim it was reviewed.
     if policy.get("review", "disabled") != "disabled":
         raise ValueError("Workflow model review is not available until its approval and artifact gates are verified.")
+    if "omega" in policy.get("providers", ()):
+        raise ValueError("Omega is explicit foreground only; workflow execution is not supported.")
     if "review" in policy.get("fallback_providers", ()):
         raise ValueError("The isolated reviewer cannot be a task fallback provider.")
     if len(steps) > policy["max_steps"] or len(steps) * timeout > policy["max_seconds"]:
