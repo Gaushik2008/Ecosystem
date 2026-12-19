@@ -81,7 +81,8 @@ conversation history are not verified or delivered in this slice. Read the
 
 ### Personal memory library and chat workspace
 
-The dashboard offers a focused reading column, light and dark themes, a
+The dashboard offers a focused reading column, monochrome light and dark themes,
+a collapsible navigation sidebar and optional workspace-status inspector, a
 safe DOM-rendered Markdown subset (headings, lists, tables, bold, italic, blockquotes
 and code), copy actions and Enter / Shift+Enter composition.
 

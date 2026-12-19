@@ -9,8 +9,8 @@
 </head>
 <body>
 <div id="app" class="shell">
-  <aside class="sidebar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">J</span><div><strong>Jarvis</strong><small>Ecosystem</small></div></div>
+  <aside class="sidebar" id="navigation">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">J</span><div><strong>Jarvis</strong><small>Ecosystem workspace</small></div></div>
     <button id="new-session" class="primary">+ New conversation</button>
     <nav aria-label="Main navigation">
       <button data-view="conversation" aria-current="page">Conversation</button>
@@ -24,22 +24,28 @@
     <div class="sidebar-bottom"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="disconnect" class="quiet">Disconnect</button></div>
   </aside>
   <main class="main">
-    <header class="topbar"><div><small>Personal workspace</small><h1 id="view-title">Conversation</h1></div><div class="header-actions"><button id="theme" class="secondary" type="button">Light theme</button><button id="refresh" class="secondary">Refresh</button></div></header>
+    <header class="topbar">
+      <div class="topbar-start">
+        <button id="nav-toggle" class="secondary" type="button" aria-expanded="true" aria-controls="navigation">Menu</button>
+        <div><h1 id="view-title">Conversation</h1><small id="chat-model">Local assistant</small></div>
+      </div>
+      <div class="header-actions"><button id="status-toggle" class="secondary" type="button" aria-expanded="false" aria-controls="workspace-status">Workspace status</button><button id="theme" class="secondary" type="button">Light theme</button><button id="refresh" class="secondary" type="button">Refresh</button></div>
+    </header>
     <div id="notice" class="notice" role="status" hidden></div>
     <section id="conversation" class="conversation">
       <div id="transcript" class="transcript" aria-live="polite">
-        <div class="welcome"><div class="orb" aria-hidden="true">J</div><h2>What would you like to do?</h2><p>Ask your local model a question, or create a review-only plan for an agent task.</p></div>
+        <div class="welcome"><h2>Start a conversation</h2><p>Ask a question or prepare a task plan.</p></div>
       </div>
       <form id="composer" class="composer">
         <label for="prompt" class="sr-only">Your request</label>
         <textarea id="prompt" maxlength="4096" rows="3" placeholder="Ask Jarvis or describe a goal…" required></textarea>
         <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
-        <label class="memory-toggle"><input id="use-memory" type="checkbox"> Recall relevant saved global memories for this message</label><p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
+        <label class="memory-toggle"><input id="use-memory" type="checkbox"> Recall saved global memories</label><p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
       </form>
     </section>
     <section id="workspace" class="workspace" hidden></section>
   </main>
-  <aside class="context" aria-label="Workspace status">
+  <aside id="workspace-status" class="context" aria-label="Workspace status" hidden>
     <div class="panel-title"><h2>Workspace</h2></div>
     <div class="context-card"><small>Active project</small><strong id="project-name">—</strong><span id="project-branch" class="muted">—</span></div>
     <div class="context-card"><small>Local model</small><strong id="model-name">—</strong><span id="provider-name" class="muted">Routing: —</span></div>

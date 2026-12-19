@@ -10,6 +10,28 @@ $("theme").addEventListener("click", () => {
   theme = theme === "light" ? "dark" : "light";
   localStorage.setItem("ecosystem-theme", theme); applyTheme();
 });
+const compact = matchMedia("(max-width: 760px)");
+function setNav(open) {
+  $("navigation").hidden = !open;
+  $("nav-toggle").setAttribute("aria-expanded", String(open));
+  $("app").classList.toggle("nav-closed", !open);
+  if (open && compact.matches) setStatus(false);
+}
+function setStatus(open) {
+  $("workspace-status").hidden = !open;
+  $("status-toggle").setAttribute("aria-expanded", String(open));
+  $("app").classList.toggle("status-open", open);
+  if (open && compact.matches) setNav(false);
+}
+setNav(!compact.matches);
+compact.addEventListener("change", event => { setStatus(false); setNav(!event.matches); });
+$("nav-toggle").addEventListener("click", () => setNav($("navigation").hidden));
+$("status-toggle").addEventListener("click", () => setStatus($("workspace-status").hidden));
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || $("auth").open) return;
+  if (!$("workspace-status").hidden) { setStatus(false); $("status-toggle").focus(); }
+  else if (compact.matches && !$("navigation").hidden) { setNav(false); $("nav-toggle").focus(); }
+});
 const fragment = new URLSearchParams(location.hash.slice(1));
 let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") || "";
 let selected = fragment.get("session") || null;
@@ -179,8 +201,8 @@ function renderTranscript() {
   transcript.replaceChildren();
   if (!current?.turns.length) {
     const welcome = element("div", null, "welcome");
-    welcome.append(element("div", "J", "orb"), element("h2", "What would you like to do?"),
-      element("p", "Ask your local model a question, or create a review-only plan for an agent task."));
+    welcome.append(element("h2", "Start a conversation"),
+      element("p", "Ask a question or prepare a task plan."));
     transcript.append(welcome);
   }
   for (const turn of current?.turns || []) {
@@ -222,6 +244,7 @@ function renderTranscript() {
 }
 function setView(next) {
   view = next;
+  if (compact.matches) setNav(false);
   $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",models:"Models",memory:"Memory library"}[view];
   for (const nav of document.querySelectorAll("[data-view]")) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
@@ -235,6 +258,7 @@ function renderContext() {
   $("project-name").textContent = project?.name || (snapshot ? "No active project" : "—");
   $("project-branch").textContent = project?.branch || "—";
   $("model-name").textContent = snapshot?.settings?.model || snapshot?.settings?.default_model || (snapshot ? "Config default" : "—");
+  $("chat-model").textContent = snapshot ? "Local · " + $("model-name").textContent : "Local assistant";
   $("provider-name").textContent = "Routing: " + (snapshot?.settings?.provider || (snapshot ? "automatic" : "—"));
   const rows = snapshot?.tasks ? [...snapshot.tasks.foreground, ...snapshot.tasks.background] : null;
   for (const [id, states] of Object.entries({running:["running"], approvals:["awaiting_approval"], completed:["succeeded"], failed:["failed"]})) {
