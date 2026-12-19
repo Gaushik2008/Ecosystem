@@ -141,6 +141,154 @@ DEFAULT_PROFILES: Dict[str, PlatformProfile] = {
         setup_hint="Set JARVIS_HUB_REVIEW_BINARY to a trusted local model binary (e.g., llama.cpp).",
         dispatch_mode="headless",
     ),
+
+    "ollama": PlatformProfile(
+        id="ollama",
+        name="Ollama",
+        summary="Local Llama/Codellama/whisper models via Ollama engine",
+        caps=dict(coding=0.7, refactor=0.6, desktop=0.2, voice=0.1, research=0.8,
+                  private=1.0, free=1.0, long_running=0.8, quick_chat=0.9, tool_use=0.8),
+        pros=[
+            "Runs entirely on the user's machine",
+            "Large model catalog, swap models at will",
+            "Good for coding assistance and research questions",
+            "Free: no per-token cost",
+        ],
+        cons=[
+            "Hardware-dependent: GPU VRAM limits model size",
+            "Longer startup to pull/download models",
+            "Model quality varies by size and training",
+        ],
+        best_for=["coding", "research", "local models", "long-running jobs"],
+        setup_hint="Run `jarvis-hub up --only ollama`, ensure host http://localhost:11434 is reachable.",
+        dispatch_mode="headless",
+    ),
+
+    "codex": PlatformProfile(
+        id="codex",
+        name="OpenAI Codex",
+        summary="OpenAI code generation via API",
+        caps=dict(coding=1.0, refactor=1.0, desktop=0.1, voice=0.0, research=0.3,
+                  private=0.0, free=0.0, long_running=0.2, quick_chat=0.5, tool_use=0.9),
+        pros=[
+            "Strong code generation and refactoring",
+            "Handles many languages and frameworks",
+            "Fast feedback loop",
+        ],
+        cons=[
+            "Per-token monetary cost",
+            "Data goes to OpenAI servers unless proxy",
+            "Limited control over model behavior",
+        ],
+        best_for=["bug fixes", "refactors", "boilerplate", "test generation"],
+        setup_hint="Set OPENAI_API_KEY in environment or Jarvis config.",
+        dispatch_mode="headless",
+    ),
+
+    "antigravity": PlatformProfile(
+        id="antigravity",
+        name="Antigravity",
+        summary="DAG scheduling experiment (separate branch)",
+        caps=dict(coding=0.3, refactor=0.2, desktop=0.0, voice=0.0, research=0.5,
+                  private=0.8, free=1.0, long_running=0.9, quick_chat=0.1, tool_use=0.2),
+        pros=[
+            "Multi-step planning across files",
+            "Can orchestrate complex repo-wide workflows",
+            "Private: stays on user's machine",
+        ],
+        cons=[
+            "Experimental: not a production-grade scheduler",
+            "Limited community and documentation",
+            "DAG logic may not match every task",
+        ],
+        best_for=["DAG workflows", "repo-wide orchestration", "scheduled jobs"],
+        setup_hint="Run `jarvis-hub antigravity` on the experiment branch.",
+        dispatch_mode="handoff",
+    ),
+
+    "claude_website": PlatformProfile(
+        id="claude_website",
+        name="Claude Website",
+        summary="Anthropic Claude via web interface (manual handoff)",
+        caps=dict(coding=0.6, refactor=0.5, desktop=0.1, voice=0.0, research=0.7,
+                  private=0.2, free=0.8, long_running=0.1, quick_chat=0.4, tool_use=0.5),
+        pros=[
+            "Strong reasoning and code assistance",
+            "Can research and summarize web content",
+            "Free-tier available for casual use",
+        ],
+        cons=[
+            "Manual: open Claude.ai and paste task",
+            "Network-dependent, rate-limited",
+            "Data goes to Anthropic servers",
+        ],
+        best_for=["research", "complex reasoning", "ideation"],
+        setup_hint="Open https://claude.ai/chat manually.",
+        dispatch_mode="handoff",
+    ),
+
+    "web_ai": PlatformProfile(
+        id="web_ai",
+        name="Web AI",
+        summary="Generic web AI with API proxy or key",
+        caps=dict(coding=0.5, refactor=0.4, desktop=0.1, voice=0.0, research=0.6,
+                  private=0.1, free=0.7, long_running=0.2, quick_chat=0.5, tool_use=0.4),
+        pros=[
+            "Flexible: use any proxy or API key",
+            "Can integrate multiple services",
+            "Good for research and coding",
+        ],
+        cons=[
+            "No default: configure WEB_AI_PROXY or ANTHROPIC_API_KEY",
+            "Network-dependent; data leaves machine",
+            "Variable quality across providers",
+        ],
+        best_for=["research", "coding", "ideation"],
+        setup_hint="Set WEB_AI_PROXY or ANTHROPIC_API_KEY environment variable.",
+        dispatch_mode="handoff",
+    ),
+
+    "omega": PlatformProfile(
+        id="omega",
+        name="Omega",
+        summary="External optional executor using omega run",
+        caps=dict(coding=0.5, refactor=0.4, desktop=0.1, voice=0.0, research=0.5,
+                  private=0.8, free=1.0, long_running=0.9, quick_chat=0.2, tool_use=0.4),
+        pros=[
+            "External executor with trusted spec",
+            "Foreground only, no queue",
+            "Long-running capability",
+        ],
+        cons=[
+            "Requires Omega installation and trusted spec",
+            "Model connectivity not verified",
+            "External agent is not sandboxed",
+        ],
+        best_for=["long-running", "private", "research"],
+        setup_hint="Set JARVIS_HUB_OMEGA_BINARY and JARVIS_HUB_OMEGA_SPEC.",
+        dispatch_mode="headless",
+    ),
+    "agi_omega": PlatformProfile(
+        id="agi_omega",
+        name="AGI Omega",
+        summary="Experimental AGI orchestration layer",
+        caps=dict(coding=0.4, refactor=0.3, desktop=0.1, voice=0.0, research=0.5,
+                  private=0.9, free=1.0, long_running=0.8, quick_chat=0.1, tool_use=0.3),
+        pros=[
+            "Experimental AGI orchestration",
+            "Highly private: minimal data leaves machine",
+            "Long-running capability",
+        ],
+        cons=[
+            "Experimental: no stable release",
+            "Limited documentation",
+            "Manual handoff only",
+        ],
+        best_for=["experimental", "long-running", "private"],
+        setup_hint="Manual: requires AGI Omega binary installation.",
+        dispatch_mode="handoff",
+    ),
+
 }
 
 

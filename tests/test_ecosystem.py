@@ -320,6 +320,7 @@ def test_overview_and_launcher(tmp_path, monkeypatch):
     body = target.read_text(encoding="utf-8")
     assert openjarvis_integration.LAUNCHER_MARKER in body
     assert "openjarvis_launcher.py" in body and target.stat().st_mode & 0o111
+    assert 'exec jarvis-hub dashboard "$@"' in body
     again = openjarvis_integration.install_launcher(
         str(target), None, str(tmp_path / "config.toml"))
     assert again["real_jarvis"] == str(real.resolve())

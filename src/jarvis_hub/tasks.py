@@ -65,8 +65,8 @@ def binding(task_id, platform, argv, cwd, task, parameters=None):
 
 
 @contextmanager
-def foreground(*parameters):
-    task_id = str(uuid.uuid4())
+def foreground(*parameters, task_id=None):
+    task_id = task_id or str(uuid.uuid4())
     recorded = False
     try:
         with execution_lock(task_id):

@@ -1,0 +1,752 @@
+"""Authenticated loopback-only Jarvis dashboard and versioned local API.
+
+All privileged operations require the per-process bearer token and an exact
+loopback Host. Task launches additionally require a structured one-time
+approval bound to the exact launch scope. Execution reuses the existing CLI
+orchestration engine and SQLite task ledger.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import hmac
+import json
+import re
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def _discovery_path() -> Path:
+    home = os.environ.get("JARVIS_HUB_HOME")
+    base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
+    return base / "dashboard.json"
+
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, metrics, preferences
+from jarvis_hub.computer_use.engine import ToolEngine
+from jarvis_hub.computer_use.service import ToolService
+from jarvis_hub.dashboard_sessions import Sessions, SessionError
+from jarvis_hub.local_api import LocalApi, UUID_RE
+from jarvis_hub.providers import PROVIDERS
+
+MAX_BODY = 32 * 1024
+MAX_RESPONSE = 2 * 1024 * 1024
+MAX_CONNECTIONS = 32
+ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+TERMINAL_TASKS = set(db.TASK_TERMINAL) | {"succeeded", "failed", "cancelled", "interrupted"}
+ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/style.css": ("style.css", "text/css; charset=utf-8")}
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
+       "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'none'")
+
+
+def _unique(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("Duplicate JSON field.")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError("Non-finite JSON value.")
+
+
+def _expect(data, *keys):
+    if not isinstance(data, dict) or set(data) != set(keys):
+        raise SessionError(400, "Unexpected or missing JSON fields.")
+
+
+def _snapshot():
+    """Reuse the established metadata APIs, no task payloads or approval hashes."""
+    result = {"version": 1, "errors": {}}
+    for key in ("tasks", "workflows", "projects", "settings", "agents"):
+        try:
+            response = ecosystem.run_command("/" + key)
+            if not response["ok"]:
+                raise ValueError
+            result[key] = response["structured"]
+        except Exception:
+            result[key] = None
+            result["errors"][key] = "Metadata unavailable."
+    if result["tasks"] is not None:
+        keys = ("id", "platform", "state", "created_at", "updated_at", "exit_code",
+                "execution_seconds", "queue_seconds", "priority", "recovery_pending")
+        result["tasks"] = {
+            kind: [{key: row[key] for key in keys if key in row}
+                   for row in result["tasks"][kind]]
+            for kind in ("foreground", "background")
+        }
+    if result["workflows"] is not None:
+        result["workflows"] = [
+            {"id": row["id"], "state": row["state"], "updated_at": row["updated_at"],
+             "steps": [{key: step[key] for key in ("step", "status", "platform", "depends_on",
+                                                   "task_id") if key in step}
+                       for step in row.get("steps", [])]}
+            for row in result["workflows"]
+        ]
+    if result["settings"] is not None:
+        result["settings"] = {key: result["settings"][key] for key in ("provider", "model", "project")}
+        try:
+            configured = ecosystem._openjarvis_config()["default_model"]
+            result["settings"]["default_model"] = (
+                configured if ecosystem._MODEL_RE.fullmatch(configured) else None)
+        except (OSError, ValueError):
+            result["settings"]["default_model"] = None
+    if result["agents"] is not None:
+        for row in result["agents"]["providers"]:
+            row["capabilities"] = sorted(PROVIDERS[row["id"]].capabilities)
+            row["inference_verified"] = False
+            # The existing CLI calls a discovered executable 'ready'. Do not
+            # turn that into a dashboard claim of successful inference.
+            if row["status"] == "ready":
+                row["status"] = "detected (unverified)"
+    if result["projects"] is not None:
+        for row in result["projects"]:
+            row["branch"] = ecosystem._git_branch(row["path"]) if row["exists"] else "unavailable"
+    try:
+        result["metrics"] = metrics.snapshot()
+    except Exception:
+        result["metrics"] = None
+        result["errors"]["metrics"] = "Metrics unavailable."
+    return result
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = MAX_CONNECTIONS
+
+    def __init__(self, port=8765):
+        self.token = secrets.token_urlsafe(32)
+        self.sessions = Sessions()
+        self.api = LocalApi(self.sessions)
+        self.tools = ToolService(ToolEngine())
+        self.closed = threading.Event()
+        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(("127.0.0.1", port), Handler)
+        self.authority = f"127.0.0.1:{self.server_port}"
+        self.origin = f"http://{self.authority}"
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        # No request data, prompt or token in console error logs.
+        pass
+
+    def server_close(self):
+        self.closed.set()
+        self.tools.close()
+        self.api.close()
+        self.sessions.close()
+        super().server_close()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+    server_version = "Ecosystem"
+    sys_version = ""
+
+    def setup(self):
+        self.request.settimeout(10)
+        super().setup()
+
+    def log_message(self, *args):
+        pass
+
+    def _security_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", CSP)
+
+    def _send(self, status, data, content_type="application/json; charset=utf-8", headers=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self._security_headers()
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _send_artifact(self, content, sha256):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self._security_headers()
+        self.send_header("ETag", '"' + sha256 + '"')
+        self.send_header("X-Content-SHA256", sha256)
+        self.send_header("Content-Disposition", 'attachment; filename="artifact-' + sha256[:12] + '.txt"')
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(content)
+
+    def _json(self, status, value):
+        raw = json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8", errors="replace")
+        if len(raw) > MAX_RESPONSE:
+            status, raw = 503, b'{"error":"Response exceeds the dashboard limit."}'
+        self._send(status, raw)
+
+    def _body(self):
+        if (self.headers.get_all("Transfer-Encoding") or
+                len(self.headers.get_all("Content-Length", [])) != 1):
+            raise SessionError(400, "A single Content-Length is required.")
+        if self.headers.get_all("Content-Type", []) != ["application/json"]:
+            raise SessionError(415, "Content-Type must be application/json.")
+        raw_length = self.headers["Content-Length"]
+        if not re.fullmatch(r"[0-9]{1,9}", raw_length):
+            raise SessionError(400, "Invalid Content-Length.")
+        length = int(raw_length)
+        if length > MAX_BODY:
+            raise SessionError(413, "Request is too large.")
+        try:
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError
+            return json.loads(raw, object_pairs_hook=_unique,
+                              parse_constant=_reject_constant)
+        except (ValueError, RecursionError, socket.timeout):
+            raise SessionError(400, "Invalid JSON body.") from None
+
+    def _empty_body(self):
+        """Accept an empty body or one empty JSON object for side-effect POSTs."""
+        lengths = self.headers.get_all("Content-Length", [])
+        transfer = self.headers.get_all("Transfer-Encoding")
+        if not lengths and not transfer:
+            if self.headers.get_all("Content-Type"):
+                raise SessionError(400, "Missing request body.")
+            return {}
+        data = self._body()
+        if data != {}:
+            raise SessionError(400, "Expected an empty JSON object.")
+        return data
+
+    def _check_host(self):
+        if self.headers.get_all("Host", []) != [self.server.authority]:
+            raise SessionError(403, "Invalid local host.")
+        origins = self.headers.get_all("Origin", [])
+        if origins and origins != [self.server.origin]:
+            raise SessionError(403, "Cross-origin requests are not allowed.")
+        site = self.headers.get_all("Sec-Fetch-Site", [])
+        if site and site not in (["same-origin"], ["none"]):
+            raise SessionError(403, "Cross-site browser requests are not allowed.")
+        for header in ("Forwarded", "X-Forwarded-Host", "X-Forwarded-For", "X-Forwarded-Proto"):
+            if self.headers.get_all(header):
+                raise SessionError(403, "Proxied requests are not allowed.")
+
+    def _check_auth(self):
+        headers = self.headers.get_all("Authorization", [])
+        expected = "Bearer " + self.server.token
+        if len(headers) != 1 or not hmac.compare_digest(headers[0].encode(), expected.encode()):
+            raise SessionError(401, "A valid local session token is required.")
+
+    def _dispatch(self, method, path):
+        sessions = self.server.sessions
+        api = self.server.api
+        if method == "GET":
+            if path == "/v1/overview":
+                return 200, _snapshot()
+            if path == "/v1/health":
+                return 200, api.health()
+            if path == "/v1/diagnostics":
+                return 200, api.diagnostics()
+            if path == "/v1/models":
+                try:
+                    info = dashboard_chat.model_info()
+                except Exception:
+                    raise SessionError(503, "Local Ollama model discovery unavailable.") from None
+                return 200, {**info, "version": 1}
+            if path == "/v1/providers":
+                return 200, api.providers()
+            if match := re.fullmatch(r"/v1/providers/([a-z0-9_]{1,32})", path):
+                return 200, api.provider_detail(match[1])
+            if path == "/v1/projects":
+                return 200, api.projects()
+            if path == "/v1/sessions":
+                return 200, {"sessions": sessions.list()}
+            if path == "/v1/approvals":
+                return 200, api.list_approvals()
+            if match := re.fullmatch(r"/v1/approvals/(" + ID + ")", path):
+                return 200, api.get_approval(match[1])
+            if path == "/v1/tools/capabilities":
+                return 200, self.server.tools.capabilities()
+            if path == "/v1/tools/approvals":
+                return 200, self.server.tools.list_approvals()
+            if match := re.fullmatch(r"/v1/tools/approvals/(" + ID + ")", path):
+                return 200, self.server.tools.get_approval(match[1])
+            if path == "/v1/tools/runs":
+                return 200, self.server.tools.list_runs()
+            if match := re.fullmatch(r"/v1/tools/runs/(" + ID + ")", path):
+                return 200, self.server.tools.get_run(match[1])
+            if path == "/v1/tools/audit":
+                return 200, self.server.tools.audit_events()
+            if path == "/v1/tasks":
+                return 200, api.list_tasks()
+            if match := re.fullmatch(r"/v1/tasks/(" + ID + ")", path):
+                detail = api.task_detail(match[1])
+                if detail is None:
+                    raise SessionError(404, "Task not found.")
+                return 200, detail
+            if match := re.fullmatch(r"/v1/tasks/(" + ID + ")/logs", path):
+                return 200, api.task_logs(match[1])
+            if match := re.fullmatch(r"/v1/tasks/(" + ID + ")/artifacts", path):
+                if api.task_detail(match[1]) is None:
+                    raise SessionError(404, "Task not found.")
+                return 200, {"version": 1, "task_id": match[1],
+                             "artifacts": api.task_artifacts_public(match[1])}
+            if match := re.fullmatch(r"/v1/tasks/(" + ID + r")/artifacts/content", path):
+                if api.task_detail(match[1]) is None:
+                    raise SessionError(404, "Task not found.")
+                artifact = api.task_artifact(match[1])
+                if not artifact:
+                    raise SessionError(404, "Artifact not found.")
+                self._send_artifact(artifact["content"], artifact["sha256"])
+                return None
+            if path == "/v1/workflows":
+                return 200, api.list_workflows()
+            if match := re.fullmatch(r"/v1/workflows/(" + ID + ")", path):
+                return 200, api.workflow_detail(match[1])
+            if match := re.fullmatch(r"/v1/workflows/(" + ID + ")/logs", path):
+                return 200, api.workflow_logs(match[1])
+            if match := re.fullmatch(r"/v1/workflows/(" + ID + ")/artifacts", path):
+                return 200, api.workflow_artifacts(match[1])
+            if match := re.fullmatch(r"/v1/workflows/(" + ID + ")/artifacts/(" + ID + ")", path):
+                artifact = api.workflow_artifact(match[1], match[2])
+                self._send_artifact(artifact["content"], artifact["sha256"])
+                return None
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")", path):
+                return 200, sessions.get(match[1])
+        if method == "POST":
+            if path == "/v1/approvals":
+                return 201, api.create_task_approval(self._body())
+            if match := re.fullmatch(r"/v1/approvals/(" + ID + ")/approve", path):
+                return 200, api.approve(match[1], self._body())
+            if match := re.fullmatch(r"/v1/approvals/(" + ID + ")/deny", path):
+                return 200, api.deny(match[1], self._empty_body())
+            if path == "/v1/tools/approvals":
+                return 201, self.server.tools.create_approval(self._body())
+            if match := re.fullmatch(r"/v1/tools/approvals/(" + ID + ")/approve", path):
+                return 200, self.server.tools.approve(match[1], self._body())
+            if match := re.fullmatch(r"/v1/tools/approvals/(" + ID + ")/deny", path):
+                self._empty_body()
+                return 200, self.server.tools.deny(match[1])
+            if path == "/v1/tools/execute":
+                return 202, self.server.tools.execute(self._body())
+            if match := re.fullmatch(r"/v1/tools/runs/(" + ID + ")/cancel", path):
+                self._empty_body()
+                return 200, self.server.tools.cancel_run(match[1])
+            if path == "/v1/tools/emergency-stop":
+                self._empty_body()
+                return 200, self.server.tools.emergency_stop()
+            if path == "/v1/tools/emergency-stop/reset":
+                self._empty_body()
+                return 200, self.server.tools.reset_emergency_stop()
+            if path == "/v1/tasks":
+                return 202, api.submit_task(self._body())
+            if match := re.fullmatch(r"/v1/tasks/(" + ID + ")/cancel", path):
+                self._empty_body()
+                return 200, api.cancel_task(match[1])
+            if match := re.fullmatch(r"/v1/workflows/(" + ID + ")/cancel", path):
+                self._empty_body()
+                return 200, api.cancel_workflow(match[1])
+            if path == "/v1/projects":
+                return 201, api.add_project(self._body())
+            if path == "/v1/sessions":
+                _expect(self._body())
+                return 201, sessions.create()
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
+                data = self._body()
+                _expect(data, "text", "mode")
+                return 202, sessions.submit(match[1], data["text"], data["mode"])
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):
+                data = self._body()
+                _expect(data, "turn_id")
+                if not isinstance(data["turn_id"], str):
+                    raise SessionError(400, "Invalid turn identifier.")
+                return 200, sessions.stop(match[1], data["turn_id"])
+            if path == "/v1/projects/select":
+                data = self._body()
+                _expect(data, "name")
+                return 200, preferences.use_project(data["name"])
+            if path == "/v1/providers/select":
+                data = self._body()
+                _expect(data, "provider")
+                return 200, {"provider": preferences.set_provider(data["provider"])["provider"]}
+            if path == "/v1/models/select":
+                data = self._body()
+                _expect(data, "model")
+                model = data["model"]
+                if model is not None:
+                    if not isinstance(model, str):
+                        raise SessionError(400, "Invalid model identifier.")
+                    if model not in dashboard_chat.model_info()["models"]:
+                        raise SessionError(400, "Model is not reported by local Ollama.")
+                return 200, {"model": preferences.set_model(model)["model"]}
+        if method == "DELETE":
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")", path):
+                sessions.delete(match[1])
+                return 200, {"deleted": True}
+        raise SessionError(404, "Unknown dashboard endpoint.")
+
+    # -- Server-sent events --------------------------------------------
+    def _last_event_id(self, *, default):
+        headers = self.headers.get_all("Last-Event-ID", [])
+        if len(headers) > 1:
+            raise SessionError(400, "A single Last-Event-ID is required.")
+        if not headers:
+            return default
+        raw = headers[0].strip()
+        if not re.fullmatch(r"[0-9]{1,19}", raw):
+            raise SessionError(400, "Invalid Last-Event-ID.")
+        return int(raw)
+
+    def _sse_headers(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Connection", "close")
+        self._security_headers()
+        self.end_headers()
+        self.close_connection = True
+
+    def _sse_raw(self, text):
+        try:
+            self.wfile.write(text.encode("utf-8"))
+            self.wfile.flush()
+            return True
+        except (OSError, ValueError, socket.timeout):
+            return False
+
+    def _sse_event(self, event, value, event_id=None):
+        try:
+            raw = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                             separators=(",", ":"))
+        except (TypeError, ValueError):
+            return False
+        if len(raw) > MAX_RESPONSE:
+            raw = '{"version":1,"error":"Event exceeds the response limit."}'
+        lines = []
+        if event_id is not None:
+            lines.append(f"id: {event_id}\n")
+        if event:
+            lines.append(f"event: {event}\n")
+        lines.append(f"data: {raw}\n\n")
+        return self._sse_raw("".join(lines))
+
+    def _stream_global(self):
+        cursor = self._last_event_id(default=None)
+        self._sse_headers()
+        if not self._sse_raw(": connected\n\n"):
+            return
+        if cursor is None:
+            cursor = 0
+            if db.db_path().exists():
+                try:
+                    with db.connect(read_only=True) as conn:
+                        cursor = db.latest_event_id(conn)
+                except (OSError, ValueError, FileNotFoundError):
+                    cursor = 0
+        keepalive = time.monotonic()
+        while not self.server.closed.is_set():
+            events = []
+            if db.db_path().exists():
+                try:
+                    with db.connect(read_only=True) as conn:
+                        events = db.events_after(conn, cursor, limit=200)
+                except (OSError, ValueError, FileNotFoundError):
+                    events = []
+            for event in events:
+                cursor = max(cursor, event["seq"])
+                if not self._sse_event(event["entity_type"],
+                                       {"version": 1, "type": event["entity_type"], **event},
+                                       event_id=event["seq"]):
+                    return
+            if time.monotonic() - keepalive >= 10:
+                if not self._sse_raw(": keepalive\n\n"):
+                    return
+                keepalive = time.monotonic()
+            self.server.closed.wait(0.1)
+
+    def _stream_task(self, task_id):
+        cursor = self._last_event_id(default=0)
+        detail = self.server.api.task_detail(task_id)
+        if detail is None:
+            raise SessionError(404, "Task not found.")
+        self._sse_headers()
+        if not self._sse_raw(": connected\n\n"):
+            return
+        keepalive = time.monotonic()
+        emitted_legacy = False
+        while not self.server.closed.is_set():
+            events = []
+            if db.db_path().exists():
+                try:
+                    with db.connect(read_only=True) as conn:
+                        events = db.get_entity_events(conn, "task", task_id, after_id=cursor, limit=500)
+                except (OSError, ValueError, FileNotFoundError):
+                    events = []
+            if events:
+                for event in events:
+                    cursor = max(cursor, event["seq"])
+                    if not self._sse_event(
+                        "task",
+                        {"version": 1, "type": "task", **event, "task_id": task_id},
+                        event_id=event["seq"],
+                    ):
+                        return
+            elif cursor == 0 and not emitted_legacy:
+                # Legacy JSON-only task ledgers have no runtime_events table.
+                for index, event in enumerate(detail.get("events", []), 1):
+                    if not self._sse_event(
+                        "task",
+                        {"version": 1, "type": "task", "task_id": task_id,
+                         "category": "state", "state": event.get("state"),
+                         "detail": None, "at": event.get("at")},
+                        event_id=index,
+                    ):
+                        return
+                emitted_legacy = True
+                cursor = 1
+            latest = self.server.api.task_detail(task_id)
+            if latest is None:
+                return
+            detail = latest
+            if detail["state"] in TERMINAL_TASKS:
+                run = self.server.api.run_public(task_id)
+                if run is not None and not run["finished"]:
+                    deadline = time.monotonic() + 2.0
+                    while time.monotonic() < deadline and not self.server.closed.is_set():
+                        time.sleep(0.02)
+                        run = self.server.api.run_public(task_id)
+                        if run is None or run["finished"]:
+                            break
+                    detail = self.server.api.task_detail(task_id) or detail
+                # Drain any final state/verification events committed before
+                # the terminal snapshot was observed.
+                if db.db_path().exists():
+                    try:
+                        with db.connect(read_only=True) as conn:
+                            tail = db.get_entity_events(conn, "task", task_id,
+                                                        after_id=cursor, limit=500)
+                    except (OSError, ValueError, FileNotFoundError):
+                        tail = []
+                    for event in tail:
+                        cursor = max(cursor, event["seq"])
+                        if not self._sse_event(
+                            "task",
+                            {"version": 1, "type": "task", **event, "task_id": task_id},
+                            event_id=event["seq"],
+                        ):
+                            return
+                self._sse_event(
+                    "task_complete",
+                    {"version": 1, "type": "task_complete", "task_id": task_id,
+                     "task": detail},
+                    event_id=cursor,
+                )
+                return
+            if time.monotonic() - keepalive >= 10:
+                if not self._sse_raw(": keepalive\n\n"):
+                    return
+                keepalive = time.monotonic()
+            self.server.closed.wait(0.1)
+
+    def _stream_workflow(self, workflow_id):
+        row = self.server.api.workflow_detail(workflow_id)
+        self._sse_headers()
+        if not self._sse_raw(": connected\n\n"):
+            return
+        last = None
+        sequence = 0
+        keepalive = time.monotonic()
+        while not self.server.closed.is_set():
+            try:
+                row = self.server.api.workflow_detail(workflow_id)
+            except SessionError:
+                return
+            snapshot = json.dumps(row, sort_keys=True)
+            if snapshot != last:
+                last = snapshot
+                sequence += 1
+                if not self._sse_event(
+                    "workflow",
+                    {"version": 1, "type": "workflow", "workflow_id": workflow_id,
+                     "workflow": row},
+                    event_id=sequence,
+                ):
+                    return
+            if row["state"] not in checkpoints.ACTIVE:
+                self._sse_event(
+                    "workflow_complete",
+                    {"version": 1, "type": "workflow_complete", "workflow_id": workflow_id,
+                     "state": row["state"]},
+                    event_id=sequence,
+                )
+                return
+            if time.monotonic() - keepalive >= 10:
+                if not self._sse_raw(": keepalive\n\n"):
+                    return
+                keepalive = time.monotonic()
+            self.server.closed.wait(0.25)
+
+    def _stream_tool_run(self, run_id):
+        try:
+            run = self.server.tools.get_run(run_id)
+        except SessionError:
+            raise
+        self._sse_headers()
+        if not self._sse_raw(": connected\n\n"):
+            return
+        cursor = 0
+        keepalive = time.monotonic()
+        while not self.server.closed.is_set():
+            try:
+                events = self.server.tools.run_events(run_id, cursor)
+            except SessionError:
+                return
+            for event in events:
+                cursor = max(cursor, event["seq"])
+                if not self._sse_event("tool", {"version": 1, "type": "tool", **event,
+                                                "run_id": run_id}, event_id=event["seq"]):
+                    return
+            try:
+                run = self.server.tools.get_run(run_id)
+            except SessionError:
+                return
+            if run["state"] in ("succeeded", "failed", "cancelled", "timed_out", "denied"):
+                if not self._sse_event("tool_complete", {"version": 1, "run": run},
+                                       event_id=run.get("seq")):
+                    return
+                return
+            if time.monotonic() - keepalive >= 10:
+                if not self._sse_raw(": keepalive\n\n"):
+                    return
+                keepalive = time.monotonic()
+            self.server.closed.wait(0.1)
+
+    def _route(self, method):
+        try:
+            self._check_host()
+            parsed = urlsplit(self.path)
+            if parsed.scheme or parsed.netloc or parsed.query or parsed.fragment or self.path != parsed.path:
+                raise SessionError(400, "Invalid request path.")
+            path = parsed.path
+            if method in ("GET", "HEAD") and path in ASSETS:
+                name, content_type = ASSETS[path]
+                data = files("jarvis_hub").joinpath("dashboard_assets", name).read_bytes()
+                self._send(200, data, content_type)
+                return
+            if method not in ("GET", "HEAD", "POST", "DELETE"):
+                raise SessionError(405, "Method not allowed.")
+            self._check_auth()
+            if method == "GET":
+                if path == "/v1/events":
+                    self._stream_global()
+                    return
+                if match := re.fullmatch(r"/v1/tasks/(" + ID + ")/events", path):
+                    self._stream_task(match[1])
+                    return
+                if match := re.fullmatch(r"/v1/tools/runs/(" + ID + ")/events", path):
+                    self._stream_tool_run(match[1])
+                    return
+                if match := re.fullmatch(r"/v1/workflows/(" + ID + ")/events", path):
+                    self._stream_workflow(match[1])
+                    return
+            result = self._dispatch(method, path)
+            if result is None:
+                return
+            code, value = result
+            self._json(code, value)
+        except SessionError as exc:
+            self._json(exc.status, {"error": str(exc)})
+        except ValueError:
+            self._json(400, {"error": "Invalid request or unavailable configuration."})
+        except (OSError, RuntimeError):
+            self._json(503, {"error": "Local service unavailable."})
+        except Exception:
+            self._json(500, {"error": "Unable to process the request."})
+
+    def do_GET(self):
+        self._route("GET")
+
+    def do_HEAD(self):
+        self._route("HEAD")
+
+    def do_POST(self):
+        self._route("POST")
+
+    def do_DELETE(self):
+        self._route("DELETE")
+
+    def do_PUT(self):
+        self._route("PUT")
+
+    def do_PATCH(self):
+        self._route("PATCH")
+
+    def do_OPTIONS(self):
+        self._route("OPTIONS")
+
+
+def register(sub):
+    p = sub.add_parser("dashboard", help="start the authenticated local dashboard and API")
+    p.add_argument("--port", type=int, default=8765, help="loopback port (default 8765; 0 = auto)")
+
+
+def command(args: argparse.Namespace):
+    if not 0 <= args.port <= 65535:
+        print("Invalid dashboard port.")
+        return 2
+    try:
+        server = DashboardServer(args.port)
+    except OSError:
+        print("Cannot bind the dashboard port. Choose another port.")
+        return 1
+    discovery = _discovery_path()
+    try:
+        discovery.parent.mkdir(parents=True, exist_ok=True)
+        discovery.write_text(json.dumps({"origin": server.origin, "port": server.server_port,
+                                        "token": server.token}, separators=(",", ":")), encoding="utf-8")
+        try:
+            discovery.chmod(0o600)
+        except OSError:
+            pass
+    except OSError:
+        pass
+    with server:
+        print("Jarvis dashboard and local API — open this private URL in your browser:", flush=True)
+        print(f"{server.origin}/#token={server.token}", flush=True)
+        print("Keep the URL private. Ctrl+C stops the service and clears its sessions.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    try:
+        discovery.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return 0

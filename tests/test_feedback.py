@@ -5,6 +5,10 @@ import pytest
 from jarvis_hub.cli import main
 from jarvis_hub.mcp_server import call_tool
 from jarvis_hub.router import recommend
+from jarvis_hub.profiles import load_profiles
+
+# Restrict to the two providers under test so new providers don't interfere.
+_PROFILES = {k: v for k, v in load_profiles().items() if k in ("freebuff", "claude_code_fcc")}
 
 READY = {"freebuff": lambda: True, "claude_code_fcc": lambda: True}
 
@@ -41,8 +45,8 @@ def test_repeated_choices_can_change_a_close_ranking():
     for _ in range(10):
         assert record() == 0
         assert record(outcome="unhelpful", platform="claude_code_fcc") == 0
-    assert recommend("implement code", probes=READY).best.profile.id == "freebuff"
-    assert 85 < score().score <= 95
+    assert recommend("implement code", probes=READY, profiles=_PROFILES).best.profile.id == "freebuff"
+    assert 85 < score(profiles=_PROFILES).score <= 95
 
 
 def test_unavailable_and_sensitive_scores_stay_unchanged():

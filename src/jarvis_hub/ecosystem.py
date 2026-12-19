@@ -29,7 +29,7 @@ MAX_RESPONSE = 1024 * 1024
 
 COMMANDS = (
     "agents", "models", "tasks", "workflows", "projects", "history", "review",
-    "status", "doctor", "settings", "services", "logs", "help",
+    "status", "doctor", "settings", "services", "logs", "research", "memory", "help",
 )
 
 # Lean toolset for the native OpenJarvis chat. All other Ecosystem tools remain
@@ -56,6 +56,65 @@ def _probe_cache_seconds() -> float:
         return max(0.0, min(60.0, float(raw)))
     except ValueError:
         return 5.0
+
+
+def provider_state(pid: str) -> Dict[str, Any]:
+    """Return the six-state breakdown for a provider.
+
+    States: installed, configured, reachable, authenticated, execution_tested, unavailable.
+    Each is a boolean or None (unknown/not applicable).
+    """
+    provider = PROVIDERS.get(pid)
+    profile = DEFAULT_PROFILES.get(pid)
+    if provider is None or profile is None:
+        return {"installed": None, "configured": None, "reachable": None,
+                "authenticated": None, "execution_tested": None, "unavailable": True}
+    automation, interactive = _provider_ready(pid)
+    # installed: binary or package present
+    installed = automation is not None or interactive is not None
+    # configured: required env/config present
+    configured = None
+    if pid == "freebuff":
+        configured = bool(os.environ.get("CODEBUFF_API_KEY"))
+    elif pid == "codex":
+        configured = bool(os.environ.get("OPENAI_API_KEY"))
+    elif pid == "ollama":
+        configured = True  # uses local config
+    elif pid in ("antigravity", "agi_omega", "claude_website", "web_ai"):
+        configured = automation is True
+    else:
+        configured = automation is True
+    # reachable: service/endpoint reachable
+    reachable = automation is True
+    # authenticated: credentials valid (best-effort)
+    authenticated = None
+    if pid == "freebuff":
+        authenticated = bool(os.environ.get("CODEBUFF_API_KEY"))
+    elif pid == "codex":
+        authenticated = bool(os.environ.get("OPENAI_API_KEY"))
+    elif pid in ("ollama",):
+        authenticated = True
+    else:
+        authenticated = automation is True
+    # execution_tested: has a real task succeeded (tracked via metrics)
+    execution_tested = False
+    try:
+        from jarvis_hub import metrics
+        snap = metrics.snapshot()
+        rel = snap.get("reliability", {}).get(pid, {})
+        execution_tested = rel.get("successes", 0) > 0
+    except Exception:
+        execution_tested = False
+    # unavailable: not reachable and not interactive
+    unavailable = not (automation or interactive)
+    return {
+        "installed": installed,
+        "configured": configured,
+        "reachable": reachable,
+        "authenticated": authenticated,
+        "execution_tested": execution_tested,
+        "unavailable": unavailable,
+    }
 
 
 def _provider_ready(pid: str) -> Tuple[Optional[bool], Optional[bool]]:
@@ -90,8 +149,8 @@ def _ready_label(automation: Optional[bool], interactive: Optional[bool], mode: 
     if mode == "handoff" or automation is None:
         return "manual handoff" if mode == "handoff" else "not detected"
     if automation is True:
-        if pid == "claude_code_fcc":
-            # Proxy health does not prove model or inference compatibility.
+        if pid in ("claude_code_fcc", "codex"):
+            # Proxy/package health does not prove model or inference compatibility.
             return "reachable (unverified)"
         return "ready"
     if interactive is True:
@@ -112,6 +171,27 @@ def _provider_status_detail(pid: str, status: str) -> str:
             return f"Automated Freebuff cannot run safely: {detail}. Update Node, install @codebuff/sdk and set CODEBUFF_API_KEY."
         if status == "CLI only":
             return "Interactive Freebuff CLI found; automated launch needs Node >= 18, @codebuff/sdk and CODEBUFF_API_KEY."
+    if pid == "ollama":
+        if status == "not detected":
+            return "Ollama: engine not running or not configured. Start with `jarvis-hub up --only ollama`."
+        if status == "reachable": return "Ollama engine is reachable."
+    if pid == "codex":
+        if status == "reachable (unverified)":
+            return "OpenAI Codex: package and key present; real inference not verified. Run one small codex task to confirm."
+        if status == "not detected":
+            return "OpenAI Codex: OPENAI_API_KEY not set or openai package not installed. Set OPENAI_API_KEY."
+    if pid == "antigravity":
+        if status == "not detected":
+            return "Antigravity: DAG scheduler binary not installed. Run `jarvis-hub antigravity` on experiment branch."
+    if pid == "claude_website":
+        if status == "not detected":
+            return "Claude Website: network unavailable. Open https://claude.ai/chat manually."
+    if pid == "web_ai":
+        if status == "not detected":
+            return "Web AI: no proxy/API key configured. Set WEB_AI_PROXY or ANTHROPIC_API_KEY."
+    if pid == "agi_omega":
+        if status == "not detected":
+            return "AGI Omega: binary not installed. Manual handoff only."
     return ""
 
 
@@ -485,6 +565,151 @@ def _cmd_models(args: List[str]) -> Dict[str, Any]:
     return _result("Usage: /models [use <id>|auto]", ok=False)
 
 
+def _cmd_research(args: List[str]) -> Dict[str, Any]:
+    """Run source-grounded research on a query."""
+    from jarvis_hub import preferences
+
+    # Parse query from args or ask for one
+    if not args:
+        # Ask the user for a query
+        return _result("Usage: /research <question>\n\n"
+                       "Example: /research What is quantum computing?",
+                       ok=False)
+    query = " ".join(args)
+
+    # Make sure it ends with a question mark or is a statement
+    if not query.endswith("?"):
+        query += "?"
+
+    # Research is always needed for structured questions
+    from jarvis_hub.research import research, needs_research
+    if not needs_research(query):
+        return _result(f"This doesn't require source research: {query}", ok=False)
+
+    # Run research
+    result = research(query)
+
+    # Format the answer
+    answer = result.answer
+
+    # Also show brief summary in structured form
+    structured = {
+        "query": result.query,
+        "needs_research": result.needs_research,
+        "total_sources": result.total_sources,
+        "verified_sources": result.verified_sources,
+        "answer_length": len(answer),
+        "citations_count": len(result.citations),
+        "evidence_count": len(result.evidence),
+        "contradictions": len(result.contradictions),
+        "unresolved": len(result.unresolved_uncertainties),
+        "answer_preview": answer[:500] if answer else "",
+    }
+
+    return _result(answer, structured=structured)
+
+
+def _cmd_memory(args: List[str]) -> Dict[str, Any]:
+    """Manage persistent memory."""
+    from jarvis_hub import memory
+
+    if not args:
+        return _result(
+            "Usage: /memory [list|save <text>|delete <id>|export|context <task>]\n"
+            "  /memory list [global|project <name>]\n"
+            "  /memory save <text> [global|project <name>] [category <cat>]\n"
+            "  /memory delete <id>\n"
+            "  /memory export\n"
+            "  /memory context <task> [project <name>]",
+            ok=False,
+        )
+
+    action = args[0].lower()
+
+    if action == "list":
+        scope = None
+        project = None
+        if len(args) >= 2:
+            if args[1] == "global":
+                scope = "global"
+            elif args[1] == "project" and len(args) >= 3:
+                scope = "project"
+                project = args[2]
+        entries = memory.retrieve_memories(scope=scope, project=project, limit=50)
+        if not entries:
+            return _result("No memories found.")
+        lines = [f"Memories ({len(entries)}):"]
+        for e in entries:
+            scope_str = f"[{e.scope}]"
+            proj_str = f" ({e.project})" if e.project else ""
+            lines.append(f"  {e.memory_id}  {scope_str}{proj_str}  {e.category}: {e.content[:80]}")
+        return _result("\n".join(lines), structured={"count": len(entries)})
+
+    if action == "save":
+        if len(args) < 2:
+            return _result("Usage: /memory save <text> [global|project <name>] [category <cat>]", ok=False)
+        # Parse text and options
+        text_parts = []
+        scope = "global"
+        project = None
+        category = "fact"
+        i = 1
+        while i < len(args):
+            if args[i] == "global":
+                scope = "global"
+                i += 1
+            elif args[i] == "project" and i + 1 < len(args):
+                scope = "project"
+                project = args[i + 1]
+                i += 2
+            elif args[i] == "category" and i + 1 < len(args):
+                category = args[i + 1]
+                i += 2
+            else:
+                text_parts.append(args[i])
+                i += 1
+        text = " ".join(text_parts)
+        if not text:
+            return _result("Provide text to save.", ok=False)
+        try:
+            entry = memory.save_memory(
+                text, scope=scope, project=project, category=category, source="user",
+            )
+            return _result(f"Saved memory {entry.memory_id}: {entry.content}")
+        except (ValueError, OSError) as exc:
+            return _result(str(exc), ok=False)
+
+    if action == "delete":
+        if len(args) < 2:
+            return _result("Usage: /memory delete <id>", ok=False)
+        if memory.delete_memory(args[1]):
+            return _result(f"Deleted memory {args[1]}.")
+        return _result(f"Memory not found: {args[1]}", ok=False)
+
+    if action == "export":
+        data = memory.export_memories()
+        return _result(json.dumps(data, indent=2), structured={"count": len(data)})
+
+    if action == "context":
+        if len(args) < 2:
+            return _result("Usage: /memory context <task> [project <name>]", ok=False)
+        task_parts = []
+        project = None
+        i = 1
+        while i < len(args):
+            if args[i] == "project" and i + 1 < len(args):
+                project = args[i + 1]
+                i += 2
+            else:
+                task_parts.append(args[i])
+                i += 1
+        task = " ".join(task_parts)
+        ctx = memory.get_context_for_task(task, project=project, authorized_for_disclosure=True)
+        return _result(ctx if ctx else "No relevant memories found.")
+
+    return _result(f"Unknown memory action: {action}. Use /memory for help.", ok=False)
+
+
 def _cmd_tasks(args: List[str]) -> Dict[str, Any]:
     foreground, background = _task_lists()
     if not args or args[0] == "list":
@@ -678,7 +903,9 @@ def commands_help() -> str:
             "  /doctor                                 diagnostics\n"
             "  /settings [show|set provider|model|workspace <value>|reset]\n"
             "  /services [status|up <names>|down <names>]\n"
-            "  /logs [<task-id>]                       execution events for a task")
+            "  /logs [<task-id>]                       execution events for a task\n"
+            "  /research <question>              source-grounded research with citations\n"
+            "  /memory [list|save|delete|export|context]  persistent memory management")
 
 
 def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
@@ -722,6 +949,10 @@ def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
             return _cmd_services(args)
         if name == "logs":
             return _cmd_logs(args)
+        if name == "research":
+            return _cmd_research(args)
+        if name == "memory":
+            return _cmd_memory(args)
     except (ValueError, OSError) as exc:
         return _result(str(exc), ok=False)
     return _result(f"Unknown command: {raw}. Use /help for the command list.", ok=False)
@@ -892,4 +1123,4 @@ def overview() -> str:
     return "\n".join(lines)
 
 
-__all__ = ["CHAT_TOOLS", "COMMANDS", "agent_status", "commands_help", "models_info", "overview", "run_command"]
+__all__ = ["CHAT_TOOLS", "COMMANDS", "agent_status", "commands_help", "models_info", "overview", "run_command", "provider_state"]

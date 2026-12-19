@@ -210,6 +210,188 @@ def _fcc_ready(which: Lookup) -> bool:
 
 # Only reviewed, in-package code supplies a planner. Never load commands from
 # routing overrides, provider responses or model-generated task descriptions.
+
+
+def _ollama_ready(which: Lookup) -> Optional[bool]:
+    """Ollama is ready when the local engine is reachable and configured."""
+    try:
+        import urllib.request
+        from jarvis_hub import ecosystem
+        cfg = ecosystem._openjarvis_config()
+        if cfg.get("engine") != "ollama":
+            return False
+        host = cfg.get("host", "http://localhost:11434")
+        url = host.rstrip("/") + "/api/tags"
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def _ollama_plan(task: str, cwd: str) -> LaunchPlan:
+    model = _selected_model() or "qwen3.5:4b"
+    return LaunchPlan(
+        "ollama", "headless", argv=["jarvis", "ask", "-m", model, *_prompt(task)], cwd=cwd,
+        instructions=f"Runs the task through Ollama model {model} on the local engine. "
+                      "Ensure the Ollama service is running (jarvis-hub up --only ollama).",
+    )
+
+
+def _codex_ready(which: Lookup) -> Optional[bool]:
+    """OpenAI Codex is ready when the openai package is installed and key is set."""
+    import os
+    key = os.environ.get("OPENAI_API_KEY")
+    if not key:
+        return False
+    try:
+        import openai  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _codex_plan(task: str, cwd: str) -> LaunchPlan:
+    model = _selected_model() or "codex-mini-latest"
+    return LaunchPlan(
+        "codex", "headless", argv=["codex", "exec", *_prompt(task)], cwd=cwd, verified=False,
+        env_extra={k: os.environ[k] for k in ("OPENAI_API_KEY",) if k in os.environ},
+        instructions=(f"Runs OpenAI Codex via the `codex` CLI with model {model}. "
+                      "Requires OPENAI_API_KEY set in the environment."),
+    )
+
+
+def _antigravity_ready(which: Lookup) -> Optional[bool]:
+    """Antigravity is available when the DAG scheduler binary is installed."""
+    return which("antigravity")
+
+
+def _antigravity_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "antigravity", "handoff", cwd=cwd,
+        instructions=("Antigravity DAG scheduler: a separate experiment branch. "
+                      "Run `jarvis-hub antigravity` for the experiment workflow, "
+                      "or use the manual handoff."),
+    )
+
+
+def _claude_website_ready(which: Lookup) -> Optional[bool]:
+    """Claude website is reachable when the network path is available."""
+    import subprocess
+    try:
+        result = subprocess.run(
+            ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "https://claude.ai/"],
+            capture_output=True, timeout=3,
+        )
+        return result.returncode == 0 and (result.stdout or b"").startswith(b"2")
+    except Exception:
+        return False
+
+
+def _claude_website_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "claude_website", "handoff", cwd=cwd,
+        instructions=("Claude website (anthropic.com). No inbound API from Jarvis. "
+                      "Open https://claude.ai/chat manually and paste the task."),
+    )
+
+
+def _web_ai_ready(which: Lookup) -> Optional[bool]:
+    """Generic web AI is configured when a proxy or API key is set."""
+    import os
+    return bool(os.environ.get("WEB_AI_PROXY") or os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def _web_ai_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "web_ai", "handoff", cwd=cwd,
+        instructions=("Web AI assistant: configured via WEB_AI_PROXY or ANTHROPIC_API_KEY env var. "
+                      "No automatic launch; use manual handoff."),
+    )
+
+
+import hashlib
+import stat
+from pathlib import Path
+
+
+def _omega_config() -> tuple[str, str, str] | None:
+    """Do not discover/specify agents from a task or the current workspace."""
+    raw = [os.environ.get(name, "") for name in
+           ("JARVIS_HUB_OMEGA_BINARY", "JARVIS_HUB_OMEGA_SPEC")]
+    if not all(os.path.isabs(path) for path in raw):
+        return None
+    try:
+        binary, spec = [Path(path).resolve(strict=True) for path in raw]
+        identities = []
+        for path in (binary, spec):
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
+                return None
+            identities.append((str(path), info.st_dev, info.st_ino, info.st_size,
+                               info.st_mtime_ns, info.st_ctime_ns))
+        if not os.access(binary, os.X_OK) or spec.suffix != ".json":
+            return None
+        with spec.open("rb") as stream:
+            content = stream.read(1024 * 1024 + 1)
+        if len(content) > 1024 * 1024 or not isinstance(json.loads(content), dict):
+            return None
+        fingerprint = hashlib.sha256(json.dumps([identities, hashlib.sha256(content).hexdigest()]).encode()).hexdigest()
+        return str(binary), str(spec), fingerprint
+    except (OSError, ValueError, RecursionError, RuntimeError):
+        return None
+
+
+def _omega_ready(which: Lookup) -> bool:
+    config = _omega_config()
+    return bool(config and which(config[0]))
+
+
+OMEGA_SETUP = ("Optional, explicit-only Omega provider. Set JARVIS_HUB_OMEGA_BINARY and "
+               "JARVIS_HUB_OMEGA_SPEC to trusted absolute file paths after configuring Omega. "
+               "Model connectivity and CLI compatibility are not verified by this check.")
+
+
+def _omega_plan(task: str, cwd: str) -> LaunchPlan:
+    config = _omega_config()
+    note = OMEGA_SETUP
+    from jarvis_hub.router import analyze_task
+    if not config or not task.strip() or task.startswith("-") or "\x00" in task or analyze_task(task).sensitive:
+        return LaunchPlan("omega", "headless", cwd=cwd, verified=False,
+                          instructions=note + " Requires non-sensitive, non-option-like input.")
+    binary, spec, fingerprint = config
+    return LaunchPlan("omega", "headless",
+                      argv=[binary, "run", "--spec", spec, "--input", task, "--no-route-policy"],
+                      cwd=cwd, verified=False, config_fingerprint=fingerprint,
+                      instructions="Runs a trusted Omega agent spec in the selected workspace. "
+                                   "Foreground only; no queue, MCP config, or automatic retry. "
+                                   "The external agent is not sandboxed.")
+
+
+def omega_plan_current(plan: LaunchPlan) -> bool:
+    """Recheck local operator configuration after approval, just before launch."""
+    argv = plan.argv
+    if not argv or len(argv) != 7:
+        return False
+    current = _omega_plan(argv[5], plan.cwd or os.getcwd())
+    return (current.argv == argv and current.config_fingerprint is not None
+            and current.config_fingerprint == plan.config_fingerprint
+            and not plan.env_extra and plan.stdin is None)
+
+
+def _agi_omega_ready(which: Lookup) -> Optional[bool]:
+    """AGI Omega is available when the experimental binary is installed."""
+    return which("agi_omega")
+
+
+def _agi_omega_plan(task: str, cwd: str) -> LaunchPlan:
+    return LaunchPlan(
+        "agi_omega", "handoff", cwd=cwd,
+        instructions=("AGI Omega: experimental AGI orchestration layer. "
+                      "Manual handoff only; no automated launch from Jarvis."),
+    )
+
+
 PROVIDERS = MappingProxyType({p.id: p for p in (
     Provider("openjarvis", "headless", _openjarvis_plan, lambda which: which("jarvis"),
              background=os.name == "posix" and hasattr(os, "waitid") and hasattr(os, "WNOWAIT")),
@@ -217,6 +399,13 @@ PROVIDERS = MappingProxyType({p.id: p for p in (
     Provider("freebuff", "sdk", _freebuff_plan, sdk_ready, interactive_cli="freebuff"),
     Provider("desktop_assistant", "handoff", _doit_plan, lambda which: None),
     Provider("review", "headless", _review_plan, _review_ready, review=True),
+    Provider("ollama", "headless", _ollama_plan, _ollama_ready),
+    Provider("codex", "headless", _codex_plan, _codex_ready),
+    Provider("antigravity", "handoff", _antigravity_plan, _antigravity_ready),
+    Provider("claude_website", "handoff", _claude_website_plan, _claude_website_ready),
+    Provider("web_ai", "handoff", _web_ai_plan, _web_ai_ready),
+    Provider("omega", "headless", _omega_plan, _omega_ready),
+    Provider("agi_omega", "handoff", _agi_omega_plan, _agi_omega_ready),
 )})
 
 

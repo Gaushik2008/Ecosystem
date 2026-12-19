@@ -1,0 +1,172 @@
+"""Ephemeral shared sessions. No launch authority, disk persistence or replay."""
+from __future__ import annotations
+
+import copy
+import threading
+import uuid
+from datetime import datetime, timezone
+
+from jarvis_hub import dashboard_chat, planner
+
+MAX_SESSIONS = 16
+MAX_TURNS = 12
+
+
+class SessionError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Sessions:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._sessions = {}
+        self._active = None
+        self._stop = None
+        self._closed = False
+        self._active_tasks = set()
+
+    def mark_task(self, task_id, active):
+        with self._lock:
+            if active:
+                self._active_tasks.add(task_id)
+            else:
+                self._active_tasks.discard(task_id)
+
+    def create(self):
+        with self._lock:
+            if self._closed or len(self._sessions) >= MAX_SESSIONS:
+                raise SessionError(409, "Session limit reached. Delete an inactive session.")
+            sid = str(uuid.uuid4())
+            self._sessions[sid] = {"id": sid, "created_at": _now(), "turns": [], "task_ids": []}
+            return copy.deepcopy(self._sessions[sid])
+
+    def _get(self, sid):
+        if sid not in self._sessions:
+            raise SessionError(404, "Session not found.")
+        return self._sessions[sid]
+
+    def list(self):
+        with self._lock:
+            return [{"id": row["id"], "created_at": row["created_at"],
+                     "turn_count": len(row["turns"]), "task_count": len(row["task_ids"]),
+                     "title": " ".join(row["turns"][0]["input"].split())[:80] if row["turns"] else "New conversation",
+                     "state": row["turns"][-1]["state"] if row["turns"] else "idle"}
+                    for row in reversed(list(self._sessions.values()))]
+
+    def get(self, sid):
+        with self._lock:
+            return copy.deepcopy(self._get(sid))
+
+    def has(self, sid):
+        with self._lock:
+            return sid in self._sessions and not self._closed
+
+    def attach_task(self, sid, task_id):
+        if str(uuid.UUID(task_id)) != task_id:
+            raise SessionError(400, "Invalid task identifier.")
+        with self._lock:
+            row = self._get(sid)
+            if task_id not in row["task_ids"]:
+                row["task_ids"].append(task_id)
+            return copy.deepcopy(row)
+
+    def delete(self, sid):
+        with self._lock:
+            row = self._get(sid)
+            if self._active == sid:
+                raise SessionError(409, "Stop and wait for the active request before deleting.")
+            if any(task_id in self._active_tasks for task_id in row["task_ids"]):
+                raise SessionError(409, "Stop or wait for linked tasks before deleting.")
+            del self._sessions[sid]
+
+    def stop(self, sid, turn_id):
+        with self._lock:
+            row = self._get(sid)
+            if self._active != sid or row["turns"][-1]["id"] != turn_id:
+                raise SessionError(409, "This request is no longer active.")
+            self._stop.set()
+            row["turns"][-1]["state"] = "stopping"
+            return copy.deepcopy(row)
+
+    def submit(self, sid, text, mode):
+        if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
+                or any(not c.isprintable() and c not in "\n\t" for c in text)
+                or mode not in ("chat", "plan")):
+            raise SessionError(400, "Enter 1–4096 characters and choose chat or plan.")
+        text = text.strip()
+        # Preview plans are synchronous, deterministic and cannot launch.
+        preview = None
+        if mode == "plan":
+            try:
+                preview = planner.plan(" ".join(text.split()))
+            except ValueError as exc:
+                raise SessionError(400, str(exc)) from None
+        with self._lock:
+            row = self._get(sid)
+            if self._closed or self._active == sid or (mode == "chat" and self._active is not None):
+                raise SessionError(409, "A local model request is already active.")
+            if len(row["turns"]) >= MAX_TURNS:
+                raise SessionError(409, "Conversation limit reached. Start a new session.")
+            turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
+                    "state": "succeeded" if preview is not None else "running",
+                    "created_at": _now(), "output": "", "error": None, "model": None}
+            if preview is not None:
+                turn["plan"] = preview
+                row["turns"].append(turn)
+                return copy.deepcopy(row)
+            context = []
+            remaining = dashboard_chat.MAX_CONTEXT - len(text)
+            for old in reversed(row["turns"]):
+                if old["mode"] != "chat" or old["state"] != "succeeded":
+                    continue
+                cost = len(old["input"]) + len(old["output"])
+                if cost > remaining:
+                    break
+                remaining -= cost
+                context[0:0] = [{"role": "user", "content": old["input"]},
+                                {"role": "assistant", "content": old["output"]}]
+            context.append({"role": "user", "content": text})
+            row["turns"].append(turn)
+            stop = threading.Event()
+            self._stop = stop
+            self._active = sid
+            try:
+                threading.Thread(target=self._run, args=(turn, context, stop), daemon=True).start()
+            except RuntimeError:
+                row["turns"].pop()
+                self._active = self._stop = None
+                raise SessionError(503, "Unable to start the local model request.") from None
+            return copy.deepcopy(row)
+
+    def _run(self, turn, context, stop):
+        def emit(piece):
+            with self._lock:
+                if not stop.is_set():
+                    turn["output"] += piece
+
+        model = None
+        error = None
+        try:
+            model = dashboard_chat.stream_reply(context, emit, stop)
+        except Exception:
+            # Do not reflect arbitrary upstream error strings, URLs or prompt
+            # fragments to clients. The model/settings page offers diagnostics.
+            error = "Local response failed. Check the Ollama service and selected model."
+        finally:
+            with self._lock:
+                turn["model"] = model
+                turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
+                turn["error"] = None if stop.is_set() else error
+                self._active = self._stop = None
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            if self._stop is not None:
+                self._stop.set()

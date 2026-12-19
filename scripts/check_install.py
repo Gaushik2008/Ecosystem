@@ -52,6 +52,12 @@ def check(wheel: Path, home: Path):
             "workflow_status", "task_list", "ecosystem_command", "service_status",
             "service_up", "service_down"} <= {tool["name"] for tool in tools}
     assert "Ecosystem commands" in run(hub, "command", "/help")
+    assert "--port" in run(hub, "dashboard", "--help")
+    assert run(python, "-c", "from importlib.resources import files; "
+               "print(all(files('jarvis_hub').joinpath('dashboard_assets', n).is_file() "
+               "for n in ('index.html', 'style.css', 'app.js')))") == "True"
+    assert run(python, "-c", "from importlib.resources import files; "
+               "print(files('jarvis_hub').joinpath('runners', 'doit', 'client.mjs').is_file())") == "True"
     openjarvis_cfg = home / "openjarvis" / "config.toml"
     openjarvis_cfg.parent.mkdir()
     openjarvis_cfg.write_text('[agent]\ndefault_agent = "simple"\n', encoding="utf-8")

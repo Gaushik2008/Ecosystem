@@ -58,13 +58,15 @@ def _dispatch(task_id, plan, timeout, deadline, guard, retries):
 
 def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require_output=False,
                 before_run=None, deadline=None, guard=None, retries=0,
-                fallback_providers=(), retry_budget=0):
+                fallback_providers=(), retry_budget=0, task_id=None, started=None):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
                 [plan.mode, plan.stdin, plan.env_extra, timeout, plan.expected_artifact])
 
-    with tasks.foreground(*parameters()) as (task_id, digest):
+    with tasks.foreground(*parameters(), task_id=task_id) as (task_id, digest):
         tasks.transition(task_id, "awaiting_approval")
+        if started is not None:
+            started()
         try:
             if not yes:
                 print("Run this now? [y/N] ", end="", file=sys.stderr, flush=True)
@@ -147,9 +149,10 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard
     checkpoints.register(sub)
     planner.register(sub)
+    dashboard.register(sub)
     r = sub.add_parser("recommend", help="rank platforms for a task (read-only)")
     r.add_argument("task")
     r.add_argument("--top", type=int, default=3)
@@ -252,6 +255,8 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "dashboard":
+        return dashboard.command(a)
     if a.cmd == "metrics":
         from jarvis_hub.metrics import render as render_metrics, snapshot
         try:
