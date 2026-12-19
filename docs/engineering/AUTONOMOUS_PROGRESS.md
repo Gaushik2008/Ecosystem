@@ -333,4 +333,8 @@ Local verification on this Linux host: full Python suite **512 passed**, Node 22
 adapter tests **6/6 passed** (Node 12 lacks `--test`), `compileall`, wheel build
 and isolated `scripts/check_install.py` smoke passed, `git diff --check` clean.
 Live overview produced real workspace, Git branch, provider, model and count
-rows. Hosted GitHub Actions status is recorded in the final delivery report.
+rows. Hosted GitHub Actions: both PR runs passed all 10 checks (Python 3.10–3.12,
+node-adapter, portable Windows and macOS checkpoints): pull_request run
+[50415475410](https://github.com/Gaushik2008/Ecosystem/actions/runs/50415475410)
+and push run
+[50415469502](https://github.com/Gaushik2008/Ecosystem/actions/runs/50415469502).
