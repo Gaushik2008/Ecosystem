@@ -3,7 +3,7 @@
 **One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
 
 
-**Release verification (19 December 2026):** 509 Python tests and 6 Node adapter tests passed on the repository owner's Linux laptop against the integrated OpenJarvis candidate. The native launcher, deterministic slash commands, policy-bound orchestration, artifact verification, preferences and MCP integration are included. Experimental worktree scheduling and model-review execution remain outside the enabled release boundary. See [consolidation and verification details](docs/engineering/SAFE_CONSOLIDATION_2026-12-19.md).
+**Release verification (20 December 2026):** 549 Python tests (3 skipped) and 6 Node adapter tests passed on the repository owner's Linux laptop against the integrated OpenJarvis candidate. The native launcher, deterministic slash commands, policy-bound orchestration, artifact verification, preferences and MCP integration are included. Experimental worktree scheduling and model-review execution remain outside the enabled release boundary. See [consolidation and verification details](docs/engineering/SAFE_CONSOLIDATION_2026-12-19.md).
 
 Platforms it knows about:
 
