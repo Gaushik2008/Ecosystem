@@ -372,3 +372,15 @@ def test_isolated_reviewer_cannot_be_foreground_fallback():
     from jarvis_hub import policy
     with pytest.raises(ValueError, match="fallback provider"):
         policy.scope({"fallback_providers": ["review"]}, [], 60)
+
+
+def test_selected_openjarvis_model_is_approved_and_bound(configured, capsys):
+    from jarvis_hub import preferences
+    args, path, policy, calls = configured
+    preferences.set_model("qwen3.5:4b")
+    approval = preview(args, capsys)
+    assert cli.main(args + ["--execute", "--approve-scope", approval]) == 0
+    assert calls == args[-2:]
+    preferences.set_model("other:1b")
+    assert cli.main(args + ["--execute", "--approve-scope", approval]) == 2
+    assert calls == args[-2:]

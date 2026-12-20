@@ -25,8 +25,11 @@ def _installed(name: str) -> bool:
 
 
 def sdk_ready(which: Lookup = _installed) -> bool:
-    return bool(which("node") and os.environ.get("CODEBUFF_API_KEY")
-                and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file())
+    if not (which("node") and os.environ.get("CODEBUFF_API_KEY")
+            and (RUNNER.parent / "node_modules/@codebuff/sdk/package.json").is_file()):
+        return False
+    # The pinned SDK needs Node >= 18; do not report readiness on an older node.
+    return bool(node_runtime().get("supported"))
 
 
 MIN_NODE_MAJOR = 18

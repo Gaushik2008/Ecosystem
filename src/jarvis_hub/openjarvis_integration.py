@@ -213,6 +213,9 @@ You are the conversational front door. Ecosystem tools route, execute, track and
 - /models use <id> switches the model for OpenJarvis launches. The engine list is live.
 - Service start or stop always needs explicit user approval. After the user agrees, call service_up or service_down
   with confirm=true. Never call them without asking.
+- Configuration and memory changes made through ecosystem_command (/settings set|reset, /projects add|use|remove,
+  /agents use|auto, /models use|auto, /memory save|delete) require confirm=true and JARVIS_HUB_ALLOW_RUN=1.
+  Ask the user for explicit approval first.
 - Report tool errors exactly as returned. If run is disabled, explain that JARVIS_HUB_ALLOW_RUN=1 is required.
 
 {{skill_examples}}{{tool_descriptions}}"""
@@ -223,6 +226,21 @@ def install(config_path: Optional[str] = None, *, force: bool = False) -> Dict[s
     home = path.parent
     text = _read_text(path)
     lines = text.splitlines()
+
+    # Validate prompt ownership before changing any file so a refused install
+    # leaves the existing OpenJarvis configuration untouched.
+    prompt_path = home / "agents" / "native_react" / "system_prompt.md"
+    unmanaged_prompt = False
+    if prompt_path.exists():
+        if not prompt_path.is_file():
+            raise ValueError(f"Prompt override at {prompt_path} is not a regular file.")
+        if MARKER not in prompt_path.read_text(encoding="utf-8", errors="replace"):
+            if not force:
+                raise ValueError(
+                    f"Existing prompt override at {prompt_path} is not managed by Ecosystem. "
+                    "Re-run with --force to back it up and replace it."
+                )
+            unmanaged_prompt = True
 
     server_raw = _get_section_value(lines, "tools.mcp", "servers")
     merge_error = None
@@ -261,16 +279,12 @@ def install(config_path: Optional[str] = None, *, force: bool = False) -> Dict[s
             os.chmod(backup, 0o600)
     _atomic_write(path, config_text, 0o600)
 
-    prompt_path = home / "agents" / "native_react" / "system_prompt.md"
-    if prompt_path.exists() and MARKER not in prompt_path.read_text(encoding="utf-8", errors="replace"):
-        if not force:
-            raise ValueError(
-                f"Existing prompt override at {prompt_path} is not managed by Ecosystem. "
-                "Re-run with --force to back it up and replace it."
-            )
+    if unmanaged_prompt:
         backup = prompt_path.with_name(prompt_path.name + ".pre-ecosystem.bak")
         if not backup.exists():
             shutil.copy2(prompt_path, backup)
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
     _atomic_write(prompt_path, prompt_text(), 0o600)
 
     return {

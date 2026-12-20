@@ -53,6 +53,7 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
 def test_sdk_and_interactive_readiness_are_distinct(tmp_path, monkeypatch):
     provider = PROVIDERS["freebuff"]
     monkeypatch.setattr(providers, "RUNNER", tmp_path / "index.mjs")
+    monkeypatch.setattr(providers, "node_runtime", lambda: {"supported": True})
     assert provider.available(lambda name: name == "freebuff", interactive=True)
     assert not provider.available(lambda name: True)
     monkeypatch.setenv("CODEBUFF_API_KEY", "synthetic")
@@ -62,6 +63,8 @@ def test_sdk_and_interactive_readiness_are_distinct(tmp_path, monkeypatch):
     package.write_text("{}")
     assert provider.available(lambda name: name == "node")
     assert not provider.available(lambda name: False)
+    monkeypatch.setattr(providers, "node_runtime", lambda: {"supported": False, "major": 12})
+    assert not provider.available(lambda name: name == "node")
 
 
 def test_fcc_requires_both_binaries_and_a_healthy_proxy(monkeypatch):
@@ -109,6 +112,7 @@ def test_manual_handoff_never_starts_a_process(pid, monkeypatch):
 def test_provider_round_trip_with_offline_process(pid, tmp_path, monkeypatch):
     monkeypatch.setenv("CODEBUFF_API_KEY", "synthetic")
     monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    monkeypatch.setattr(dispatch, "node_runtime", lambda: {"supported": True})
     task = "--untrusted $(text)"
     plan = build_plan(pid, task, str(tmp_path))
     # Replace only the executable with a local process that observes the contract.
@@ -178,3 +182,12 @@ def test_codex_detects_cli_not_python_sdk_and_does_not_claim_model(monkeypatch):
     plan = build_plan("codex", "Review tests")
     assert plan.argv == ["codex", "exec", "Review tests"]
     assert "qwen-local" not in plan.instructions and not plan.verified
+
+
+def test_freebuff_refuses_old_node_before_launch(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEBUFF_API_KEY", "synthetic")
+    monkeypatch.setattr(dispatch, "node_runtime", lambda: {"supported": False, "major": 12})
+    monkeypatch.setattr(dispatch.subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected launch"))
+    plan = build_plan("freebuff", "test", str(tmp_path))
+    result = run_plan(plan)
+    assert not result.ok and result.error_code == "provider_unavailable"

@@ -529,7 +529,13 @@ def test_claim_next_queued_task_skips_invalid_workspace(tmp_path):
     assert claimed_task["state"] == "claimed"
     assert payload["task"] == "valid task"
 
-    # Invalid tasks should remain queued
+    # Invalid workspace tasks become visibly blocked and lose their stored payload
     with db.connect() as conn:
         queued = conn.execute("SELECT id FROM tasks WHERE state='queued'").fetchall()
-        assert len(queued) == 2
+        assert queued == []
+        blocked = conn.execute(
+            "SELECT id, failure_class FROM tasks WHERE state='blocked' ORDER BY priority DESC"
+        ).fetchall()
+        assert [row["failure_class"] for row in blocked] == ["workspace_missing", "workspace_missing"]
+        payload_ids = {row["task_id"] for row in conn.execute("SELECT task_id FROM task_payloads").fetchall()}
+        assert valid_tid in payload_ids and len(payload_ids) == 1

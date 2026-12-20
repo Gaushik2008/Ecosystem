@@ -660,18 +660,35 @@ def claim_next_queued_task(
                 payload = in_memory_payloads[tid]
             if payload is None:
                 continue
+            ts = time.time()
+            iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
+            reason = None
+            cwd = None
             try:
-                cwd = Path(os.path.realpath(payload["cwd"]))
+                raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
+                if not isinstance(raw_cwd, str) or not raw_cwd:
+                    reason = "invalid_workspace"
+                else:
+                    cwd = Path(os.path.realpath(raw_cwd))
+                    if not cwd.is_dir():
+                        reason = "workspace_missing"
             except (OSError, ValueError):
-                # Skip tasks with invalid, deleted, or inaccessible workspace directories
-                continue
-            # Also skip if the workspace directory doesn't exist or isn't a directory
-            if not cwd.is_dir():
+                reason = "invalid_workspace"
+            if reason is not None:
+                # Make an unusable queued workspace visible instead of skipping
+                # it forever, and erase its stored payload like other terminal states.
+                cur = conn.execute(
+                    """UPDATE tasks SET state = 'blocked', failure_class = ?,
+                       updated_at = ?, updated_ts = ? WHERE id = ? AND state = 'queued'""",
+                    (reason, iso, ts, tid),
+                )
+                if cur.rowcount == 1:
+                    conn.execute("DELETE FROM task_payloads WHERE task_id = ?", (tid,))
+                    record_event(conn, "task", tid, "claim", state="blocked",
+                                 detail={"reason": reason}, now_ts=ts)
                 continue
             if any(cwd.is_relative_to(other) or other.is_relative_to(cwd) for other in busy_workspaces):
                 continue
-            ts = time.time()
-            iso = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds")
             cur = conn.execute(
                 """UPDATE tasks
                    SET state = 'claimed', worker_id = ?, updated_at = ?, updated_ts = ?

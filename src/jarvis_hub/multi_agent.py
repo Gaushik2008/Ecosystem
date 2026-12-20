@@ -337,36 +337,45 @@ def execute_collaboration(
     launch=None,
     cwd: str = ".",
 ) -> CollaborationResult:
-    """Execute a collaboration plan with bounded parallelism and cancellation."""
+    """Execute a collaboration plan only through a supplied verified launcher.
+
+    ``launch`` must be callable as ``launch(role_id, task_text, cwd)`` and return
+    an object or mapping with ``ok``, ``output`` and optional ``error_code`` (the
+    shape of ``dispatch.RunResult``). Without a launcher nothing runs and the
+    result is explicitly ``unsupported``.
+    """
     start_time = time.time()
     result = CollaborationResult(
         plan_id=plan.plan_id,
         goal=plan.goal,
         status="running",
     )
+    if launch is None or not callable(launch):
+        plan.status = "unsupported"
+        result.status = "unsupported"
+        result.subtask_results = plan.subtasks
+        result.total_duration_seconds = time.time() - start_time
+        result.synthesis = (
+            "Not executed: no verified provider launch adapter was supplied. "
+            "Use the policy-bound workflow or agency runner for real execution."
+        )
+        return result
 
-    # Track completed tasks and their results
     completed = set()
     results_map: Dict[str, str] = {}
     handoffs: List[Handoff] = []
-
-    # Determine execution order (topological)
     order = _topological_order(plan.subtasks)
 
-    # Execute subtasks
     for task in order:
         if time.time() - start_time > plan.budget_seconds:
             task.status = "cancelled"
             task.error = "Budget exceeded"
             continue
-
-        # Check dependencies
         if not all(dep in completed for dep in task.depends_on):
             task.status = "skipped"
             task.error = "Dependencies not met"
             continue
 
-        # Build context from completed dependencies
         context_parts = []
         for dep_id in task.depends_on:
             dep_task = next((t for t in plan.subtasks if t.task_id == dep_id), None)
@@ -374,50 +383,53 @@ def execute_collaboration(
                 context_parts.append(f"[{dep_task.role_id}]: {dep_task.result[:1000]}")
         context = "\n".join(context_parts)
 
-        # Create handoff from last completed dependency
         if task.depends_on:
             last_dep = task.depends_on[-1]
             last_task = next((t for t in plan.subtasks if t.task_id == last_dep), None)
             if last_task:
-                handoff = create_handoff(
+                handoffs.append(create_handoff(
                     from_role=last_task.role_id,
                     to_role=task.role_id,
                     task_summary=task.description,
                     context=context,
-                )
-                handoffs.append(handoff)
+                ))
 
-        # Execute the task
         task.status = "running"
         task.started_at = time.time()
         try:
-            # For now, record the task as succeeded with a summary
-            # In a full implementation, this would launch the actual agent
-            task.result = f"Completed: {task.description} (role: {task.role_id})"
+            outcome = launch(task.role_id, task.description, cwd)
+            if isinstance(outcome, dict):
+                ok = outcome.get("ok") is True
+                output = str(outcome.get("output") or "")
+                error = outcome.get("error_code")
+            else:
+                ok = getattr(outcome, "ok", False) is True
+                output = str(getattr(outcome, "output", "") or "")
+                error = getattr(outcome, "error_code", None)
+        except Exception as exc:  # noqa: BLE001 - surface the failure, do not hide it
+            ok, output, error = False, "", type(exc).__name__
+        task.completed_at = time.time()
+        if ok:
+            task.result = output[:4000] or "(no output)"
             task.status = "succeeded"
-            task.completed_at = time.time()
             completed.add(task.task_id)
             results_map[task.task_id] = task.result
-        except Exception as e:
+        else:
             task.status = "failed"
-            task.error = str(e)
-            task.completed_at = time.time()
+            task.error = str(error or "launcher reported failure")
 
-    # Final synthesis
     plan.status = "succeeded" if all(t.status == "succeeded" for t in plan.subtasks) else "failed"
+    plan.handoffs = handoffs
     result.status = plan.status
     result.subtask_results = plan.subtasks
     result.handoffs = handoffs
     result.total_duration_seconds = time.time() - start_time
-    result.agents_used = list(set(t.role_id for t in plan.subtasks))
+    result.agents_used = sorted(set(t.role_id for t in plan.subtasks))
     result.synthesis = _synthesize_results(plan, results_map)
-
-    # Review is advisory only
     result.review_advisory = (
         "Review output is advisory. All changes must pass deterministic verification "
         "before being considered complete."
     )
-
     return result
 
 

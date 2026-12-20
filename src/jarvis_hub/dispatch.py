@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, sdk_ready
+from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready
 from jarvis_hub.storage import LockBusy
 from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
@@ -128,6 +128,9 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     if (not plan.argv or plan.mode == "handoff" or
             (provider and (plan.mode != provider.mode or "foreground" not in provider.capabilities))):
         return RunResult(False, "", plan.instructions, error_code="unsupported_capability")
+    if plan.platform_id == "freebuff" and not node_runtime().get("supported"):
+        return RunResult(False, "", "Node.js 18 or newer is required for the Freebuff SDK runner.",
+                         error_code="provider_unavailable")
     if type(timeout) not in (int, float) or not 0 < timeout <= threading.TIMEOUT_MAX:
         return RunResult(False, "", "Timeout must be positive, finite and within the platform limit.", error_code="invalid_configuration")
     exe = shutil.which(plan.argv[0])

@@ -324,3 +324,56 @@ def test_overview_and_launcher(tmp_path, monkeypatch):
     again = openjarvis_integration.install_launcher(
         str(target), None, str(tmp_path / "config.toml"))
     assert again["real_jarvis"] == str(real.resolve())
+
+
+def test_install_refusal_leaves_config_untouched(tmp_path, capsys):
+    config = tmp_path / "config.toml"
+    original = '[engine]\ndefault = "ollama"\n'
+    config.write_text(original, encoding="utf-8")
+    prompt = tmp_path / "agents" / "native_react" / "system_prompt.md"
+    prompt.parent.mkdir(parents=True)
+    prompt.write_text("custom prompt", encoding="utf-8")
+    assert main(["install-openjarvis", "--config", str(config)]) == 1
+    assert "not managed by Ecosystem" in capsys.readouterr().err
+    assert config.read_text(encoding="utf-8") == original
+    assert not (tmp_path / "ecosystem-mcp.json").exists()
+    assert prompt.read_text(encoding="utf-8") == "custom prompt"
+
+
+def test_mcp_configuration_changes_require_confirmation_and_run_gate(monkeypatch):
+    command = "/settings set provider openjarvis"
+    assert srv.call_tool("ecosystem_command", {"command": command})["isError"]
+    assert preferences.selected_provider() is None
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    assert srv.call_tool("ecosystem_command", {"command": command})["isError"]
+    assert preferences.selected_provider() is None
+    assert srv.call_tool("ecosystem_command", {"command": command, "confirm": "true"})["isError"]
+    assert preferences.selected_provider() is None
+    ok = srv.call_tool("ecosystem_command", {"command": command, "confirm": True})
+    assert not ok["isError"]
+    assert preferences.selected_provider() == "openjarvis"
+
+
+def test_overview_counts_all_review_evidence(monkeypatch):
+    import sqlite3
+    import uuid
+    from jarvis_hub import db
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (False, False))
+    with db.connect():
+        pass
+    raw = sqlite3.connect(str(db.db_path()))
+    try:
+        for _ in range(25):
+            raw.execute(
+                """INSERT INTO review_evidence
+                   (id, workflow_id, task_id, producer_step, consumer_step,
+                    reviewer_provider, review_policy_version, artifact_digests,
+                    verdict, findings_json, evidence_json, uncertainty, method, reviewed_at, created_ts)
+                   VALUES (?, ?, ?, 1, 2, 'fixture', 1, '[]', 'inconclusive', '[]', '{}',
+                           'fixture', 'fixture', '2026-12-20T00:00:00+00:00', 1.0)""",
+                (str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())),
+            )
+        raw.commit()
+    finally:
+        raw.close()
+    assert "Review evidence: 25" in ecosystem.overview()

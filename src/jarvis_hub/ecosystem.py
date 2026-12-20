@@ -441,6 +441,14 @@ def _review_rows(workflow_id: Optional[str]) -> List[Dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _count_review_rows() -> int:
+    """Return the exact number of recorded review-evidence rows."""
+    if not db.db_path().exists():
+        return 0
+    with db.connect(read_only=True) as conn:
+        return int(conn.execute("SELECT COUNT(*) FROM review_evidence").fetchone()[0])
+
+
 def _review_text(workflow_id: Optional[str]) -> str:
     gate = os.environ.get("JARVIS_HUB_ALLOW_RUN") == "1"
     lines = [
@@ -1085,7 +1093,7 @@ def overview() -> str:
     approvals = task_counts["approvals"] + pending_workflow_approvals
     verification = _verification_counts()
     try:
-        review_count = len(_review_rows(None))
+        review_count = _count_review_rows()
     except Exception:
         review_count = 0
     recent = []

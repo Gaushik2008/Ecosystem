@@ -9,7 +9,7 @@ import stat
 from pathlib import Path
 
 from jarvis_hub.profiles import DEFAULT_PROFILES, DIMENSIONS
-from jarvis_hub.providers import PROVIDERS, build_plan
+from jarvis_hub.providers import PROVIDERS, _selected_model, build_plan
 from jarvis_hub.router import analyze_task
 
 
@@ -125,7 +125,11 @@ def scope(policy, steps, timeout):
         identity = directory.stat()
         if policy["version"] < 3:
             prompt = ["--", step.task] if step.task.startswith("-") else [step.task]
-            if plan.argv != ["jarvis", "ask", *prompt]:
+            allowed_argv = [["jarvis", "ask", *prompt]]
+            model = _selected_model()
+            if model:
+                allowed_argv.append(["jarvis", "ask", "-m", model, *prompt])
+            if plan.argv not in allowed_argv:
                 raise ValueError("Unexpected provider command.")
             approved = {"openjarvis"}
         else:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 from typing import Any, Dict, Optional
 
@@ -112,9 +113,11 @@ TOOLS = [
         "name": "ecosystem_command",
         "description": ("Run an Ecosystem slash command against live backends. Use for /agents, /agency, /models, /tasks, "
                         "/workflows, /projects, /history, /review, /status, /doctor, /settings, /services and /logs. "
-                        "Selection commands persist a local preference. Service start/stop only returns an approval prompt."),
+                        "Configuration and memory changes persist a local preference and require confirm=true and "
+                        "JARVIS_HUB_ALLOW_RUN=1. Service start/stop only returns an approval prompt."),
         "inputSchema": {"type": "object", "properties": {
-            "command": {"type": "string", "minLength": 1, "maxLength": 4096}},
+            "command": {"type": "string", "minLength": 1, "maxLength": 4096},
+            "confirm": {"type": "boolean"}},
             "required": ["command"], "additionalProperties": False},
     },
     {
@@ -144,6 +147,27 @@ TOOLS = [
 
 def _text(s: str, error: bool = False) -> Dict[str, Any]:
     return {"content": [{"type": "text", "text": s}], "isError": error}
+
+
+def _command_requires_confirmation(command: str) -> bool:
+    """Configuration or memory mutations called through MCP need explicit approval."""
+    try:
+        parts = shlex.split(command.strip())
+    except ValueError:
+        return False
+    if not parts:
+        return False
+    name = parts[0].lstrip("/").lower()
+    action = parts[1].lower() if len(parts) > 1 else ""
+    if name in ("agents", "models"):
+        return action in ("use", "select", "switch", "auto")
+    if name in ("projects", "project"):
+        return action in ("add", "use", "remove")
+    if name == "settings":
+        return action in ("set", "reset")
+    if name == "memory":
+        return action in ("save", "delete")
+    return False
 
 
 def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str, Any]:
@@ -206,8 +230,16 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
             return _text("Workflow checkpoint state unavailable or workflow not found.", True)
         return {**_text(json.dumps(result)), "structuredContent": result}
     if name == "ecosystem_command":
-        if set(args) != {"command"} or not isinstance(args["command"], str):
-            return _text("Expected only a command string.", True)
+        if ("command" not in args or set(args) - {"command", "confirm"}
+                or not isinstance(args["command"], str)):
+            return _text("Expected a command string and optional confirm flag.", True)
+        if "confirm" in args and type(args["confirm"]) is not bool:
+            return _text("confirm must be a boolean.", True)
+        if _command_requires_confirmation(args["command"]):
+            if args.get("confirm") is not True:
+                return _text("Refused: confirm must be true for configuration or memory changes. Ask the user first.", True)
+            if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+                return _text("Refused: the server was not started with JARVIS_HUB_ALLOW_RUN=1.", True)
         from jarvis_hub import ecosystem
         result = ecosystem.run_command(args["command"], client=client)
         return {**_text(result["text"], not result["ok"]), "structuredContent": result}
