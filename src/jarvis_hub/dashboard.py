@@ -297,6 +297,15 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"version": 1, **memory.list_page()}
             if match := re.fullmatch(r"/v1/memory/page/([0-9]{1,6})", path):
                 return 200, {"version": 1, **memory.list_page(int(match[1]))}
+            if path == "/v1/memory/search":
+                from urllib.parse import parse_qs, urlparse
+                params = parse_qs(urlsplit(self.path).query)
+                query = params.get("q", [""])[0]
+                scope = params.get("scope", [None])[0]
+                project = params.get("project", [None])[0]
+                limit = int(params.get("limit", ["20"])[0])
+                return 200, {"version": 1, "entries": [e.to_dict() for e in memory.retrieve_memories(
+                    query=query, scope=scope, project=project, limit=limit)]}
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
@@ -425,6 +434,31 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
                 return 200, entry.to_dict()
+            if path == "/v1/memory/consolidate":
+                data = self._body()
+                scope = data.get("scope", "global")
+                project = data.get("project")
+                removed = memory.consolidate(scope=scope, project=project)
+                return 200, {"version": 1, "removed": removed}
+            if path == "/v1/memory/export":
+                data = self._body()
+                entries = memory.export_memories(
+                    scope=data.get("scope"), project=data.get("project"),
+                    category=data.get("category"))
+                return 200, {"version": 1, "entries": entries}
+            if path == "/v1/memory/conflicts":
+                data = self._body()
+                _expect(data, "content", "scope", "project")
+                conflicts = memory.find_conflicts(
+                    data["content"], scope=data["scope"], project=data["project"])
+                return 200, {"version": 1, "conflicts": [e.to_dict() for e in conflicts]}
+            if path == "/v1/memory/extract":
+                data = self._body()
+                _expect(data, "text", "scope", "project", "opt_in", "persist")
+                result = memory.extract_memories(
+                    data["text"], scope=data["scope"], project=data["project"],
+                    opt_in=bool(data["opt_in"]), persist=bool(data["persist"]))
+                return 200, {"version": 1, **result}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
                 allowed = {"text", "mode", "specialist", "use_memory"}
