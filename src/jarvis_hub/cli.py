@@ -149,8 +149,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance
     agency.register(sub)
+    acceptance.register(sub)
     checkpoints.register(sub)
     planner.register(sub)
     dashboard.register(sub)
@@ -256,6 +257,8 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "acceptance":
+        return acceptance.command(a, _foreground)
     if a.cmd == "agency":
         return agency.command(a, _foreground)
     if a.cmd == "dashboard":

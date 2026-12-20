@@ -138,7 +138,7 @@ class LocalApi:
         return {
             "version": 1,
             "id": rec["id"],
-            "kind": "task",
+            "kind": rec.get("kind", "task"),
             "state": rec["state"],
             "created_at": rec["created_at"],
             "expires_at": rec["expires_at"],
@@ -212,7 +212,92 @@ class LocalApi:
                                   "reasons": chosen.reasons, "warnings": chosen.warnings,
                                   "inference_verified": False}
 
+    def background_status(self):
+        from jarvis_hub import supervisor
+        try:
+            status = supervisor.status()
+        except (OSError, ValueError, RuntimeError):
+            status = {"running": False, "accepting": False}
+        return {"version": 1, "supported": os.name == "posix",
+                "run_enabled": os.environ.get("JARVIS_HUB_ALLOW_RUN") == "1",
+                "running": status.get("running") is True,
+                "accepting": status.get("accepting") is True}
+
+    def create_background_approval(self, data):
+        from jarvis_hub.worker import validate
+        _expect_fields(data, required=("kind", "platform", "task"),
+                       optional=("project", "cwd", "timeout", "durable", "priority"))
+        if data["platform"] != "openjarvis":
+            raise SessionError(400, "Background execution supports OpenJarvis only.")
+        status = self.background_status()
+        if not status["supported"] or not status["run_enabled"]:
+            raise SessionError(403, "Background execution requires POSIX and JARVIS_HUB_ALLOW_RUN=1.")
+        if not status["running"] or not status["accepting"]:
+            raise SessionError(409, "Start the supervisor before requesting background work.")
+        durable = data.get("durable", False)
+        priority = data.get("priority", 0)
+        if type(durable) is not bool or type(priority) is not int or not 0 <= priority <= 9:
+            raise SessionError(400, "Invalid persistence choice or queue priority.")
+        task = _task_text(data["task"])
+        project, cwd = self._resolve_task_cwd(data)
+        timeout = _positive_timeout(data.get("timeout", 120))
+        request = {"op": "submit", "approve": True, "platform": "openjarvis",
+                   "task": task, "cwd": cwd, "timeout": timeout,
+                   "durable": durable, "priority": priority}
+        try:
+            plan, binding = validate(request)
+        except (OSError, ValueError, RuntimeError):
+            raise SessionError(400, "Background task is sensitive, unsupported, or OpenJarvis is unavailable.") from None
+        request["binding"] = binding
+        scope = {"platform": "openjarvis", "mode": "background", "task": task,
+                 "cwd": cwd, "project": project, "timeout": timeout, "argv": list(plan.argv),
+                 "durable": durable, "priority": priority,
+                 "expected_artifact": None, "supervisor_binding": binding}
+        digest = hashlib.sha256(json.dumps(scope, sort_keys=True, separators=(",", ":"),
+                                            ensure_ascii=False).encode("utf-8")).hexdigest()
+        now = time.time()
+        with self._lock:
+            if self._closed:
+                raise SessionError(503, "Local API is shutting down.")
+            self._expire_locked(now)
+            self._prune_approvals_locked(now)
+            aid = str(uuid.uuid4())
+            rec = {"id": aid, "kind": "background", "state": "pending", "created_ts": now,
+                   "expires_ts": now + self._approval_ttl, "created_at": _iso(now),
+                   "expires_at": _iso(now + self._approval_ttl), "scope": scope, "scope_digest": digest,
+                   "plan": plan, "plan_public": plan.to_dict(), "request": request}
+            self._approvals[aid] = rec
+            return self._approval_public(rec)
+
+    def _submit_background_locked(self, rec):
+        from jarvis_hub import supervisor
+        from jarvis_hub.worker import validate
+        status = self.background_status()
+        if not status["run_enabled"] or not status["supported"]:
+            raise SessionError(403, "Background execution is disabled.")
+        if not status["running"] or not status["accepting"]:
+            raise SessionError(409, "Supervisor is not accepting work.")
+        request = copy.deepcopy(rec["request"])
+        try:
+            if validate(request)[1] != request["binding"]:
+                raise ValueError("Binding changed")
+        except (OSError, ValueError, RuntimeError):
+            raise SessionError(409, "Launch parameters changed. Request a new approval.") from None
+        # A failed socket acknowledgement is ambiguous: consume before RPC
+        # and never retry implicitly because the daemon may have queued it.
+        rec.update(state="consumed", consumed_at=_iso(time.time()), consumed_ts=time.time())
+        try:
+            row = supervisor.rpc(request)
+            tid = _uuid(row["id"])
+        except (OSError, ValueError, KeyError, TypeError, SessionError):
+            raise SessionError(503, "Queue submission was not confirmed. Check task history before creating another request.") from None
+        rec["task_id"] = tid
+        return {**self._safe_task(row), "version": 1, "approval_id": rec["id"],
+                "payload_persisted": bool(row.get("payload_persisted"))}
+
     def create_task_approval(self, data):
+        if isinstance(data, dict) and data.get("kind") == "background":
+            return self.create_background_approval(data)
         _expect_fields(
             data,
             required=("platform", "task"),
@@ -436,6 +521,10 @@ class LocalApi:
                 raise SessionError(409, "Approval expired.")
             if rec["state"] != "approved":
                 raise SessionError(409, f"Approval is {rec['state']}, not approved.")
+            if rec.get("kind") == "background":
+                if session_id is not None:
+                    raise SessionError(400, "Background approvals are not bound to ephemeral conversations.")
+                return self._submit_background_locked(rec)
             if sum(1 for run in self._runs.values() if not run["finished"]) >= MAX_API_TASKS_ACTIVE:
                 raise SessionError(409, "Too many active API tasks.")
             if rec["expires_ts"] <= now:
@@ -705,9 +794,10 @@ class LocalApi:
                 return {"version": 1, "id": task_id, "state": background["state"],
                         "cancellation_requested": False}
             try:
-                supervisor.rpc({"op": "cancel", "id": task_id})
-                return {"version": 1, "id": task_id, "state": background["state"],
-                        "cancellation_requested": True}
+                cancelled = supervisor.rpc({"op": "cancel", "id": task_id})
+                state = cancelled.get("state", background["state"])
+                return {"version": 1, "id": task_id, "state": state,
+                        "cancellation_requested": state in ("cancelled", "cancellation_requested")}
             except (OSError, ValueError):
                 return {"version": 1, "id": task_id, "state": background["state"],
                         "cancellation_requested": False}

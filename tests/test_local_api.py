@@ -715,3 +715,88 @@ def test_deleted_conversation_cannot_authorize_or_start(hub):
     assert request(hub, f"/v1/approvals/{row['id']}/approve", "POST",
                    {"scope_digest":row["scope_digest"]})[0] == 409
     assert submit(hub, row["id"], sid)[0] == 404
+
+
+def test_background_approval_binds_persistence_priority_and_launch_identity(hub, tmp_path, monkeypatch):
+    from jarvis_hub import supervisor
+    binary = fake_provider(tmp_path, monkeypatch)
+    monkeypatch.setattr(supervisor, "status", lambda: {"running": True, "accepting": True})
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    calls = []
+    tid = str(uuid.uuid4())
+    def rpc(data):
+        calls.append(data)
+        return {"id": tid, "platform": "openjarvis", "state": "queued", "payload_persisted": data["durable"]}
+    monkeypatch.setattr(supervisor, "rpc", rpc)
+    body = {"kind": "background", "task": "Compare fixture tools", "platform": "openjarvis",
+            "cwd": str(tmp_path), "priority": 4, "durable": True}
+    assert request(hub, "/v1/background/status")[1]["accepting"]
+    assert request(hub, "/v1/approvals", "POST", {**body, "priority": True})[0] == 400
+    assert request(hub, "/v1/approvals", "POST", {**body, "durable": "yes"})[0] == 400
+    assert request(hub, "/v1/approvals", "POST", {**body, "platform": "codex"})[0] == 400
+    code, approval, _ = request(hub, "/v1/approvals", "POST", body)
+    assert code == 201 and approval["kind"] == "background"
+    assert approval["scope"]["durable"] and approval["scope"]["priority"] == 4
+    aid = approval["id"]
+    assert submit(hub, aid)[0] == 409
+    assert not calls
+    assert request(hub, f"/v1/approvals/{aid}/approve", "POST", {"scope_digest": "0"*64})[0] == 409
+    assert request(hub, f"/v1/approvals/{aid}/approve", "POST",
+                   {"scope_digest": approval["scope_digest"]})[0] == 200
+    binary.write_text(binary.read_text() + "\n# changed binary")
+    assert submit(hub, aid)[0] == 409 and not calls
+    code, approval, _ = request(hub, "/v1/approvals", "POST", body)
+    assert code == 201
+    aid = approval["id"]
+    assert request(hub, f"/v1/approvals/{aid}/approve", "POST",
+                   {"scope_digest": approval["scope_digest"]})[0] == 200
+    code, queued, _ = submit(hub, aid)
+    assert code == 202 and queued["id"] == tid and queued["payload_persisted"]
+    assert len(calls) == 1 and calls[0]["priority"] == 4 and calls[0]["durable"] is True
+    assert submit(hub, aid)[0] == 409 and len(calls) == 1
+    assert request(hub, f"/v1/approvals/{aid}")[1]["task_id"] == tid
+
+    # Lost acknowledgement must never cause automated replay.
+    code, approval, _ = request(hub, "/v1/approvals", "POST", body)
+    assert code == 201
+    aid = approval["id"]
+    assert request(hub, f"/v1/approvals/{aid}/approve", "POST",
+                   {"scope_digest": approval["scope_digest"]})[0] == 200
+    def lost_reply(data):
+        calls.append(data)
+        raise OSError("Connection went away")
+    monkeypatch.setattr(supervisor, "rpc", lost_reply)
+    assert submit(hub, aid)[0] == 503
+    assert submit(hub, aid)[0] == 409 and len(calls) == 2
+
+
+def test_background_dashboard_real_supervisor(hub, tmp_path, monkeypatch):
+    """End-to-end API queue submission/cancellation against the actual daemon."""
+    import socket
+    from jarvis_hub import supervisor
+    if os.name != "posix":
+        pytest.skip("POSIX supervisor only")
+    try:
+        with socket.socket(socket.AF_UNIX):
+            pass
+    except (OSError, AttributeError):
+        pytest.skip("Unix domain sockets unavailable")
+    fake_provider(tmp_path, monkeypatch, sleep=2)
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    try:
+        supervisor.control("start")
+        assert request(hub, "/v1/background/status")[1]["accepting"]
+        status, row, _ = request(hub, "/v1/approvals", "POST",
+            {"kind": "background", "platform": "openjarvis", "task": "Compare fixture tools",
+             "cwd": str(tmp_path), "priority": 3, "durable": True})
+        assert status == 201 and row["scope"]["durable"]
+        assert request(hub, f"/v1/approvals/{row['id']}/approve", "POST",
+                       {"scope_digest": row["scope_digest"]})[0] == 200
+        code, queued, _ = submit(hub, row["id"])
+        assert code == 202 and queued["payload_persisted"]
+        tid = queued["id"]
+        result = wait_task(hub, tid, {"succeeded"}, timeout=10)
+        assert result["state"] == "succeeded" and "output" not in result
+        assert submit(hub, row["id"])[0] == 409
+    finally:
+        supervisor.control("stop")

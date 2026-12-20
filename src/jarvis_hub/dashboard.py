@@ -301,6 +301,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"sessions": sessions.list()}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
                 return 200, {**api.session_work(match[1]), **self.server.tools.session_work(match[1])}
+            if path == "/v1/background/status":
+                return 200, api.background_status()
             if path == "/v1/approvals":
                 return 200, api.list_approvals()
             if match := re.fullmatch(r"/v1/approvals/(" + ID + ")", path):
