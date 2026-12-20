@@ -31,6 +31,27 @@ The intended workflow is understand → plan → authorize → route → execute
 
 **Implementation status:** This is the product direction, not a claim that full computer control, a graphical dashboard, direct DO.IT integration or all listed providers are already implemented. The current verified release is described below.
 
+## Agency Agents specialists
+
+Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents), pinned to commit [`dca2ec4`](https://github.com/msitarzewski/agency-agents/tree/dca2ec4dfad654e7e0b355786aa79566ecdeb7d1). The original MIT-licensed Markdown definitions and provenance manifest are shipped with the Python package; none of the upstream installers or automation scripts are executed. Ecosystem uses short, reviewed role guidance instead of injecting raw upstream Markdown into a live model.
+
+- Discover: `jarvis-hub agency list`, `jarvis-hub agency search "security"`
+- Inspect: `jarvis-hub agency show appsec-engineer` (add `--source` to view the original definition).
+- Preview: `jarvis-hub agency prompt code-reviewer "Review this API design"`
+- Local Ollama advice: `jarvis-hub agency ask backend-architect "Design a small REST API"`
+- Dashboard: open `jarvis-hub dashboard`, select **Local chat** and choose a specialist. The selection applies to the current turn only.
+- OpenJarvis/MCP: `/agency list`, `/agency search research`, `/agency show research-synthesist`, `/agency prompt code-reviewer "Review this design"`. These slash commands cannot launch a provider.
+
+Explicit foreground execution is available with the existing runner:
+
+```bash
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub agency run code-reviewer "Review tests" --platform codex --cwd .
+```
+
+Use `--platform openjarvis`, `claude_code_fcc`, `freebuff` or `codex` according to the installed and configured provider. The command requires interactive confirmation, retains actual task status through the existing ledger, has a bounded timeout and optionally verifies an expected relative artifact using `--expect-artifact`. It does not auto-failover. A keyword heuristic blocks requests that look sensitive; this is not DLP. Providers may read or modify files according to their own permissions; role prompts are not a sandbox. Tool-free local advice relies on the trusted local Ollama daemon and model.
+
+This catalog is not 15 independently running models or an autonomous multi-agent pipeline. It does not change provider permissions, routing, approval, memory or desktop-control policies. See [integration details](docs/AGENCY_AGENTS.md).
+
 ## Current release: jarvis-hub
 
 **One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.

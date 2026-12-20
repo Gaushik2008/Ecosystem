@@ -94,12 +94,21 @@ class Sessions:
             row["turns"][-1]["state"] = "stopping"
             return copy.deepcopy(row)
 
-    def submit(self, sid, text, mode):
+    def submit(self, sid, text, mode, specialist=None):
         if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
                 or any(not c.isprintable() and c not in "\n\t" for c in text)
                 or mode not in ("chat", "plan")):
             raise SessionError(400, "Enter 1–4096 characters and choose chat or plan.")
         text = text.strip()
+        prompt = text
+        if specialist is not None:
+            if mode != "chat":
+                raise SessionError(400, "Specialists are only available in local chat.")
+            from jarvis_hub import agency
+            try:
+                prompt = agency.compose(specialist, text)
+            except ValueError as exc:
+                raise SessionError(400, str(exc)) from None
         # Preview plans are synchronous, deterministic and cannot launch.
         preview = None
         if mode == "plan":
@@ -116,12 +125,14 @@ class Sessions:
             turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
                     "state": "succeeded" if preview is not None else "running",
                     "created_at": _now(), "output": "", "error": None, "model": None}
+            if specialist is not None:
+                turn["specialist"] = specialist
             if preview is not None:
                 turn["plan"] = preview
                 row["turns"].append(turn)
                 return copy.deepcopy(row)
             context = []
-            remaining = dashboard_chat.MAX_CONTEXT - len(text)
+            remaining = dashboard_chat.MAX_CONTEXT - len(prompt)
             for old in reversed(row["turns"]):
                 if old["mode"] != "chat" or old["state"] != "succeeded":
                     continue
@@ -131,7 +142,7 @@ class Sessions:
                 remaining -= cost
                 context[0:0] = [{"role": "user", "content": old["input"]},
                                 {"role": "assistant", "content": old["output"]}]
-            context.append({"role": "user", "content": text})
+            context.append({"role": "user", "content": prompt})
             row["turns"].append(turn)
             stop = threading.Event()
             self._stop = stop

@@ -44,6 +44,8 @@ function disconnect() {
   generation++;
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = null; sessionRows = [];
+  $("specialist").replaceChildren(element("option", "General assistant"));
+  $("specialist").firstChild.value = "";
   $("connection").textContent = "Disconnected";
   $("workspace").replaceChildren(); renderSessions(); renderTranscript(); renderContext();
   $("token").value = "";
@@ -60,6 +62,18 @@ async function connect() {
   renderSessions();
   if (selected) await choose(selected);
   await refreshOverview();
+  const catalog = await api("/agency");
+  const selector = $("specialist");
+  selector.replaceChildren();
+  const general = element("option", "General assistant");
+  general.value = "";
+  selector.append(general);
+  for (const agent of catalog.agents) {
+    const option = element("option", agent.name);
+    option.value = agent.id;
+    selector.append(option);
+  }
+  updateComposerMode();
 }
 function renderSessions() {
   const query = $("search").value.trim().toLowerCase();
@@ -129,7 +143,7 @@ function renderTranscript() {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
-      "Local model · " + (turn.model || turn.state), "message-label"));
+      "Local model · " + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : ""), "message-label"));
     if (turn.plan) {
       reply.append(element("p", "Proposed steps only. Provider availability and execution authorization have not been established."));
       for (const step of turn.plan.steps) {
@@ -374,23 +388,28 @@ $("composer").addEventListener("submit", event => {
   event.preventDefault();
   if (sending || active(state(current))) return;
   const text = $("prompt").value.trim(), mode = $("mode").value;
+  const specialist = mode === "chat" ? $("specialist").value : "";
   if (!text) return;
   sending = true; renderTranscript();
   action(async () => {
     try {
       if (!selected) await create();
       const id = selected, epoch = ++generation;
-      const response = await api("/sessions/" + id + "/turns","POST",{text,mode});
+      const response = await api("/sessions/" + id + "/turns","POST",specialist ? {text,mode,specialist} : {text,mode});
       if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
   });
 });
-$("mode").addEventListener("change", () => {
+function updateComposerMode() {
+  $("specialist").disabled = $("mode").value !== "chat";
+  $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
   $("mode-note").textContent = $("mode").value === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
     "Uses the selected local Ollama model. No tools or web access.";
-});
+}
+$("mode").addEventListener("change", updateComposerMode);
+$("specialist").addEventListener("change", updateComposerMode);
 $("stop").addEventListener("click", () => action(async () => {
   const id = selected, epoch = ++generation, turn = state(current);
   const response = await api("/sessions/" + id + "/stop","POST",{turn_id:turn.id});

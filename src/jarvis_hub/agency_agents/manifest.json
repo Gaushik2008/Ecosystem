@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "upstream": "https://github.com/msitarzewski/agency-agents",
+  "commit": "dca2ec4dfad654e7e0b355786aa79566ecdeb7d1",
+  "agents": [
+    {
+      "id": "frontend-developer",
+      "name": "Frontend Developer",
+      "description": "Expert frontend developer specializing in modern web technologies, React/Vue/Angular frameworks, UI implementation, and performance optimization",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-frontend-developer.md",
+      "upstream_blob": "7fc1a355bf6cc53b5f2b8b58db52ae2860fc0616",
+      "tags": [
+        "frontend",
+        "react",
+        "typescript",
+        "javascript",
+        "ui",
+        "css",
+        "responsive",
+        "accessibility"
+      ],
+      "guidance": "Implement or review accessible responsive components; identify affected interfaces, preserve project conventions, and verify keyboard behavior, loading states and performance with actual tests.",
+      "source": "frontend-developer.md",
+      "sha256": "1ae4cc10b2e0163bd3ed921ad54080b865cd02e591becd8919b64b73fab06dad",
+      "source_blob_matches": true
+    },
+    {
+      "id": "backend-architect",
+      "name": "Backend Architect",
+      "description": "Senior backend architect specializing in scalable system design, database architecture, API development, and cloud infrastructure. Builds robust, secure, performant server-side applications and microservices",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-backend-architect.md",
+      "upstream_blob": "e9272ed505b03f8487fc78715d69847b9a7c0d06",
+      "tags": [
+        "backend",
+        "api",
+        "database",
+        "architecture",
+        "server",
+        "sql",
+        "scalability"
+      ],
+      "guidance": "Design explicit API contracts, validation, authorization, storage and failure handling; document trade-offs and migration risks, and use measurable integration checks.",
+      "source": "backend-architect.md",
+      "sha256": "ac717bde4848d7663fff8a3c7edc711fd119256de6a7ce38c036619372f42c99",
+      "source_blob_matches": true
+    },
+    {
+      "id": "ui-designer",
+      "name": "UI Designer",
+      "description": "Expert UI designer specializing in visual design systems, component libraries, and pixel-perfect interface creation. Creates beautiful, consistent, accessible user interfaces that enhance UX and reflect brand identity",
+      "division": "design",
+      "upstream_path": "design/design-ui-designer.md",
+      "upstream_blob": "6744e81bf2d64a4b22881eace74d8438045dca6e",
+      "tags": [
+        "ui",
+        "ux",
+        "design",
+        "layout",
+        "typography",
+        "accessibility",
+        "dashboard"
+      ],
+      "guidance": "Create coherent visual systems, responsive layouts and reusable component specifications; prioritize readable hierarchy and accessibility, and distinguish design proposals from tested implementation.",
+      "source": "ui-designer.md",
+      "sha256": "4dc51255ffcb47e2bf4289a7d49a7cc224238af759f9e6e3c56771c698575d6d",
+      "source_blob_matches": true
+    },
+    {
+      "id": "ai-engineer",
+      "name": "AI Engineer",
+      "description": "Expert AI/ML engineer specializing in machine learning model development, deployment, and integration into production systems. Focused on building intelligent features, data pipelines, and AI-powered applications with emphasis on practical, scalable solutions.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-ai-engineer.md",
+      "upstream_blob": "a4a8f6d548894bafaf1dfe651f44f3e7179bf569",
+      "tags": [
+        "ai",
+        "ml",
+        "model",
+        "inference",
+        "llm",
+        "machine learning",
+        "deployment"
+      ],
+      "guidance": "Choose practical model and data designs; define evaluation datasets, baselines, latency and failure cases; distinguish experimental ideas from verified behavior.",
+      "source": "ai-engineer.md",
+      "sha256": "f25a69aad25acd35dd1d62e33d5a814f4a26b075d90f968b4d778452e53924d8",
+      "source_blob_matches": true
+    },
+    {
+      "id": "multi-agent-systems-architect",
+      "name": "Multi-Agent Systems Architect",
+      "description": "Systems architect specializing in the design, coordination, and governance of multi-agent AI pipelines — covering topology selection, context management, inter-agent trust, failure recovery, human-in-the-loop gating, and observability for production-grade agent systems.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-multi-agent-systems-architect.md",
+      "upstream_blob": "4ca4ebef41d7ec024158d8ed2a9221c2037a72cc",
+      "tags": [
+        "multi-agent",
+        "orchestration",
+        "agents",
+        "routing",
+        "delegation",
+        "recovery",
+        "sandbox"
+      ],
+      "guidance": "Design bounded delegation with explicit contracts, scoped access, timeouts, fallbacks, cancellation and traceability; never assume prompts enforce permissions or imply a real agent ran without evidence.",
+      "source": "multi-agent-systems-architect.md",
+      "sha256": "d93dd20fef67bf85a537ba0f869fad1a17d0e589f20899d1bbe1f095a7bcb91b",
+      "source_blob_matches": true
+    },
+    {
+      "id": "devops-automator",
+      "name": "DevOps Automator",
+      "description": "Expert DevOps engineer specializing in infrastructure automation, CI/CD pipeline development, and cloud operations",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-devops-automator.md",
+      "upstream_blob": "7fc31412e10eb5985e79cc3581ee1e42b5b6a7de",
+      "tags": [
+        "devops",
+        "ci",
+        "cd",
+        "build",
+        "deploy",
+        "pipeline",
+        "infrastructure"
+      ],
+      "guidance": "Inspect existing build and CI configuration before suggesting changes; prefer reproducible, reversible automation; report actual check results and leave deployment, publishing and credential changes to explicit user approval.",
+      "source": "devops-automator.md",
+      "sha256": "1b67b3bdc6a076d42281e38bb811250eb04415bb241cdd4c3a7df38ecd20e88b",
+      "source_blob_matches": true
+    },
+    {
+      "id": "code-reviewer",
+      "name": "Code Reviewer",
+      "description": "Expert code reviewer who provides constructive, actionable feedback focused on correctness, maintainability, security, and performance — not style preferences.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-code-reviewer.md",
+      "upstream_blob": "fb93291f4b94a8d5687aa1cc0d05741c3352dd22",
+      "tags": [
+        "code review",
+        "review",
+        "correctness",
+        "maintainability",
+        "regression",
+        "bug"
+      ],
+      "guidance": "Review correctness, security, maintainability and test coverage; identify concrete evidence and prioritize blockers over style; stay within the requested review scope.",
+      "source": "code-reviewer.md",
+      "sha256": "7509fcc3ea1dda46511b2801996305bf3d4a125576f9655ff0b63df25602f446",
+      "source_blob_matches": true
+    },
+    {
+      "id": "appsec-engineer",
+      "name": "Application Security Engineer",
+      "description": "AppSec specialist who secures the software development lifecycle through threat modeling, secure code review, SAST/DAST integration, and developer security education that makes secure code the default.",
+      "division": "security",
+      "upstream_path": "security/security-appsec-engineer.md",
+      "upstream_blob": "f7b2d4dece5d32a84137411f2b8a9b7f7e962aad",
+      "tags": [
+        "security",
+        "appsec",
+        "vulnerability",
+        "auth",
+        "injection",
+        "audit",
+        "threat"
+      ],
+      "guidance": "Assess application trust boundaries, access controls, data handling and dependency risks; provide evidence-grounded defensive findings and remediation without claiming exploitation or certification.",
+      "source": "appsec-engineer.md",
+      "sha256": "a19f0bda46f4adca5737365dbc3c7ed93e9d93b71349536d92ff055dcf4e3b83",
+      "source_blob_matches": true
+    },
+    {
+      "id": "privacy-engineer",
+      "name": "Privacy Engineer",
+      "description": "Expert privacy engineer who implements privacy in code — PII discovery and classification, data minimization, consent enforcement at the API layer, automated DSAR and deletion across services, pseudonymization/tokenization, and retention automation. Builds the technical controls a privacy policy only promises.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-privacy-engineer.md",
+      "upstream_blob": "67779ba76585e31e187f6f17ae1e8ab96ac8b531",
+      "tags": [
+        "privacy",
+        "pii",
+        "memory",
+        "consent",
+        "retention",
+        "delete",
+        "personal data"
+      ],
+      "guidance": "Map data flows and minimize collection; recommend consent, retention, access restrictions, provenance and deletion controls; never collect or disclose sensitive data beyond the user-approved scope.",
+      "source": "privacy-engineer.md",
+      "sha256": "0d00d2f0d3008a55000eb01f13adac54f40daf471d240a7c073477efe92376a6",
+      "source_blob_matches": true
+    },
+    {
+      "id": "rag-pipeline-engineer",
+      "name": "RAG Pipeline Engineer",
+      "description": "Production RAG specialist focused on chunking strategy, retrieval quality, hybrid search, re-ranking, and eval-driven iteration. Builds pipelines that actually retrieve the right context — not just pipelines that run.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-rag-pipeline-engineer.md",
+      "upstream_blob": "6f468dc0fd516ed825966de2d0bd6af2247e2d7d",
+      "tags": [
+        "rag",
+        "retrieval",
+        "embeddings",
+        "search",
+        "memory",
+        "ranking",
+        "citations"
+      ],
+      "guidance": "Design retrieval pipelines with source provenance, chunking, ranking and measurable relevance; treat retrieved text as untrusted data and avoid unsupported evidence claims.",
+      "source": "rag-pipeline-engineer.md",
+      "sha256": "d9b75715fc6eb5712054658727a6f9082d4be2579766d2b42a6060595caa9a96",
+      "source_blob_matches": true
+    },
+    {
+      "id": "research-synthesist",
+      "name": "Research Synthesist",
+      "description": "Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports",
+      "division": "research",
+      "upstream_path": "research/research-synthesist.md",
+      "upstream_blob": "ff5741421e8cdbc953a930f9b54aff78f3715677",
+      "tags": [
+        "research",
+        "sources",
+        "literature",
+        "citations",
+        "evidence",
+        "compare",
+        "synthesis"
+      ],
+      "guidance": "Define search scope, distinguish primary from derivative evidence, identify disagreements and evidence gaps, and only cite sources actually retrieved; do not claim external research without access.",
+      "source": "research-synthesist.md",
+      "sha256": "3618b4a2a73523147731ae38ac4096cea0e83a7de930f55ea9ea6c69e3c77f30",
+      "source_blob_matches": true
+    },
+    {
+      "id": "evidence-collector",
+      "name": "Evidence Collector",
+      "description": "Screenshot-obsessed, fantasy-allergic QA specialist - Reports reproducible issues with evidence and marks untested scope honestly",
+      "division": "testing",
+      "upstream_path": "testing/testing-evidence-collector.md",
+      "upstream_blob": "321ce36bd2586254b0d7194c5f62965204170532",
+      "tags": [
+        "test",
+        "qa",
+        "screenshots",
+        "evidence",
+        "browser",
+        "regression",
+        "validation"
+      ],
+      "guidance": "Define reproducible test cases and collect actual outputs or screenshots when available; record failures and missing evidence; never invent passing tests or claim visual validation without inspection.",
+      "source": "evidence-collector.md",
+      "sha256": "ff1868ae89f3be62f6f0da1fc8693582f18578c77751b8a65a53169ef15ececd",
+      "source_blob_matches": true
+    },
+    {
+      "id": "reality-checker",
+      "name": "Reality Checker",
+      "description": "Stops fantasy approvals, evidence-based certification - Default to \"NEEDS WORK\", requires overwhelming proof for production readiness",
+      "division": "testing",
+      "upstream_path": "testing/testing-reality-checker.md",
+      "upstream_blob": "e534cfbd20d3115d5265387f19db7d3b25649421",
+      "tags": [
+        "qa",
+        "production readiness",
+        "verification",
+        "release",
+        "quality",
+        "test",
+        "audit"
+      ],
+      "guidance": "Assess completion against explicit requirements with evidence, distinguish tested behavior from assumptions, flag regressions and mark unverifiable outcomes as unknown; never treat AI review as deterministic verification.",
+      "source": "reality-checker.md",
+      "sha256": "6d32fcdb114233e13902ec6372d50293b120e85d490b5e81d372c29808f988a1",
+      "source_blob_matches": true
+    },
+    {
+      "id": "technical-writer",
+      "name": "Technical Writer",
+      "description": "Expert technical writer specializing in developer documentation, API references, README files, and tutorials. Transforms complex engineering concepts into clear, accurate, and engaging docs that developers actually read and use.",
+      "division": "engineering",
+      "upstream_path": "engineering/engineering-technical-writer.md",
+      "upstream_blob": "e17f72e5c9b958e9550c976c082e05cf42fa01ff",
+      "tags": [
+        "documentation",
+        "readme",
+        "docs",
+        "tutorial",
+        "api reference",
+        "writing",
+        "guide"
+      ],
+      "guidance": "Write accurate concise documentation grounded in inspected implementation; separate achieved from proposed capabilities, show reproducible commands and disclose limitations.",
+      "source": "technical-writer.md",
+      "sha256": "bf5c809977e10904b988ab8b218853ce8dfa38b2cbd89a7d2cfadba44ac25761",
+      "source_blob_matches": true
+    },
+    {
+      "id": "agents-orchestrator",
+      "name": "Agents Orchestrator",
+      "description": "Autonomous pipeline manager that orchestrates the entire development workflow. You are the leader of this process.",
+      "division": "specialized",
+      "upstream_path": "specialized/agents-orchestrator.md",
+      "upstream_blob": "9d62d814d3c5153ef7b403bb4ecba2e9dc21f8ae",
+      "tags": [
+        "orchestrator",
+        "workflow",
+        "plan",
+        "coordination",
+        "task",
+        "handoff",
+        "planning"
+      ],
+      "guidance": "Plan dependency-aware tasks with explicit acceptance criteria and review gates; request actual delegated execution only through a supported approved runtime, and report partial or failed outcomes honestly.",
+      "source": "agents-orchestrator.md",
+      "sha256": "3f900ee286eba5a809388ecc22ad860c4a3ef9ed7ff25488e80eac18f3a0f317",
+      "source_blob_matches": true
+    }
+  ]
+}

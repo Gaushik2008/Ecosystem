@@ -110,7 +110,7 @@ TOOLS = [
     },
     {
         "name": "ecosystem_command",
-        "description": ("Run an Ecosystem slash command against live backends. Use for /agents, /models, /tasks, "
+        "description": ("Run an Ecosystem slash command against live backends. Use for /agents, /agency, /models, /tasks, "
                         "/workflows, /projects, /history, /review, /status, /doctor, /settings, /services and /logs. "
                         "Selection commands persist a local preference. Service start/stop only returns an approval prompt."),
         "inputSchema": {"type": "object", "properties": {

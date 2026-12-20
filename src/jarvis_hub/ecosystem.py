@@ -29,7 +29,7 @@ MAX_RESPONSE = 1024 * 1024
 
 COMMANDS = (
     "agents", "models", "tasks", "workflows", "projects", "history", "review",
-    "status", "doctor", "settings", "services", "logs", "research", "memory", "help",
+    "status", "doctor", "settings", "services", "logs", "research", "memory", "agency", "help",
 )
 
 # Lean toolset for the native OpenJarvis chat. All other Ecosystem tools remain
@@ -893,6 +893,7 @@ def _cmd_logs(args: List[str]) -> Dict[str, Any]:
 def commands_help() -> str:
     return ("Ecosystem commands (OpenJarvis native /quit /exit /clear /model /runtime /help /history are unchanged):\n"
             "  /agents [use <id>|auto|info <id>]       list or switch agent provider\n"
+            "  /agency [list|search <query>|show <id>|prompt <id> <task>]  specialist roles (read-only)\n"
             "  /models [use <id>|auto]                 list live Ollama models or switch model\n"
             "  /tasks [list|show <id>]                 task history and execution events\n"
             "  /workflows [list|show <id>]             workflow checkpoints\n"
@@ -925,6 +926,9 @@ def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
     try:
         if name == "help":
             return _result(commands_help(), structured={"commands": list(COMMANDS)})
+        if name == "agency":
+            from jarvis_hub import agency
+            return agency.slash(args)
         if name == "agents":
             return _cmd_agents(args)
         if name == "models":
@@ -1117,7 +1121,7 @@ def overview() -> str:
          f"({len(workflows)} total) | Verification: passed {verification.get('passed', 0)}, "
          f"failed {verification.get('failed', 0)} | Review evidence: {review_count}"),
         f"  Recent: {recent_text}",
-        "  Commands: /agents /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
+        "  Commands: /agents /agency /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
         "  Native OpenJarvis: /quit /exit /clear /model /runtime /help /history",
     ]
     return "\n".join(lines)
