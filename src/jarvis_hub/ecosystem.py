@@ -177,15 +177,14 @@ def _provider_status_detail(pid: str, status: str) -> str:
         if status == "reachable": return "Ollama engine is reachable."
     if pid == "codex":
         if status == "reachable (unverified)":
-            return "OpenAI Codex: package and key present; real inference not verified. Run one small codex task to confirm."
+            return "OpenAI Codex CLI detected; authentication and real inference are unverified. Run one small approved task to confirm."
         if status == "not detected":
-            return "OpenAI Codex: OPENAI_API_KEY not set or openai package not installed. Set OPENAI_API_KEY."
+            return "OpenAI Codex CLI not detected. Install and authenticate the Codex CLI."
     if pid == "antigravity":
         if status == "not detected":
             return "Antigravity: DAG scheduler binary not installed. Run `jarvis-hub antigravity` on experiment branch."
     if pid == "claude_website":
-        if status == "not detected":
-            return "Claude Website: network unavailable. Open https://claude.ai/chat manually."
+        return "Claude Website: manual handoff; network availability is not probed. Open https://claude.ai/chat manually."
     if pid == "web_ai":
         if status == "not detected":
             return "Web AI: no proxy/API key configured. Set WEB_AI_PROXY or ANTHROPIC_API_KEY."

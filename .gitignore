@@ -7,3 +7,6 @@ build/
 *.egg-info/
 node_modules/
 .env
+
+# Local specialist workflow evidence (review before publishing).
+.agency-evidence/

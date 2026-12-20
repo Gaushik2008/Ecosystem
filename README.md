@@ -39,7 +39,7 @@ Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/a
 - Inspect: `jarvis-hub agency show appsec-engineer` (add `--source` to view the original definition).
 - Preview: `jarvis-hub agency prompt code-reviewer "Review this API design"`
 - Local Ollama advice: `jarvis-hub agency ask backend-architect "Design a small REST API"`
-- Dashboard: open `jarvis-hub dashboard`, select **Local chat** and choose a specialist. The selection applies to the current turn only.
+- Dashboard: open `jarvis-hub dashboard`, select **Local chat** and choose a specialist for the current turn. To execute with a provider, launch the dashboard with `JARVIS_HUB_ALLOW_RUN=1`, open **Tasks & workflows**, select a provider and specialist, request approval, review the scope and submit the approved task.
 - OpenJarvis/MCP: `/agency list`, `/agency search research`, `/agency show research-synthesist`, `/agency prompt code-reviewer "Review this design"`. These slash commands cannot launch a provider.
 
 Explicit foreground execution is available with the existing runner:
@@ -50,7 +50,15 @@ JARVIS_HUB_ALLOW_RUN=1 jarvis-hub agency run code-reviewer "Review tests" --plat
 
 Use `--platform openjarvis`, `claude_code_fcc`, `freebuff` or `codex` according to the installed and configured provider. The command requires interactive confirmation, retains actual task status through the existing ledger, has a bounded timeout and optionally verifies an expected relative artifact using `--expect-artifact`. It does not auto-failover. A keyword heuristic blocks requests that look sensitive; this is not DLP. Providers may read or modify files according to their own permissions; role prompts are not a sandbox. Tool-free local advice relies on the trusted local Ollama daemon and model.
 
-This catalog is not 15 independently running models or an autonomous multi-agent pipeline. It does not change provider permissions, routing, approval, memory or desktop-control policies. See [integration details](docs/AGENCY_AGENTS.md).
+For a coordinated specialist team, preview a real serial workflow first:
+
+```bash
+jarvis-hub agency team software "Implement and test a feature" --platform codex --cwd . --artifact-dir .agency-evidence/demo
+```
+
+After reviewing the stages, add `--execute` and set `JARVIS_HUB_ALLOW_RUN=1`. Each stage requests separate approval, writes a fresh evidence report and passes only verified, bounded, sensitivity-screened evidence to its direct dependent. Use the `research` or `security` preset for other workflows. A missing/unchanged artifact, denied approval, failed runner or rejected handoff stops the workflow. Track progress in `jarvis-hub workflows list` or the dashboard. Use a fresh evidence directory each run.
+
+This catalog is not 15 independently running models. Team execution uses real serial provider calls and is deliberately not autonomous. It does not change provider permissions, routing, approval, memory or desktop-control policies. See [integration details](docs/AGENCY_AGENTS.md).
 
 ## Current release: jarvis-hub
 

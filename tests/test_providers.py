@@ -159,3 +159,22 @@ def test_unavailable_cancelled_and_timed_out_are_distinct(monkeypatch):
     assert result.cancelled and result.error_code == "cancelled"
     plan.cancelled = None
     assert run_plan(plan, timeout=0.05).error_code == "execution_timeout"
+
+
+def test_manual_website_and_remote_ollama_do_not_probe(monkeypatch):
+    from jarvis_hub import ecosystem
+    monkeypatch.setattr(providers.subprocess, "run", lambda *a, **kw: pytest.fail("manual site probed"))
+    assert PROVIDERS["claude_website"].available() is None
+    monkeypatch.setattr(ecosystem, "_openjarvis_config", lambda: {
+        "engine": "ollama", "host": "https://example.com", "default_model": "fixture"})
+    monkeypatch.setattr(stack, "healthy", lambda *a, **kw: pytest.fail("remote model probed"))
+    assert PROVIDERS["ollama"].available() is False
+
+
+def test_codex_detects_cli_not_python_sdk_and_does_not_claim_model(monkeypatch):
+    assert PROVIDERS["codex"].available(lambda name: name == "codex")
+    assert not PROVIDERS["codex"].available(lambda _: False)
+    monkeypatch.setattr(providers, "_selected_model", lambda: "qwen-local")
+    plan = build_plan("codex", "Review tests")
+    assert plan.argv == ["codex", "exec", "Review tests"]
+    assert "qwen-local" not in plan.instructions and not plan.verified

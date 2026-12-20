@@ -102,6 +102,9 @@ def test_stage_reauthenticates_artifacts_and_checks_content_hash(review_flow, mo
 
 
 def test_fixture_review_completes_sandbox_protocol_without_claiming_ai_review(review_flow):
+    sandbox_python()
+    if not review.sandbox_available():
+        pytest.skip("Secure reviewer sandbox unavailable on this host")
     _, _, request = review_flow
     result = review.run_fixture_review(request)
     assert result["execution"] == "succeeded"
@@ -121,6 +124,9 @@ def test_fixture_reports_sandbox_unavailable(review_flow, monkeypatch):
 
 
 def test_fixture_timeout_terminates_sandbox(review_flow, monkeypatch):
+    sandbox_python()
+    if not review.sandbox_available():
+        pytest.skip("Secure reviewer sandbox unavailable on this host")
     _, _, request = review_flow
     monkeypatch.setattr(review, "sandbox_available", lambda: True)
     monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})
@@ -131,6 +137,9 @@ def test_fixture_timeout_terminates_sandbox(review_flow, monkeypatch):
 
 
 def test_fixture_output_overflow_is_unavailable(review_flow, monkeypatch):
+    sandbox_python()
+    if not review.sandbox_available():
+        pytest.skip("Secure reviewer sandbox unavailable on this host")
     _, _, request = review_flow
     monkeypatch.setattr(review, "sandbox_available", lambda: True)
     monkeypatch.setattr(review, "stage", lambda _: {"request.json": b"{}"})

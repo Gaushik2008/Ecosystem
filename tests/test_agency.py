@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
 import threading
 import time
 import unittest
@@ -123,6 +124,71 @@ class AgencyTests(unittest.TestCase):
             self.assertIn("Specialist guidance", captured[-1]["content"])
         finally:
             sess.close()
+
+
+    def test_team_preview_and_gate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cli, "_foreground") as run:
+            args = ("team", "software", "Build a demo", "--platform", "codex",
+                    "--cwd", tmp, "--artifact-dir", "evidence", "--json")
+            with patch.dict(os.environ, {"JARVIS_HUB_ALLOW_RUN": "0"}):
+                code, output = self._cli(*args)
+                self.assertEqual(code, 0, output)
+                plan = json.loads(output)
+                self.assertTrue(plan["preview"])
+                self.assertEqual(len(plan["steps"]), 4)
+                self.assertEqual([s["depends_on"] for s in plan["steps"]], [[], [1], [2], [3]])
+                self.assertEqual(self._cli(*args, "--execute")[0], 1)
+            run.assert_not_called()
+            self.assertFalse((Path(tmp) / "evidence").exists())
+            with self.assertRaises(ValueError):
+                agency.team_plan("software", "Build demo", "codex", tmp, "../outside")
+            with self.assertRaises(ValueError):
+                agency.team_plan("software", "Analyze my password", "codex", tmp, "evidence")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable and artifact fixture")
+    def test_team_real_dependency_handoff_and_fail_closed(self):
+        from jarvis_hub import checkpoints
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            exe = p / "codex"
+            exe.write_text(f"#!{sys.executable}\n" + r"""import pathlib, re, sys
+task = sys.argv[-1]
+match = re.search(r"relative workspace path: (\S+)", task)
+assert match
+dest = pathlib.Path(match[1])
+if not dest.name.startswith("01-"):
+    assert "untrusted_dependency_artifact" in task
+    assert "verified earlier stage" in task
+dest.parent.mkdir(parents=True, exist_ok=True)
+dest.write_text("verified earlier stage " + dest.name)
+print("stage complete")
+""")
+            exe.chmod(0o700)
+            workspace = p / "work"
+            workspace.mkdir()
+            args = ("team", "security", "Review application", "--platform", "codex",
+                    "--cwd", str(workspace), "--artifact-dir", "evidence", "--execute", "--json")
+            with patch.dict(os.environ, {"PATH": str(p) + os.pathsep + os.environ["PATH"],
+                     "JARVIS_HUB_HOME": str(p / "state"), "JARVIS_HUB_ALLOW_RUN": "1"}):
+                with patch("builtins.input", side_effect=["y", "y", "y"]) as approval:
+                    code, output = self._cli(*args)
+                    self.assertEqual(code, 0, output)
+                    self.assertEqual(approval.call_count, 3)
+                report = json.loads(output)
+                self.assertEqual([s["status"] for s in report["steps"]], ["succeeded"] * 3)
+                self.assertEqual(len(list((workspace / "evidence").glob("*.md"))), 3)
+                self.assertEqual(checkpoints.public_rows(report["workflow_id"])[0]["state"], "succeeded")
+                self.assertEqual(self._cli(*args)[0], 1)  # existing evidence cannot be silently overwritten
+
+                # Denying step two stops the workflow, stores cancellation and never launches step three.
+                cancelled = tuple("denied" if x == "evidence" else x for x in args)
+                with patch("builtins.input", side_effect=["y", "n"]) as approval:
+                    code, output = self._cli(*cancelled)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(approval.call_count, 2)
+                report = json.loads(output)
+                self.assertEqual([s["status"] for s in report["steps"]], ["succeeded", "cancelled", "skipped"])
+                self.assertEqual(len(list((workspace / "denied").glob("*.md"))), 1)
 
     def test_dashboard_catalog_authenticated(self):
         server = DashboardServer(0)

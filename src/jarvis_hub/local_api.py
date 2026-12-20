@@ -186,7 +186,7 @@ class LocalApi:
         _expect_fields(
             data,
             required=("platform", "task"),
-            optional=("kind", "project", "cwd", "timeout", "expected_artifact"),
+            optional=("kind", "project", "cwd", "timeout", "expected_artifact", "specialist"),
         )
         if data.get("kind", "task") != "task":
             raise SessionError(400, "Only task approvals are supported.")
@@ -198,6 +198,20 @@ class LocalApi:
                 or "foreground" not in provider.capabilities):
             raise SessionError(400, "Platform does not support foreground tasks.")
         task = _task_text(data["task"])
+        specialist = data.get("specialist")
+        if "specialist" in data:
+            from jarvis_hub import agency
+            from jarvis_hub.router import analyze_task
+            if platform not in agency.RUNNERS:
+                raise SessionError(400, "Specialist execution requires a supported provider.")
+            if os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+                raise SessionError(403, "Specialist execution requires JARVIS_HUB_ALLOW_RUN=1.")
+            if analyze_task(task).sensitive:
+                raise SessionError(400, "Task appears sensitive. Use local tool-free chat.")
+            try:
+                task = _task_text(agency.compose(specialist, task))
+            except ValueError as exc:
+                raise SessionError(400, str(exc)) from None
         timeout = _positive_timeout(data.get("timeout", 600))
         project, cwd = self._resolve_task_cwd(data)
         expected_artifact = data.get("expected_artifact")
@@ -223,6 +237,8 @@ class LocalApi:
             "expected_artifact": plan.expected_artifact,
             "argv": list(plan.argv),
         }
+        if specialist is not None:
+            scope["specialist"] = specialist
         canonical = {
             **scope,
             "stdin": plan.stdin,
@@ -345,6 +361,8 @@ class LocalApi:
             if rec["expires_ts"] <= now:
                 rec["state"] = "expired"
                 raise SessionError(409, "Approval expired.")
+            if rec["scope"].get("specialist") is not None and os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+                raise SessionError(403, "Specialist execution is disabled.")
             task_id = str(uuid.uuid4())
             rec["state"] = "consumed"
             rec["consumed_ts"] = now

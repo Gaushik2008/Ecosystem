@@ -619,3 +619,29 @@ console.log(JSON.stringify({{approved: approved.state, taskId: task.id, final, s
     companion = CompanionClient(hub.server_port, hub.token)
     assert companion.get_task(payload["taskId"])["state"] == "succeeded"
     assert payload["taskId"] in companion.get_session(payload["shared"]["id"])["task_ids"]
+
+
+def test_specialist_task_approval_is_bound_and_gated(hub, tmp_path, monkeypatch):
+    fake_provider(tmp_path, monkeypatch)
+    data = {"platform": "openjarvis", "task": "Review fixture", "cwd": str(tmp_path),
+            "specialist": "code-reviewer"}
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "0")
+    assert request(hub, "/v1/approvals", "POST", data)[0] == 403
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    assert request(hub, "/v1/approvals", "POST", {**data, "specialist": "../bad"})[0] == 400
+    assert request(hub, "/v1/approvals", "POST", {**data, "task": "Review my password"})[0] == 400
+    code, approval, _ = request(hub, "/v1/approvals", "POST", data)
+    assert code == 201
+    assert approval["scope"]["specialist"] == "code-reviewer"
+    assert "Selected specialist: Code Reviewer" in approval["scope"]["task"]
+    assert submit(hub, approval["id"])[0] == 409
+    assert request(hub, f"/v1/approvals/{approval['id']}/approve", "POST",
+                   {"scope_digest": approval["scope_digest"]})[0] == 200
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "0")
+    assert submit(hub, approval["id"])[0] == 403
+    monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+    code, task, _ = submit(hub, approval["id"])
+    assert code == 202
+    final = wait_task(hub, task["id"], {"succeeded"})
+    assert final["result"]["ok"] is True
+    assert submit(hub, approval["id"])[0] == 409

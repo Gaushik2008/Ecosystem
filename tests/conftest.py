@@ -1,4 +1,6 @@
 import os
+import ipaddress
+import socket
 
 import pytest
 
@@ -7,6 +9,46 @@ import pytest
 def isolated_settings(monkeypatch, tmp_path):
     """Keep tests independent of the developer's settings and local state."""
     for key in list(os.environ):
-        if key.startswith("JARVIS_HUB_") or key == "CODEBUFF_API_KEY":
+        if key.startswith("JARVIS_HUB_") or key in {"CODEBUFF_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "WEB_AI_PROXY", "OPENJARVIS_HOME", "OPENJARVIS_CONFIG"}:
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path))
+
+    monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "isolated-openjarvis.toml"))
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis"))
+
+
+@pytest.fixture(autouse=True)
+def loopback_only(monkeypatch):
+    """Reject external DNS and sockets; tests use synthetic local HTTP fixtures."""
+    original_resolve = socket.getaddrinfo
+    original_connect = socket.socket.connect
+    original_connect_ex = socket.socket.connect_ex
+
+    def allowed(host):
+        if host in (None, "", "localhost"):
+            return True
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except (ValueError, TypeError):
+            return False
+
+    def check(sock, address):
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and not allowed(address[0]):
+            raise OSError("External network denied in tests")
+
+    def resolve(host, *args, **kwargs):
+        if not allowed(host):
+            raise OSError("External DNS denied in tests")
+        return original_resolve(host, *args, **kwargs)
+
+    def connect(sock, address):
+        check(sock, address)
+        return original_connect(sock, address)
+
+    def connect_ex(sock, address):
+        check(sock, address)
+        return original_connect_ex(sock, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
