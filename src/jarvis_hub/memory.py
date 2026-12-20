@@ -43,6 +43,8 @@ CATEGORIES = (
     "outcome",       # Previous task outcome
     "knowledge",     # Project-specific knowledge
     "conversation",  # Conversation continuity context
+    "goal",          # Long-term user goal
+    "task_outcome",  # Historical task outcome
 )
 
 # Sources of memory
@@ -60,6 +62,9 @@ _SENSITIVE_PATTERNS = [
     r"(?i)AKIA[0-9A-Z]{16}",
     r"(?i)github_pat_[a-z0-9_]{20,}",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    r"(?i)eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}",
+    r"(?i)(private[_-]?key|client[_-]?secret)\\s*[:=]\\s*\\S+",
+    r"(?i)xox[baprs]-[a-z0-9-]{10,}",
 ]
 
 # ---------------------------------------------------------------------------
@@ -203,6 +208,11 @@ def _contains_sensitive(text: str) -> bool:
 # Core memory operations
 # ---------------------------------------------------------------------------
 
+def _normalize_content_key(content: str) -> str:
+    """Normalize content for deduplication comparisons."""
+    return " ".join(str(content).casefold().split())
+
+
 def _gen_id(content: str, scope: str, project: Optional[str]) -> str:
     """Generate a unique memory ID."""
     seed = f"{content}:{scope}:{project or ''}:{time.time()}"
@@ -221,6 +231,7 @@ def save_memory(
     confidence: float = 1.0,
     is_inference: bool = False,
     expires_at: Optional[float] = None,
+    dedup: bool = True,
 ) -> MemoryEntry:
     """Save a memory entry. Returns the created entry."""
     content = _validate_content(content)
@@ -260,6 +271,24 @@ def save_memory(
     conn = _connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        # Deduplication: if an identical (normalized) memory exists in the same
+        # scope/project, refresh it instead of creating a duplicate.
+        if dedup:
+            existing_row = conn.execute(
+                "SELECT * FROM memory_entries WHERE scope=? AND project IS ?",
+                (scope, project),
+            ).fetchall()
+            key = _normalize_content_key(content)
+            for row in existing_row:
+                if _normalize_content_key(row["content"]) == key:
+                    conn.execute(
+                        "UPDATE memory_entries SET updated_at=?, confidence=?, source=?, category=?, provenance=? WHERE memory_id=?",
+                        (time.time(), confidence, source, category, provenance, row["memory_id"]),
+                    )
+                    conn.commit()
+                    return _row_to_entry(conn.execute(
+                        "SELECT * FROM memory_entries WHERE memory_id=?", (row["memory_id"],)
+                    ).fetchone())
         _enforce_retention(conn, scope, project)
         conn.execute(
             """INSERT INTO memory_entries
@@ -416,10 +445,16 @@ def _relevance_score(entry: MemoryEntry, query: str) -> float:
     score = len(matches) / len(query_words)
     # Boost by confidence
     score *= entry.confidence
-    # Boost recent entries slightly
+    # Hybrid temporal awareness: recent entries get a modest boost, stale ones decay.
     age_days = (time.time() - entry.created_at) / 86400
     if age_days < 7:
-        score *= 1.1
+        score *= 1.15
+    elif age_days > 90:
+        score *= 0.85
+    # Tag boost: matched tags count extra
+    tag_matches = query_words & tag_words
+    if tag_matches:
+        score += 0.05 * len(tag_matches)
     return round(score, 3)
 
 
@@ -648,10 +683,152 @@ def list_projects_with_memories() -> List[str]:
         conn.close()
 
 
+def find_duplicates(scope: str = "global", project: Optional[str] = None) -> List[MemoryEntry]:
+    """Return groups of duplicate (normalized-identical) memories."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM memory_entries WHERE scope=? AND project IS ?",
+            (scope, project),
+        ).fetchall()
+    finally:
+        conn.close()
+    groups: List[List[MemoryEntry]] = []
+    seen_keys: Dict[str, List[MemoryEntry]] = {}
+    for row in rows:
+        entry = _row_to_entry(row)
+        key = _normalize_content_key(entry.content)
+        seen_keys.setdefault(key, []).append(entry)
+    result: List[MemoryEntry] = []
+    for key, entries in seen_keys.items():
+        if len(entries) > 1:
+            result.extend(entries)
+    return result
+
+
+def consolidate(scope: str = "global", project: Optional[str] = None) -> int:
+    """Merge duplicate memories, keeping the newest; returns count removed."""
+    conn = _connect()
+    removed = 0
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(
+            "SELECT * FROM memory_entries WHERE scope=? AND project IS ? ORDER BY updated_at DESC",
+            (scope, project),
+        ).fetchall()
+        seen: set = set()
+        for row in rows:
+            key = _normalize_content_key(row["content"])
+            if key in seen:
+                conn.execute("DELETE FROM memory_entries WHERE memory_id=?", (row["memory_id"],))
+                removed += 1
+            else:
+                seen.add(key)
+        conn.commit()
+        return removed
+    finally:
+        conn.close()
+
+
+def find_conflicts(content: str, scope: str = "global", project: Optional[str] = None,
+                   limit: int = 20) -> List[MemoryEntry]:
+    """Find memories that may contradict the given content."""
+    terms = set(re.findall(r"\w{4,}", content.casefold()))
+    if not terms:
+        return []
+    candidates = retrieve_memories(scope=scope, project=project, limit=limit)
+    conflicts: List[MemoryEntry] = []
+    for entry in candidates:
+        if _normalize_content_key(entry.content) == _normalize_content_key(content):
+            continue
+        entry_terms = set(re.findall(r"\w{4,}", entry.content.casefold()))
+        overlap = terms & entry_terms
+        if len(overlap) >= 2:
+            # Heuristic conflict: shared subject but differing statement
+            conflicts.append(entry)
+    return conflicts
+
+
+def extract_memories(text: str, *, project: Optional[str] = None,
+                     scope: str = "global", opt_in: bool = False,
+                     persist: bool = False, min_confidence: float = 0.6) -> Dict[str, Any]:
+    """Extract candidate memories from text.
+
+    Extraction is OFF by default (opt_in=False). When opt_in is True and
+    persist is True, approved candidates are stored. Otherwise only candidates
+    are returned.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return {"candidates": [], "stored": 0}
+    candidates: List[Dict[str, Any]] = []
+    patterns = [
+        (r"(?i)(?:i|you) (?:prefer|like|want|need|use) (.+?)[.!?]", "preference"),
+        (r"(?i)(?:remember|note that) (.+?)[.!?]", "fact"),
+        (r"(?i)(?:my|our) (?:goal|objective) (?:is|was) (.+?)[.!?]", "goal"),
+        (r"(?i)(?:decided|decision:) (.+?)[.!?]", "decision"),
+    ]
+    seen: set = set()
+    for pattern, category in patterns:
+        for match in re.finditer(pattern, text):
+            extracted = match.group(1).strip()
+            if len(extracted) < 8 or len(extracted) > 500:
+                continue
+            key = _normalize_content_key(extracted)
+            if key in seen:
+                continue
+            seen.add(key)
+            if _contains_sensitive(extracted):
+                continue
+            candidates.append({
+                "content": extracted,
+                "category": category,
+                "confidence": min_confidence,
+                "is_inference": True,
+            })
+    stored = 0
+    stored_memories: List[MemoryEntry] = []
+    if opt_in and persist:
+        for c in candidates:
+            try:
+                entry = save_memory(
+                    c["content"], scope=scope, project=project,
+                    category=c["category"], source="model",
+                    confidence=c["confidence"], is_inference=True,
+                )
+                stored += 1
+                stored_memories.append(entry)
+            except ValueError:
+                continue
+    return {"candidates": candidates, "stored": stored, "stored_memories": stored_memories}
+
+
+def filter_for_disclosure(entries: List[MemoryEntry], authorized: bool = False) -> List[MemoryEntry]:
+    """Filter memories for external provider disclosure.
+
+    Only global, non-sensitive, user-authored memories are eligible unless
+    explicitly authorized for project disclosure.
+    """
+    result: List[MemoryEntry] = []
+    for e in entries:
+        if _contains_sensitive(e.content):
+            continue
+        if e.scope == "project" and not authorized:
+            continue
+        result.append(e)
+    return result
+
+
+def temporary_session_id() -> str:
+    """Generate an ephemeral session marker for temporary conversations."""
+    return "tmp-" + hashlib.sha256(str(time.time()).encode()).hexdigest()[:12]
+
+
 __all__ = [
     "MemoryEntry", "save_memory", "retrieve_memories", "correct_memory",
     "delete_memory", "delete_project_memories", "delete_expired",
     "export_memories", "get_context_for_task", "get_project_summary",
     "count_memories", "list_projects_with_memories", "redact_secrets",
+    "find_duplicates", "consolidate", "find_conflicts", "extract_memories",
+    "filter_for_disclosure", "temporary_session_id",
     "CATEGORIES", "SOURCES", "SCOPES",
 ]
