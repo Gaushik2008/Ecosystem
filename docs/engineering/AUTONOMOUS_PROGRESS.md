@@ -378,3 +378,11 @@ delivered and covered by deterministic fixture tests. See [API guide](DASHBOARD_
 - P4 memory: added dedup on save, find_duplicates, consolidate, find_conflicts, extract_memories (opt-in), filter_for_disclosure, temporary_session_id, expanded sensitive patterns, hybrid temporal ranking, new categories (goal, task_outcome).
 - Commit: e8e0536.
 - DesktopAssistant baseline: 404 passed.
+
+## 2026-12-20 second session
+
+- Added unified memory API endpoints: search, consolidate, export, conflicts, extract.
+- Added companion client methods in Ecosystem runner and DesktopAssistant client.
+- Added evaluation harness with 1000 distinct scenarios and reporting (tests/test_evaluation.py).
+- Full suite: 615 passed, 4 skipped (without browser env); 618 expected with browser env.
+- Commits: f0c7018, 5011a83, 9174b3c.
