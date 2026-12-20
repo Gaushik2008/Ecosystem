@@ -185,6 +185,7 @@ export function createCompanion({ port, token }) {
       call("/memory", "POST", {content, category, scope:project === null ? "global" : "project", project}),
     correctMemory: (memory, content) => call("/memory/" + memoryId(memory) + "/correct", "POST", {content}),
     deleteMemory: memory => call("/memory/" + memoryId(memory), "DELETE"),
+    getMemory: memory => call("/memory/" + memoryId(memory)),
     searchMemory: (query, scope = null, project = null, limit = 20) => call("/memory/search?q=" + encodeURIComponent(String(query || "")) + (scope ? "&scope=" + encodeURIComponent(scope) : "") + (project ? "&project=" + encodeURIComponent(project) : "") + "&limit=" + limit),
     consolidateMemory: (scope = "global", project = null) => call("/memory/consolidate", "POST", {scope, project}),
     exportMemory: (scope = null, project = null, category = null) => call("/memory/export", "POST", {scope, project, category}),

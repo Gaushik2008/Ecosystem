@@ -297,6 +297,11 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"version": 1, **memory.list_page()}
             if match := re.fullmatch(r"/v1/memory/page/([0-9]{1,6})", path):
                 return 200, {"version": 1, **memory.list_page(int(match[1]))}
+            if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")", path):
+                entry = memory.get_memory(match[1])
+                if entry is None:
+                    raise SessionError(404, "Memory not found.")
+                return 200, {"version": 1, **entry.to_dict()}
             if path == "/v1/memory/search":
                 from urllib.parse import parse_qs, urlparse
                 params = parse_qs(urlsplit(self.path).query)

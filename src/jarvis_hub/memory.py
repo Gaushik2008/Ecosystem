@@ -482,6 +482,16 @@ def correct_memory(memory_id: str, new_content: str, *, source: str = "user") ->
         conn.close()
 
 
+def get_memory(memory_id: str) -> Optional[MemoryEntry]:
+    """Return one memory entry by ID, or None."""
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM memory_entries WHERE memory_id=?", (memory_id,)).fetchone()
+        return _row_to_entry(row) if row else None
+    finally:
+        conn.close()
+
+
 def list_page(page: int = 0) -> dict:
     """Bounded dashboard inventory, including expired entries for deletion."""
     conn = _connect()
@@ -824,7 +834,7 @@ def temporary_session_id() -> str:
 
 
 __all__ = [
-    "MemoryEntry", "save_memory", "retrieve_memories", "correct_memory",
+    "MemoryEntry", "save_memory", "retrieve_memories", "correct_memory", "get_memory",
     "delete_memory", "delete_project_memories", "delete_expired",
     "export_memories", "get_context_for_task", "get_project_summary",
     "count_memories", "list_projects_with_memories", "redact_secrets",
