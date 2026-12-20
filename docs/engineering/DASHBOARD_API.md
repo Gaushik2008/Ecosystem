@@ -15,7 +15,8 @@ URL fragment, not an HTTP query. The dashboard removes that fragment from the
 address bar and keeps the token in that browser tab's session storage. Do not
 share the link, capture it in screenshots or log it. Ctrl+C stops the service;
 a restarted service has a new token, new in-memory approvals and no
-conversation history. Task/workflow records in the existing SQLite store remain.
+conversation history. Task/workflow records in the existing SQLite store and
+explicitly saved memories remain.
 
 If the native launcher is installed, reinstall it after upgrading Ecosystem
 to add `jarvis dashboard` as an alias. Bare `jarvis` remains the native
@@ -79,6 +80,10 @@ deterministic offline planner and works without Ollama.
 | GET | `/v1/projects` | Registered projects, existence, active flag and Git branch |
 | POST | `/v1/projects` | `{"path":"/existing/dir","name":"optional"}` registers a project |
 | POST | `/v1/projects/select` | `{"name":"registered-project"}` selects the active project |
+| GET | `/v1/memory`, `/v1/memory/page/{page}` | Four saved entries per page, newest updated first, including expired entries |
+| POST | `/v1/memory` | Save explicit user memory: `{"content":"...","category":"fact","scope":"global","project":null}` |
+| POST | `/v1/memory/{id}/correct` | Replace the content of a saved memory: `{"content":"..."}` |
+| DELETE | `/v1/memory/{id}` | Delete a saved memory by its 16-character ID |
 | GET | `/v1/sessions` | Shared in-memory conversation summaries |
 | POST | `/v1/sessions` | Empty JSON object creates an ephemeral conversation |
 | GET | `/v1/sessions/{id}` | Conversation turns and linked `task_ids` |
@@ -109,6 +114,41 @@ deterministic offline planner and works without Ollama.
 
 Existing CLI and MCP commands remain unchanged and use the same task ledger,
 workflow store, provider contracts and workspace/approval policies.
+
+## Personal memory
+
+Memory is explicit, persistent and local. Authorized clients can use the
+Memory workspace or the four endpoints above (zero-based pages) to save,
+correct and delete facts, preferences, decisions, knowledge, outcomes or
+conversation notes. Global records have `project:null`; project records
+require a registered project name and `scope:"project"`. Dashboard writes
+accept 1–4096 characters. The CLI storage limit is 64 KiB per entry, with a
+500-entry limit per global/project scope. A full scope refuses new writes
+instead of silently evicting old data. Corrections replace content in place;
+expired entries remain expired and can be deleted. No user or model
+conversation is automatically saved.
+
+A local chat turn may include `"use_memory":true` alongside `text`, `mode`
+and the optional `specialist`. The default is false; plan mode rejects true.
+The backend retrieves at most five keyword-relevant, unexpired, explicitly
+user-authored records from global memory and the active project, never other
+projects, inference records or known credentials. It includes a bounded JSON
+reference block in the local model request and returns `memory_ids` and
+`memory_project` on the turn. Reference data cannot authorize an action; chat
+has no tools. Memory-enabled turns are excluded from subsequent model
+conversation context so recalled information does not carry over when recall
+is off or a project changes. Existing visible replies remain in the ephemeral
+session until the user deletes it or the service stops.
+
+The store is `memory.db` under `JARVIS_HUB_HOME` (default `~/.jarvis-hub`).
+On POSIX the state directory must be private (0700) and user-owned; regular
+legacy memory files are tightened to 0600 when safely possible. SQLite is not
+encrypted, and neither deletion nor correction guarantees forensic erasure
+from old backups, journals or model output. Common credential patterns are
+rejected, not a comprehensive data-loss prevention mechanism. Do not save
+credentials. Trust the installed local Ollama daemon and model: the loopback
+transport checks are not proof that the daemon never forwards data. No
+external task/provider integration receives memory automatically.
 
 ## Structured approvals and task execution
 
@@ -254,7 +294,7 @@ IPC through `electron/preload.js` (`window.assistant.openjarvis`). It already
 has STT/TTS, consent, memory and avatar mechanisms. Integrate the packaged
 `jarvis_hub/runners/doit/client.mjs` in the **Electron main process**, not the
 renderer. It uses only Node's HTTP client, cannot follow redirects, and exposes
-session, approval, task, workflow, project, provider, model, health/diagnostic
+session, memory, approval, task, workflow, project, provider, model, health/diagnostic
 and task-stream methods. Keep the token in main-process memory; never expose it
 via preload or logs.
 
@@ -289,7 +329,14 @@ rather than silently replaying. On 409 replay/expiry, request a fresh approval.
 
 Python native client `jarvis_hub.companion.CompanionClient(port, token)` offers
 the parallel contract (sessions, approvals, tasks, task stream, logs, artifacts,
-workflows, projects, providers, models, health/diagnostics, dashboard link).
+workflows, projects, providers, models, memory, health/diagnostics, dashboard link).
+For saved memory, main-process Electron callers have `listMemory(page)`,
+`saveMemory(content, category, project)`, `correctMemory(id, content)` and
+`deleteMemory(id)`. Python exposes equivalent snake_case methods. A user-authorized
+local recall uses `hub.submit(session.id, text, "chat", true)` or Python
+`client.submit(session_id, text, mode="chat", use_memory=True)`. Keep recall
+off unless the user explicitly requests it; do not let a model select memory
+writes or recall on the user's behalf.
 Both clients are tested against a real loopback server using deterministic
 provider fixtures; DesktopAssistant's renderer, IPC, microphone, TTS and
 physical avatar are not wired by this repository slice and remain a separate

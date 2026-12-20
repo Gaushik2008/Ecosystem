@@ -9,6 +9,11 @@ function id(value) {
   return value;
 }
 
+function memoryId(value) {
+  if (typeof value !== "string" || !/^[0-9a-f]{16}$/.test(value)) throw new Error("Invalid memory ID.");
+  return value;
+}
+
 export function createCompanion({ port, token }) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid local port.");
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Invalid local token.");
@@ -168,7 +173,18 @@ export function createCompanion({ port, token }) {
     createSession: () => call("/sessions", "POST", {}),
     listSessions: () => call("/sessions"),
     getSession: session => call("/sessions/" + id(session)),
-    submit: (session, text, mode = "plan") => call("/sessions/" + id(session) + "/turns", "POST", {text, mode}),
+    submit: (session, text, mode = "plan", useMemory = false) => {
+      if (typeof useMemory !== "boolean" || (useMemory && mode !== "chat")) throw new Error("Memory recall requires explicit local chat.");
+      return call("/sessions/" + id(session) + "/turns", "POST", useMemory ? {text, mode, use_memory:true} : {text, mode});
+    },
+    listMemory: (page = 0) => {
+      if (!Number.isInteger(page) || page < 0 || page > 999999) throw new Error("Invalid memory page.");
+      return call("/memory/page/" + page);
+    },
+    saveMemory: (content, category = "fact", project = null) =>
+      call("/memory", "POST", {content, category, scope:project === null ? "global" : "project", project}),
+    correctMemory: (memory, content) => call("/memory/" + memoryId(memory) + "/correct", "POST", {content}),
+    deleteMemory: memory => call("/memory/" + memoryId(memory), "DELETE"),
     stop: (session, turn) => call("/sessions/" + id(session) + "/stop", "POST", {turn_id:id(turn)}),
     overview: () => call("/overview"),
     health: () => call("/health"),

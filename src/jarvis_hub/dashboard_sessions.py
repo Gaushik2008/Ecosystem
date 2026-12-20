@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import dashboard_chat, planner
+from jarvis_hub import dashboard_chat, memory, planner, preferences
 
 MAX_SESSIONS = 16
 MAX_TURNS = 12
@@ -94,11 +94,13 @@ class Sessions:
             row["turns"][-1]["state"] = "stopping"
             return copy.deepcopy(row)
 
-    def submit(self, sid, text, mode, specialist=None):
+    def submit(self, sid, text, mode, specialist=None, use_memory=False):
         if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
                 or any(not c.isprintable() and c not in "\n\t" for c in text)
                 or mode not in ("chat", "plan")):
             raise SessionError(400, "Enter 1–4096 characters and choose chat or plan.")
+        if type(use_memory) is not bool or (use_memory and mode != "chat"):
+            raise SessionError(400, "Memory recall is only available for local chat.")
         text = text.strip()
         prompt = text
         if specialist is not None:
@@ -109,6 +111,14 @@ class Sessions:
                 prompt = agency.compose(specialist, text)
             except ValueError as exc:
                 raise SessionError(400, str(exc)) from None
+        memory_ids = []
+        if use_memory:
+            try:
+                project = preferences.load()["project"]
+                reference, memory_ids = memory.recall_for_chat(text, project)
+                prompt += reference
+            except Exception:
+                raise SessionError(503, "Saved memory is unavailable. Disable recall or check local storage.") from None
         # Preview plans are synchronous, deterministic and cannot launch.
         preview = None
         if mode == "plan":
@@ -127,6 +137,9 @@ class Sessions:
                     "created_at": _now(), "output": "", "error": None, "model": None}
             if specialist is not None:
                 turn["specialist"] = specialist
+            if use_memory:
+                turn["memory_ids"] = memory_ids
+                turn["memory_project"] = project
             if preview is not None:
                 turn["plan"] = preview
                 row["turns"].append(turn)
@@ -134,7 +147,9 @@ class Sessions:
             context = []
             remaining = dashboard_chat.MAX_CONTEXT - len(prompt)
             for old in reversed(row["turns"]):
-                if old["mode"] != "chat" or old["state"] != "succeeded":
+                # Recalled facts must not leak into later turns through model
+                # output after recall is disabled or the active project changes.
+                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old:
                     continue
                 cost = len(old["input"]) + len(old["output"])
                 if cost > remaining:

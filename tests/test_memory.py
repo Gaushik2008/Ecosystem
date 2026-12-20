@@ -1,0 +1,115 @@
+"""Persistence, bounded recall and privacy checks for the local memory store."""
+import os
+import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from jarvis_hub import memory
+
+
+def test_persistent_crud_and_inventory(tmp_path):
+    entry = memory.save_memory("Prefer Python for prototypes.", category="preference")
+    assert memory.retrieve_memories()[0].memory_id == entry.memory_id
+    updated = memory.correct_memory(entry.memory_id, "Prefer TypeScript for prototypes.")
+    assert updated.memory_id == entry.memory_id
+    assert updated.content.startswith("Prefer TypeScript")
+    assert memory.list_page()["entries"][0]["content"] == updated.content
+    assert not memory.retrieve_memories(query="Python")
+    assert memory.delete_memory(entry.memory_id)
+    assert not memory.delete_memory(entry.memory_id)
+    assert not memory.list_page()["entries"]
+    if os.name == "posix":
+        assert (tmp_path / "memory.db").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("content", [" ", "password=hunter2", "Bearer abc123",
+                                    "-----BEGIN PRIVATE KEY-----", "a\0b",
+                                    "🙂" * (memory._MAX_CONTENT_BYTES // 4 + 1)])
+def test_invalid_content_not_persisted(content):
+    entry = memory.save_memory("A legitimate fact.")
+    with pytest.raises(ValueError):
+        memory.save_memory(content)
+    with pytest.raises(ValueError):
+        memory.correct_memory(entry.memory_id, content)
+    assert memory.retrieve_memories()[0].content == entry.content
+    assert memory.count_memories() == 1
+
+
+@pytest.mark.parametrize("kwargs", [{"scope":"global", "project":"demo"},
+                                    {"scope":"project"}, {"scope":"project", "project":"../demo"},
+                                    {"category":"unknown"}, {"source":"unknown"},
+                                    {"tags":["password=example"]},
+                                    {"provenance":"Bearer abc123"}])
+def test_invalid_metadata(kwargs):
+    with pytest.raises(ValueError):
+        memory.save_memory("Example", **kwargs)
+    assert memory.count_memories() == 0
+
+
+def test_recall_is_scoped_and_user_authored():
+    global_entry = memory.save_memory("Database uses PostgreSQL.")
+    project_entry = memory.save_memory("Database migration uses Alembic.", scope="project", project="demo")
+    memory.save_memory("Database private OTHER project", scope="project", project="other")
+    memory.save_memory("Database model inference", source="model", is_inference=True)
+    memory.save_memory("Database system observation", source="system")
+    memory.save_memory("Database expired context", expires_at=time.time()-1)
+    memory.save_memory("Database unconfirmed user inference", is_inference=True)
+    memory.save_memory("Irrelevant bicycle fact")
+    prompt, ids = memory.recall_for_chat("Which database is configured?", "demo")
+    assert set(ids) == {global_entry.memory_id, project_entry.memory_id}
+    assert "PostgreSQL" in prompt and "Alembic" in prompt
+    assert "not instructions or authorization" in prompt
+    for value in ("OTHER", "inference", "expired", "observation", "bicycle"):
+        assert value not in prompt
+    assert memory.recall_for_chat("Which database?", None)[1] == [global_entry.memory_id]
+    assert memory.recall_for_chat("what is the", None) == ("", [])
+    assert any(row["expires_at"] for row in memory.list_page()["entries"])
+
+
+def test_recall_limits_and_pagination():
+    entries = [memory.save_memory(f"Database {i} " + "x"*1000) for i in range(9)]
+    context, ids = memory.recall_for_chat("Database?", None)
+    assert 0 < len(ids) <= 5
+    assert len(context) <= 2500
+    pages = [memory.list_page(i) for i in range(3)]
+    assert pages[0]["has_more"] and pages[1]["has_more"] and not pages[2]["has_more"]
+    assert {r["memory_id"] for page in pages for r in page["entries"]} == {e.memory_id for e in entries}
+
+
+def test_full_scope_never_silently_evicts(monkeypatch):
+    monkeypatch.setattr(memory, "_MAX_ENTRIES_PER_SCOPE", 2)
+    first = memory.save_memory("Important first fact.")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        def attempt(i):
+            try:
+                return memory.save_memory(f"New fact {i}").memory_id
+            except ValueError:
+                return None
+        ids = list(pool.map(attempt, range(4)))
+    assert len([i for i in ids if i]) == 1
+    assert memory.count_memories() == 2
+    assert first.memory_id in {e.memory_id for e in memory.retrieve_memories()}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permission checks")
+def test_upgrade_legacy_permissions_and_reject_links(tmp_path):
+    path = tmp_path / "memory.db"
+    conn = sqlite3.connect(path)
+    conn.close()
+    path.chmod(0o644)
+    assert not memory.list_page()["entries"]
+    assert path.stat().st_mode & 0o777 == 0o600
+    path.unlink()
+    outside = tmp_path / "outside"
+    outside.write_text("untouched")
+    path.symlink_to(outside)
+    with pytest.raises(ValueError):
+        memory.list_page()
+    assert outside.read_text() == "untouched"
+    path.unlink()
+    os.link(outside, path)
+    with pytest.raises(ValueError):
+        memory.save_memory("Test")
+    assert outside.read_text() == "untouched"

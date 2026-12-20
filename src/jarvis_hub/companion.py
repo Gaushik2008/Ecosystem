@@ -138,10 +138,35 @@ class CompanionClient:
     def get_session(self, session_id: str):
         return self._call("/sessions/" + self._id(session_id))
 
-    def submit(self, session_id: str, text: str, *, mode: str = "plan"):
+    def submit(self, session_id: str, text: str, *, mode: str = "plan", use_memory: bool = False):
         """Voice/typed input defaults to planning, never external execution."""
-        return self._call("/sessions/" + self._id(session_id) + "/turns", "POST",
-                          {"text": text, "mode": mode})
+        if type(use_memory) is not bool or (use_memory and mode != "chat"):
+            raise ValueError("Memory recall requires explicit local chat.")
+        payload = {"text": text, "mode": mode}
+        if use_memory:
+            payload["use_memory"] = True
+        return self._call("/sessions/" + self._id(session_id) + "/turns", "POST", payload)
+
+    @staticmethod
+    def _memory_id(value: str) -> str:
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{16}", value):
+            raise ValueError("Invalid memory identifier.")
+        return value
+
+    def list_memory(self, page: int = 0):
+        if type(page) is not int or not 0 <= page <= 999999:
+            raise ValueError("Invalid memory page.")
+        return self._call(f"/memory/page/{page}")
+
+    def save_memory(self, content: str, *, category: str = "fact", project: str | None = None):
+        return self._call("/memory", "POST", {"content": content, "category": category,
+                          "scope": "project" if project is not None else "global", "project": project})
+
+    def correct_memory(self, memory_id: str, content: str):
+        return self._call("/memory/" + self._memory_id(memory_id) + "/correct", "POST", {"content": content})
+
+    def delete_memory(self, memory_id: str):
+        return self._call("/memory/" + self._memory_id(memory_id), "DELETE")
 
     def stop(self, session_id: str, turn_id: str):
         return self._call("/sessions/" + self._id(session_id) + "/stop", "POST",
