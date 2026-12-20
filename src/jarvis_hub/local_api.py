@@ -41,6 +41,8 @@ MAX_RUN_RECORDS = 128
 MAX_RESULT_OUTPUT = 100_000
 MAX_ARTIFACT_BYTES = artifacts.MAX_ARTIFACT_BYTES
 MAX_TASK_TEXT = 4096
+MAX_SESSION_WORK = 12
+AUTO_PROVIDERS = ("openjarvis", "claude_code_fcc", "freebuff", "codex")
 MAX_TIMEOUT = 3600
 UUID_RE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 DIGEST_RE = re.compile(r"[0-9a-f]{64}")
@@ -146,6 +148,7 @@ class LocalApi:
             "scope": copy.deepcopy(rec["scope"]),
             "plan": copy.deepcopy(rec["plan_public"]),
             "task_id": rec.get("task_id"),
+            "route": copy.deepcopy(rec.get("route")),
         }
 
     def _resolve_task_cwd(self, data):
@@ -182,22 +185,58 @@ class LocalApi:
             raise SessionError(400, "Working directory does not exist.")
         return None, os.path.realpath(chosen)
 
+    def _auto_route(self, task):
+        """Choose a detected execution provider using local heuristics only."""
+        from jarvis_hub import router
+        if router.analyze_task(task).sensitive:
+            raise SessionError(400, "Automatic routing refuses potentially sensitive tasks. Use local chat or explicitly review a provider.")
+        candidates = {pid: DEFAULT_PROFILES[pid] for pid in AUTO_PROVIDERS
+                      if pid in PROVIDERS and "foreground" in PROVIDERS[pid].capabilities}
+        probes = {pid: (lambda pid=pid: ecosystem._provider_ready(pid)[0]) for pid in candidates}
+        ranked = router.recommend(task, profiles=candidates, probes=probes, use_llm=False,
+                                  use_feedback=True, use_history=True)
+        ready = [row for row in ranked.ranked if row.available is True and row.score > 0]
+        selected = preferences.selected_provider()
+        if selected is not None:
+            match = next((row for row in ready if row.profile.id == selected), None)
+            if not match:
+                raise SessionError(409, "Preferred provider is not detected or cannot run this task. Choose another provider explicitly or change routing preferences.")
+            chosen = match
+            reason = "User routing preference"
+        elif ready:
+            chosen = ready[0]
+            reason = "Highest-scoring detected foreground provider"
+        else:
+            raise SessionError(409, "No eligible foreground provider detected. Configure a provider or select one explicitly.")
+        return chosen.profile.id, {"method": reason, "score": chosen.score,
+                                  "reasons": chosen.reasons, "warnings": chosen.warnings,
+                                  "inference_verified": False}
+
     def create_task_approval(self, data):
         _expect_fields(
             data,
             required=("platform", "task"),
-            optional=("kind", "project", "cwd", "timeout", "expected_artifact", "specialist"),
+            optional=("kind", "project", "cwd", "timeout", "expected_artifact", "specialist", "session_id"),
         )
         if data.get("kind", "task") != "task":
             raise SessionError(400, "Only task approvals are supported.")
         platform = data["platform"]
         if not isinstance(platform, str):
             raise SessionError(400, "Invalid platform.")
+        task = _task_text(data["task"])
+        original_task = task
+        route = None
+        if platform == "auto":
+            platform, route = self._auto_route(task)
+        session_id = data.get("session_id")
+        if "session_id" in data:
+            _uuid(session_id, "Invalid session identifier.")
+            if not self.sessions.has(session_id):
+                raise SessionError(404, "Session not found.")
         provider = PROVIDERS.get(platform)
         if (provider is None or provider.mode == "handoff" or provider.id == "review"
                 or "foreground" not in provider.capabilities):
             raise SessionError(400, "Platform does not support foreground tasks.")
-        task = _task_text(data["task"])
         specialist = data.get("specialist")
         if "specialist" in data:
             from jarvis_hub import agency
@@ -239,6 +278,8 @@ class LocalApi:
         }
         if specialist is not None:
             scope["specialist"] = specialist
+        if session_id is not None:
+            scope["session_id"] = session_id
         canonical = {
             **scope,
             "stdin": plan.stdin,
@@ -254,6 +295,12 @@ class LocalApi:
                 raise SessionError(503, "Local API is shutting down.")
             self._expire_locked(now)
             self._prune_approvals_locked(now)
+            if session_id is not None:
+                count = sum(rec["scope"].get("session_id") == session_id
+                            for rec in self._approvals.values())
+                if count >= MAX_SESSION_WORK:
+                    raise SessionError(409, "Conversation task-request limit reached. Start a new conversation.")
+                self.sessions.note_task_request(session_id, original_task)
             aid = str(uuid.uuid4())
             record = {
                 "id": aid,
@@ -269,6 +316,7 @@ class LocalApi:
                 "plan": plan,
                 "plan_public": plan.to_dict(),
                 "request": {"task": task, "timeout": timeout, "cwd": cwd},
+                "route": route,
             }
             self._approvals[aid] = record
             return self._approval_public(record)
@@ -279,6 +327,32 @@ class LocalApi:
             self._expire_locked(now)
             records = sorted(self._approvals.values(), key=lambda rec: rec["created_ts"], reverse=True)
             return {"version": 1, "approvals": [self._approval_public(rec) for rec in records[:50]]}
+
+    def session_work(self, session_id):
+        row = self.sessions.get(_uuid(session_id, "Invalid session identifier."))
+        with self._lock:
+            self._expire_locked(time.time())
+            approvals = [self._approval_public(rec) for rec in self._approvals.values()
+                         if rec["scope"].get("session_id") == session_id]
+        task_ids = row["task_ids"][-MAX_SESSION_WORK:]
+        results = []
+        for task_id in task_ids:
+            detail = self.task_detail(task_id)
+            if detail is None:
+                run = self.run_public(task_id)
+                detail = {"id": task_id, "state": run["state"] if run else "unavailable"}
+                if run and run["error"]:
+                    detail["error"] = run["error"]
+            result = {key: detail[key] for key in
+                      ("id", "state", "platform", "error", "exit_code", "finished", "result", "artifacts")
+                      if key in detail}
+            output = detail.get("output")
+            if isinstance(output, str):
+                result["output"] = output[:8000]
+                result["output_truncated"] = len(output) > 8000
+            results.append(result)
+        return {"version": 1, "approvals": approvals[-MAX_SESSION_WORK:], "tasks": results,
+                "task_count": len(row["task_ids"])}
 
     def get_approval(self, approval_id):
         approval_id = _uuid(approval_id, "Invalid approval identifier.")
@@ -303,6 +377,9 @@ class LocalApi:
             self._check_digest(rec, data["scope_digest"])
             if rec["state"] == "expired":
                 raise SessionError(409, "Approval expired.")
+            if rec["scope"].get("session_id") and not self.sessions.has(rec["scope"]["session_id"]):
+                rec["state"] = "expired"
+                raise SessionError(409, "Approval conversation no longer exists.")
             if rec["state"] == "approved":
                 return self._approval_public(rec)
             if rec["state"] == "pending":
@@ -350,6 +427,9 @@ class LocalApi:
                 raise SessionError(503, "Local API is shutting down.")
             self._expire_locked(now)
             rec = self._approval_locked(approval_id)
+            bound = rec["scope"].get("session_id")
+            if bound is not None and session_id != bound:
+                raise SessionError(409, "Approval is bound to a different conversation.")
             if rec["state"] == "consumed":
                 raise SessionError(409, "Approval was already used.")
             if rec["state"] == "expired":
@@ -364,6 +444,10 @@ class LocalApi:
             if rec["scope"].get("specialist") is not None and os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
                 raise SessionError(403, "Specialist execution is disabled.")
             task_id = str(uuid.uuid4())
+            # Reserve the linked task before consuming or starting the worker,
+            # so deleting a session cannot race an authorized execution.
+            if session_id is not None:
+                self.sessions.attach_task(session_id, task_id, reserve=True)
             rec["state"] = "consumed"
             rec["consumed_ts"] = now
             rec["consumed_at"] = _iso(now)
@@ -399,6 +483,7 @@ class LocalApi:
                 run["finished"] = True
                 run["start_error"] = "Unable to start the task worker."
                 run["error"] = "Unable to start the task worker."
+                self.sessions.mark_task(task_id, False)
                 raise SessionError(503, "Unable to start the task worker.") from None
         if not started.wait(5):
             raise SessionError(503, "Task startup was not confirmed.")
@@ -406,14 +491,6 @@ class LocalApi:
             start_error = run["start_error"]
         if start_error:
             raise SessionError(503, "Task could not be started.")
-        if session_id is not None:
-            try:
-                self.sessions.attach_task(session_id, task_id)
-            except SessionError:
-                # The session may have been deleted concurrently; the task
-                # remains valid and visible through the task endpoints.
-                with self._lock:
-                    run["session_id"] = None
         task = self.task_detail(task_id)
         response = dict(task or {
             "version": 1, "id": task_id, "state": "awaiting_approval",
@@ -773,7 +850,7 @@ class LocalApi:
             )
             state = ecosystem.provider_state(pid)
             item["state"] = state
-            item["inference_verified"] = state.get("execution_tested", False)
+            item["inference_verified"] = False  # historical task success is not a live inference probe
             rows.append(item)
         return {"version": 1, "providers": rows, "selected": selected}
 

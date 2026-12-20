@@ -197,6 +197,8 @@ export function createCompanion({ port, token }) {
     getProjects: () => call("/projects"),
     registerProject: (path, name) => call("/projects", "POST", name === undefined ? {path} : {path, name}),
     selectProject: name => call("/projects/select", "POST", {name}),
+    sessionWork: session => call("/sessions/" + id(session) + "/work"),
+    requestComputer: (session, text) => call("/sessions/" + id(session) + "/computer-request", "POST", {text}),
     createApproval: ({platform, task, ...options}) => call("/approvals", "POST", {platform, task, ...options}),
     listApprovals: () => call("/approvals"),
     getApproval: approval => call("/approvals/" + id(approval)),
@@ -223,7 +225,7 @@ export function createCompanion({ port, token }) {
     approveToolApproval: (approval, scopeDigest) =>
       call("/tools/approvals/" + id(approval) + "/approve", "POST", {scope_digest: scopeDigest}),
     denyToolApproval: approval => call("/tools/approvals/" + id(approval) + "/deny", "POST", {}),
-    executeTool: approval => call("/tools/execute", "POST", {approval_id: id(approval)}),
+    executeTool: (approval, session) => call("/tools/execute", "POST", session === undefined ? {approval_id: id(approval)} : {approval_id:id(approval), session_id:id(session)}),
     listToolRuns: () => call("/tools/runs"),
     getToolRun: run => call("/tools/runs/" + id(run)),
     cancelToolRun: run => call("/tools/runs/" + id(run) + "/cancel", "POST", {}),

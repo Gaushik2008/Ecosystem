@@ -92,7 +92,8 @@ def _prepare_common(tool: str, args: Dict[str, Any], *, allow_timeout: bool, def
         "cwd": str(cwd),
         "timeout": timeout,
         "shell": False,
-        "no_privilege_escalation": True,
+        "direct_privilege_commands_blocked": True,
+        "os_sandbox": False,
     }
     summary = f"Run `{argv[0]}`" + (f" with {len(argv) - 1} argument(s)" if len(argv) > 1 else "")
     summary += f" in {cwd}" + (f" (timeout {timeout}s)" if timeout else "")
@@ -174,6 +175,8 @@ def _run_exec(operation: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
     cwd = args["cwd"]
     timeout = args.get("timeout")
     started = time.monotonic()
+    if ctx.cancelled():
+        raise ToolError("cancelled", "Command cancelled.", status=409)
     try:
         proc = subprocess.Popen(
             argv, cwd=cwd, env=_clean_env(), stdin=subprocess.DEVNULL,
@@ -211,6 +214,7 @@ def _run_exec(operation: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
     finally:
         if proc.poll() is None:
             _kill_group(proc)
+    cancelled = cancelled or ctx.cancelled()
     result = {
         "argv": argv,
         "cwd": cwd,
@@ -228,6 +232,8 @@ def _run_exec(operation: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
         raise ToolError("cancelled", "Command cancelled.", status=409, result=result)
     if timed_out:
         raise ToolError("timed_out", f"Command exceeded the {timeout}s timeout.", status=408, result=result)
+    if proc.returncode != 0:
+        raise ToolError("nonzero_exit", f"Command exited with code {proc.returncode}.", status=409, result=result)
     return result
 
 
@@ -341,6 +347,8 @@ class TerminalManager:
 
     def start(self, operation: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
         with self._lock:
+            if ctx.cancelled():
+                raise ToolError("cancelled", "Command cancelled.", status=409)
             active = sum(1 for p in self._processes.values() if p.refresh()["running"])
             if active >= MAX_PROCESSES:
                 raise ToolError("too_many_processes", "Too many managed processes are running.", status=429)

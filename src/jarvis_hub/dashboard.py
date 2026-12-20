@@ -29,9 +29,11 @@ def _discovery_path() -> Path:
 
 from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
+from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
 from jarvis_hub.dashboard_sessions import Sessions, SessionError
 from jarvis_hub.local_api import LocalApi, UUID_RE
+from jarvis_hub.storage import save_json, writer_lock
 from jarvis_hub.providers import PROVIDERS
 
 MAX_BODY = 32 * 1024
@@ -129,7 +131,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.sessions = Sessions()
         self.api = LocalApi(self.sessions)
-        self.tools = ToolService(ToolEngine())
+        self.tools = ToolService(ToolEngine(), sessions=self.sessions)
         self.closed = threading.Event()
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         super().__init__(("127.0.0.1", port), Handler)
@@ -297,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"version": 1, **memory.list_page(int(match[1]))}
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
+                return 200, {**api.session_work(match[1]), **self.server.tools.session_work(match[1])}
             if path == "/v1/approvals":
                 return 200, api.list_approvals()
             if match := re.fullmatch(r"/v1/approvals/(" + ID + ")", path):
@@ -356,6 +360,13 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, api.approve(match[1], self._body())
             if match := re.fullmatch(r"/v1/approvals/(" + ID + ")/deny", path):
                 return 200, api.deny(match[1], self._empty_body())
+            if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/computer-request", path):
+                from jarvis_hub.computer_use.intents import parse_intent
+                data = self._body()
+                _expect(data, "text")
+                tool, arguments = parse_intent(data["text"])
+                return 201, self.server.tools.create_approval(
+                    {"tool": tool, "arguments": arguments, "session_id": match[1]})
             if path == "/v1/tools/approvals":
                 return 201, self.server.tools.create_approval(self._body())
             if match := re.fullmatch(r"/v1/tools/approvals/(" + ID + ")/approve", path):
@@ -725,6 +736,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(code, value)
         except SessionError as exc:
             self._json(exc.status, {"error": str(exc)})
+        except ToolError as exc:
+            self._json(exc.status, {"error": exc.message[:500], "code": exc.code})
         except ValueError:
             self._json(400, {"error": "Invalid request or unavailable configuration."})
         except (OSError, RuntimeError):
@@ -759,6 +772,26 @@ def register(sub):
     p.add_argument("--port", type=int, default=8765, help="loopback port (default 8765; 0 = auto)")
 
 
+def _publish_discovery(path, server):
+    db._check_private_dir(path.parent, create=True)
+    with writer_lock(path.with_name("dashboard.lock"), wait=1):
+        db._check_private_file(path)
+        save_json(path, {"origin": server.origin, "port": server.server_port, "token": server.token})
+
+
+def _remove_discovery(path, server):
+    db._check_private_dir(path.parent, create=False)
+    with writer_lock(path.with_name("dashboard.lock"), wait=1):
+        db._check_private_file(path)
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                entry = json.loads(handle.read(4096))
+        except (OSError, ValueError):
+            return
+        if isinstance(entry, dict) and entry.get("token") == server.token:
+            path.unlink(missing_ok=True)
+
+
 def command(args: argparse.Namespace):
     if not 0 <= args.port <= 65535:
         print("Invalid dashboard port.")
@@ -770,15 +803,9 @@ def command(args: argparse.Namespace):
         return 1
     discovery = _discovery_path()
     try:
-        discovery.parent.mkdir(parents=True, exist_ok=True)
-        discovery.write_text(json.dumps({"origin": server.origin, "port": server.server_port,
-                                        "token": server.token}, separators=(",", ":")), encoding="utf-8")
-        try:
-            discovery.chmod(0o600)
-        except OSError:
-            pass
-    except OSError:
-        pass
+        _publish_discovery(discovery, server)
+    except (OSError, ValueError):
+        print("Private dashboard discovery unavailable; use the printed launch URL.", flush=True)
     with server:
         print("Jarvis dashboard and local API — open this private URL in your browser:", flush=True)
         print(f"{server.origin}/#token={server.token}", flush=True)
@@ -788,7 +815,7 @@ def command(args: argparse.Namespace):
         except KeyboardInterrupt:
             pass
     try:
-        discovery.unlink(missing_ok=True)
-    except OSError:
+        _remove_discovery(discovery, server)
+    except (OSError, ValueError):
         pass
     return 0

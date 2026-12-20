@@ -73,3 +73,25 @@ test("DO.IT bridge supports explicit scoped memory without changing default plan
     res.end("{}");
   });
 });
+
+test("DO.IT requests and executes computer operations only with conversation-bound consent", async () => {
+  const seen = [];
+  await mock(async client => {
+    await client.requestComputer(id,"show system info");
+    await client.sessionWork(id);
+    await client.approveToolApproval(id,"a".repeat(64));
+    await client.executeTool(id,id);
+    assert.throws(()=>client.requestComputer("../../etc/passwd","show system info"),/Invalid/);
+    assert.deepEqual(seen,[
+      ["POST","/v1/sessions/"+id+"/computer-request",{text:"show system info"}],
+      ["GET","/v1/sessions/"+id+"/work",null],
+      ["POST","/v1/tools/approvals/"+id+"/approve",{scope_digest:"a".repeat(64)}],
+      ["POST","/v1/tools/execute",{approval_id:id,session_id:id}],
+    ]);
+  },async (req,res)=>{
+    assert.equal(req.headers.authorization,"Bearer "+token);
+    const parts=[];for await(const c of req)parts.push(c);
+    seen.push([req.method,req.url,parts.length?JSON.parse(Buffer.concat(parts)):null]);
+    res.end("{}");
+  });
+});

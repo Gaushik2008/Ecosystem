@@ -208,6 +208,59 @@ class CompanionClient:
     def select_model(self, model: str | None):
         return self._call("/models/select", "POST", {"model": model})
 
+    def session_work(self, session_id: str):
+        return self._call("/sessions/" + self._id(session_id) + "/work")
+
+    def request_computer(self, session_id: str, text: str):
+        return self._call("/sessions/" + self._id(session_id) + "/computer-request",
+                          "POST", {"text": text})
+
+    def tool_capabilities(self):
+        return self._call("/tools/capabilities")
+
+    def create_tool_approval(self, tool: str, arguments: dict, session_id: str | None = None):
+        payload = {"tool": tool, "arguments": arguments}
+        if session_id is not None:
+            payload["session_id"] = self._id(session_id)
+        return self._call("/tools/approvals", "POST", payload)
+
+    def list_tool_approvals(self):
+        return self._call("/tools/approvals")
+
+    def get_tool_approval(self, approval_id: str):
+        return self._call("/tools/approvals/" + self._id(approval_id))
+
+    def approve_tool(self, approval_id: str, scope_digest: str):
+        return self._call("/tools/approvals/" + self._id(approval_id) + "/approve",
+                          "POST", {"scope_digest": scope_digest})
+
+    def deny_tool(self, approval_id: str):
+        return self._call("/tools/approvals/" + self._id(approval_id) + "/deny", "POST", {})
+
+    def execute_tool(self, approval_id: str, session_id: str | None = None):
+        payload = {"approval_id": self._id(approval_id)}
+        if session_id is not None:
+            payload["session_id"] = self._id(session_id)
+        return self._call("/tools/execute", "POST", payload)
+
+    def list_tool_runs(self):
+        return self._call("/tools/runs")
+
+    def get_tool_run(self, run_id: str):
+        return self._call("/tools/runs/" + self._id(run_id))
+
+    def cancel_tool_run(self, run_id: str):
+        return self._call("/tools/runs/" + self._id(run_id) + "/cancel", "POST", {})
+
+    def tool_audit(self):
+        return self._call("/tools/audit")
+
+    def emergency_stop(self):
+        return self._call("/tools/emergency-stop", "POST", {})
+
+    def reset_emergency_stop(self):
+        return self._call("/tools/emergency-stop/reset", "POST", {})
+
     def create_task_approval(self, platform: str, task: str, **options):
         payload = {"platform": platform, "task": task, **options}
         return self._call("/approvals", "POST", payload)
