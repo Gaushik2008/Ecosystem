@@ -39,7 +39,7 @@ Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/a
 - Inspect: `jarvis-hub agency show appsec-engineer` (add `--source` to view the original definition).
 - Preview: `jarvis-hub agency prompt code-reviewer "Review this API design"`
 - Local Ollama advice: `jarvis-hub agency ask backend-architect "Design a small REST API"`
-- Dashboard: open `jarvis-hub dashboard`, select **Local chat** and choose a specialist for the current turn. To execute with a provider, launch the dashboard with `JARVIS_HUB_ALLOW_RUN=1`, open **Tasks & workflows**, select a provider and specialist, request approval, review the scope and submit the approved task.
+- Dashboard: open `jarvis-hub dashboard`, select **Local chat** and choose a specialist for the current turn. To execute with a provider, launch the dashboard with `JARVIS_HUB_ALLOW_RUN=1`, choose **Execute task (approval)** in the conversation composer, select automatic routing or a provider and specialist, review the exact scope, then approve and run. The task result appears in the same conversation.
 - OpenJarvis/MCP: `/agency list`, `/agency search research`, `/agency show research-synthesist`, `/agency prompt code-reviewer "Review this design"`. These slash commands cannot launch a provider.
 
 Explicit foreground execution is available with the existing runner:
@@ -94,7 +94,15 @@ versioned loopback API provide local Ollama chat, review-only plans, shared
 conversation sessions with linked task IDs, structured one-time task approvals,
 task submission/cancellation, task/workflow status, SSE progress, execution
 logs, verified artifact retrieval, project registration/selection, model and
-provider selection, health and diagnostics. Every API call requires the
+provider selection, health and diagnostics. Conversations support both provider
+execution and a narrow, typed computer-request mode. The Computer workspace
+exposes the installed managed terminal, filesystem, browser and desktop tools,
+with individual scoped approvals, run status, cancellation, audit verification
+and emergency stop. Automatic provider routing is deterministic and chooses
+among detected foreground-capable providers, not verified live model accounts.
+Each execution still needs explicit approval. The tool broker is not an OS
+sandbox: terminal commands run with the operator's OS privileges; the managed
+browser does not take over a personal Chrome profile. Every API call requires the
 process bearer token; bindings are loopback-only with exact Host/Origin checks.
 Providers are executed through the existing orchestration engine and task
 ledger, never a duplicate runner. Existing CLI/MCP stays unchanged. Reinstall
@@ -103,7 +111,7 @@ native terminal chat.
 
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
-avatar/voice IPC wiring and live provider inference are not verified in this slice.
+avatar/voice IPC wiring, real desktop/browser environment and live provider inference are not verified in this slice.
 The **Memory** workspace stores explicitly saved facts, preferences and project
 decisions across dashboard restarts. Edit or delete them any time, and opt in
 to relevant memory recall for a single local chat reply. Conversations remain
@@ -169,7 +177,7 @@ See [the example agent instructions](config/jarvis-system-prompt.md.example).
 | `fcc-claude -p "<task>"` launch of Claude Code | Verified argument forwarding with FCC 6.19.39 launch preparation and a synthetic configuration. Live inference remains untested |
 | Freebuff launch through `@codebuff/sdk` | SDK 0.10.7 imported locally. Result handling tested offline. No live account run |
 | Freebuff loading this MCP server from `.agents/mcp.json` | **Unverified.** Freebuff documents `mcp.json` there; the exact schema was not checked |
-| Graphical dashboard and local API | Loopback API, sessions, scoped approvals, task submission/cancellation, SSE, logs, artifacts, concurrency and auth fixture-tested with deterministic providers; real Chromium CI and owner laptop inference verification required |
+| Graphical dashboard and local API | Loopback API, conversation execution, scoped provider/computer approvals, task submission/cancellation, SSE, logs, artifacts and auth tested with deterministic providers and real temporary filesystem/terminal operations; owner laptop inference and desktop verification required |
 | Independent AI review | A deterministic sandbox protocol fixture is available on supported Linux hosts. It always returns **inconclusive**; **no AI provider is enabled**, and review does not affect workflow completion; see [the review threat model](docs/engineering/REVIEW_SANDBOX.md) |
 | FCC as OpenJarvis's model source | **Unverified**, optional (see [step 8](#step-8-optional-use-fcc-as-jarvis-model-source)) |
 | DO.IT | Native execution remains a **manual hand-off**. Shared authenticated API and Python/Node companion clients are fixture-tested against the real loopback server; actual desktop IPC/voice wiring is pending |

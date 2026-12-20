@@ -28,14 +28,6 @@ def computer_use_dir() -> Path:
     return path
 
 
-def _harden(path: Path, mode: int) -> None:
-    if os.name == "posix":
-        try:
-            os.chmod(path, mode)
-        except OSError:
-            pass
-
-
 class AuditLog:
     """Tamper-evident JSONL audit log with restrictive permissions."""
 
@@ -45,17 +37,19 @@ class AuditLog:
         self.lock_path = self.path.with_suffix(".lock")
         self._max_events = max_events
         self._thread_lock = threading.RLock()
-        if not self.path.exists():
-            fd = os.open(self.path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            self._check_private()
+        else:
             os.close(fd)
-        _harden(self.path, 0o600)
         self._last_cache: tuple[int, str] | None = None
 
     def _check_private(self) -> None:
         if os.name != "posix":
             return
         st = self.path.lstat()
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
             raise OSError("Audit log path is not a regular private file.")
         if hasattr(os, "getuid") and st.st_uid != os.getuid():
             raise OSError("Audit log is owned by another user.")
@@ -71,19 +65,17 @@ class AuditLog:
     def _last_locked(self) -> tuple[int, str]:
         if self._last_cache is not None:
             return self._last_cache
-        seq, last_hash = 0, GENESIS
-        for record in self._iter_records():
-            seq = fit = record.get("seq", seq)
-            last_hash = record.get("hash") or (
-                self._hash_record(record.get("prev_hash", GENESIS),
-                                  {k: v for k, v in record.items() if k not in ("hash", "prev_hash")}))
-        self._last_cache = (seq, last_hash)
+        report = self._verify_locked()
+        if not report["ok"]:
+            raise OSError("Audit chain cannot be verified; new operations are blocked.")
+        self._last_cache = (report["events"], report["last_hash"])
         return self._last_cache
 
     def append(self, event: str, actor: str = "local-api", **fields: Any) -> Dict[str, Any]:
         if not isinstance(event, str) or not event or len(event) > 80:
             raise ValueError("Invalid audit event name.")
         payload: Dict[str, Any] = {
+            "hash_version": 2,
             "seq": 0,
             "ts": round(time.time(), 6),
             "event": event,
@@ -104,28 +96,24 @@ class AuditLog:
             payload = {k: (v[:200] if isinstance(v, str) else v) for k, v in payload.items()}
         with self._thread_lock:
             ensure_private_dir(self.path.parent)
-            if not self.path.exists():
-                fd = os.open(self.path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
-                os.close(fd)
-                _harden(self.path, 0o600)
             with writer_lock(self.lock_path, wait=5.0):
                 self._check_private()
                 self._last_cache = None
                 seq, prev_hash = self._last_locked()
                 payload["seq"] = seq + 1
+                digest = self._hash_record(prev_hash, payload)
                 payload["prev_hash"] = prev_hash
-                payload["hash"] = self._hash_record(prev_hash, payload)
+                payload["hash"] = digest
                 line = json.dumps(payload, ensure_ascii=False, allow_nan=False,
                                   separators=(",", ":")) + "\n"
                 if len(line.encode("utf-8")) > MAX_EVENT_BYTES * 2:
                     raise ValueError("Audit event is too large.")
-                fd = os.open(self.path, os.O_WRONLY | os.O_APPEND)
+                fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0))
                 try:
                     os.write(fd, line.encode("utf-8"))
                     os.fsync(fd)
                 finally:
                     os.close(fd)
-                _harden(self.path, 0o600)
                 self._last_cache = (payload["seq"], payload["hash"])
                 return dict(payload)
 
@@ -133,7 +121,7 @@ class AuditLog:
         out: List[Dict[str, Any]] = []
         if not self.path.exists():
             return out
-        with self.path.open("r", encoding="utf-8", errors="strict") as handle:
+        with self.path.open("r", encoding="utf-8", errors="replace") as handle:
             for raw in handle:
                 if not raw.strip():
                     continue
@@ -144,6 +132,8 @@ class AuditLog:
                     continue
                 if isinstance(rec, dict):
                     out.append(rec)
+                else:
+                    out.append({"seq": -1, "event": "corrupt", "hash": GENESIS, "prev_hash": ""})
         return out
 
     def events(self, *, limit: int = 100) -> List[Dict[str, Any]]:
@@ -154,6 +144,14 @@ class AuditLog:
 
     def verify(self) -> Dict[str, Any]:
         """Return verification status of the hash chain."""
+        with self._thread_lock:
+            try:
+                with writer_lock(self.lock_path, wait=5.0):
+                    return self._verify_locked()
+            except OSError:
+                return {"ok": False, "events": 0, "error": "Audit verification unavailable."}
+
+    def _verify_locked(self) -> Dict[str, Any]:
         try:
             self._check_private()
         except OSError as exc:
@@ -169,6 +167,12 @@ class AuditLog:
                 return {"ok": False, "events": len(records),
                         "error": f"Chain break at sequence {rec.get('seq')}."}
             payload = {k: v for k, v in rec.items() if k not in ("hash", "prev_hash")}
+            # Legacy writers included prev_hash inside the hashed payload.
+            # Validate that exact legacy format rather than discarding history.
+            if "hash_version" not in payload:
+                payload["prev_hash"] = prev
+            elif payload["hash_version"] != 2:
+                return {"ok": False, "events": len(records), "error": "Unknown audit hash version."}
             if self._hash_record(prev, payload) != rec.get("hash"):
                 return {"ok": False, "events": len(records),
                         "error": f"Hash mismatch at sequence {rec.get('seq')}."}

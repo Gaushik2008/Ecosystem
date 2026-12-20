@@ -645,3 +645,73 @@ def test_specialist_task_approval_is_bound_and_gated(hub, tmp_path, monkeypatch)
     final = wait_task(hub, task["id"], {"succeeded"})
     assert final["result"]["ok"] is True
     assert submit(hub, approval["id"])[0] == 409
+
+
+def test_conversation_auto_route_and_bound_execution(hub, tmp_path, monkeypatch):
+    from jarvis_hub import ecosystem
+    marker = tmp_path / "started"
+    fake_provider(tmp_path, monkeypatch, marker=marker, sleep=.4)
+    monkeypatch.setattr(ecosystem, "_provider_ready",
+                        lambda pid: (pid == "openjarvis", pid == "openjarvis"))
+    preferences.add_project(str(tmp_path), "demo")
+    _, first, _ = request(hub, "/v1/sessions", "POST", {})
+    _, other, _ = request(hub, "/v1/sessions", "POST", {})
+    sid = first["id"]
+    body = {"platform":"auto","task":"Fix fixture tests","project":"demo","session_id":sid}
+    code, approval, _ = request(hub, "/v1/approvals", "POST", body)
+    assert code == 201 and approval["scope"]["platform"] == "openjarvis"
+    assert approval["scope"]["session_id"] == sid and approval["scope"]["project"] == "demo"
+    assert approval["route"]["inference_verified"] is False
+    assert not marker.exists()
+    path = f"/v1/sessions/{sid}/work"
+    assert request(hub, path, auth=False)[0] == 401
+    assert request(hub, path)[1]["approvals"][0]["id"] == approval["id"]
+    assert request(hub, f"/v1/sessions/{other['id']}/work")[1]["approvals"] == []
+    assert request(hub, "/v1/sessions")[1]["sessions"][-1]["title"] == "Fix fixture tests"
+    assert submit(hub, approval["id"], sid)[0] == 409
+    assert request(hub, f"/v1/approvals/{approval['id']}/approve", "POST",
+                   {"scope_digest":approval["scope_digest"]})[0] == 200
+    assert submit(hub, approval["id"])[0] == 409
+    assert submit(hub, approval["id"], other["id"])[0] == 409
+    assert not marker.exists()
+    code, task, _ = submit(hub, approval["id"], sid)
+    assert code == 202 and task["session_id"] == sid
+    assert request(hub, f"/v1/sessions/{sid}", "DELETE")[0] == 409
+    wait_task(hub, task["id"], {"succeeded"})
+    for _ in range(100):
+        work = request(hub, path)[1]
+        if work["tasks"][0].get("output"):
+            break
+        time.sleep(.01)
+    assert work["approvals"][0]["state"] == "consumed"
+    assert "synthetic-provider-response" in work["tasks"][0]["output"]
+    assert marker.read_text().splitlines() == ["started"]
+    assert submit(hub, approval["id"], sid)[0] == 409
+    assert request(hub, f"/v1/sessions/{other['id']}/work")[1]["tasks"] == []
+
+
+def test_automatic_route_refuses_sensitive_and_unavailable_and_respects_choice(hub, monkeypatch):
+    from jarvis_hub import ecosystem
+    body = {"platform":"auto", "task":"Fix fixture tests"}
+    assert request(hub, "/v1/approvals", "POST", body)[0] == 409
+    assert request(hub, "/v1/approvals", "POST", {**body,"task":"Read my private credentials"})[0] == 400
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid:(pid in ("codex","openjarvis"), False))
+    preferences.set_provider("openjarvis")
+    code, row, _ = request(hub, "/v1/approvals", "POST", body)
+    assert code == 201 and row["scope"]["platform"] == "openjarvis"
+    assert row["route"]["method"] == "User routing preference"
+    preferences.set_provider("freebuff")
+    assert request(hub, "/v1/approvals", "POST", body)[0] == 409
+    preferences.set_provider(None)
+    assert request(hub, "/v1/approvals", "POST", body)[0] == 201
+
+
+def test_deleted_conversation_cannot_authorize_or_start(hub):
+    _, session, _ = request(hub, "/v1/sessions", "POST", {})
+    sid = session["id"]
+    _, row, _ = request(hub, "/v1/approvals", "POST", {
+        "platform":"openjarvis","task":"Inspect fixture","session_id":sid})
+    assert request(hub, f"/v1/sessions/{sid}", "DELETE")[0] == 200
+    assert request(hub, f"/v1/approvals/{row['id']}/approve", "POST",
+                   {"scope_digest":row["scope_digest"]})[0] == 409
+    assert submit(hub, row["id"], sid)[0] == 404

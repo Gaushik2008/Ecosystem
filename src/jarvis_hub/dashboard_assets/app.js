@@ -5,7 +5,7 @@ let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") |
 let selected = fragment.get("session") || null;
 if (location.hash) history.replaceState(null, "", location.pathname);
 let current = null, snapshot = null, sessionRows = [], view = "conversation";
-let memoryPage = 0;
+let memoryPage = 0, currentWork = null, workLoading = false;
 let sending = false, polling = false, refreshing = false, generation = 0, viewGeneration = 0;
 const active = turn => turn && ["running", "stopping"].includes(turn.state);
 const state = row => row?.turns?.at(-1);
@@ -45,7 +45,7 @@ function disconnect() {
   generation++; viewGeneration++;
   memoryPage = 0; $("use-memory").checked = false;
   token = ""; sessionStorage.removeItem("ecosystem-token");
-  current = selected = snapshot = null; sessionRows = [];
+  current = selected = snapshot = currentWork = null; toolRunSelected = null; sessionRows = [];
   $("specialist").replaceChildren(element("option", "General assistant"));
   $("specialist").firstChild.value = "";
   $("connection").textContent = "Disconnected";
@@ -88,7 +88,7 @@ function renderSessions() {
     const remove = button("×", async () => {
       if (!confirm("Delete this in-memory conversation?")) return;
       await api("/sessions/" + row.id, "DELETE");
-      if (selected === row.id) { generation++; selected = current = null; renderTranscript(); }
+      if (selected === row.id) { generation++; selected = current = currentWork = null; renderTranscript(); }
       await refreshSessions();
     }, "quiet");
     remove.setAttribute("aria-label", "Delete conversation " + row.id);
@@ -104,10 +104,11 @@ async function refreshSessions() {
 async function choose(id) {
   const epoch = ++generation;
   $("use-memory").checked = false;
-  selected = id; current = null; setView("conversation"); renderSessions(); renderTranscript();
+  selected = id; current = currentWork = null; setView("conversation"); renderSessions(); renderTranscript();
   const result = await api("/sessions/" + id);
   if (epoch !== generation || id !== selected) return;
   current = result; renderTranscript();
+  await refreshWork();
 }
 async function create() {
   const result = await api("/sessions", "POST", {});
@@ -132,11 +133,101 @@ function renderMarkdown(target, text) {
   }
   flush();
 }
+async function refreshWork() {
+  if (!token || !selected || view !== "conversation" || workLoading) return;
+  const id = selected, epoch = generation;
+  workLoading = true;
+  try {
+    const result = await api("/sessions/" + id + "/work");
+    if (selected === id && generation === epoch && token && JSON.stringify(currentWork) !== JSON.stringify(result)) {
+      currentWork = result; renderTranscript();
+    }
+  } finally { workLoading = false; }
+}
+const taskTerminal = state => ["succeeded","failed","cancelled","interrupted","timed_out","unavailable","denied"].includes(state);
+function approvalCard(approval, changed) {
+  const card = element("article", null, "card approval-card");
+  const scope = approval.scope;
+  card.append(element("strong", scope.platform + " · " + approval.state),
+    element("p", scope.task, "approval-task"),
+    element("p", "Directory: " + scope.cwd),
+    element("p", "Execution provider permissions apply. The directory is not an OS sandbox.", "hint"));
+  if (approval.route) {
+    card.append(element("small", approval.route.method + " · fit " + approval.route.score + "/100 · inference not verified"));
+    for (const reason of [...approval.route.reasons, ...approval.route.warnings]) card.append(element("small", reason));
+  }
+  const details = element("details", null, "approval-details"); details.open = true;
+  details.append(element("summary", "Exact launch scope"),
+    element("p", "Timeout: " + scope.timeout + " seconds · Artifact: " + (scope.expected_artifact || "none")),
+    element("p", "Project: " + (scope.project || "working directory") + " · Mode: " + scope.mode),
+    element("pre", JSON.stringify(scope.argv, null, 2)),
+    element("small", "Scope digest: " + approval.scope_digest),
+    element("small", "Expires " + approval.expires_at));
+  if (scope.specialist) details.append(element("p", "Specialist: " + scope.specialist));
+  card.append(details);
+  const controls = element("div", null, "card-actions");
+  function guarded(label, fn, style) {
+    const control = button(label, async () => {
+      for (const item of controls.querySelectorAll("button")) item.disabled = true;
+      try { await fn(); await changed(); }
+      finally { for (const item of controls.querySelectorAll("button")) item.disabled = false; }
+    }, style);
+    controls.append(control);
+  }
+  if (approval.state === "pending") guarded("Approve exact scope", () =>
+    api("/approvals/" + approval.id + "/approve", "POST", {scope_digest: approval.scope_digest}), "primary");
+  if (approval.state === "approved") guarded("Run approved task", async () => {
+    const payload = {approval_id: approval.id};
+    if (scope.session_id || selected) payload.session_id = scope.session_id || selected;
+    const task = await api("/tasks", "POST", payload);
+    notice("Task submitted · " + task.state);
+  }, "primary");
+  if (["pending", "approved"].includes(approval.state)) guarded("Deny", () =>
+    api("/approvals/" + approval.id + "/deny", "POST", {}));
+  card.append(controls);
+  return card;
+}
+function renderSessionWork(transcript) {
+  if (!currentWork || (!currentWork.approvals.length && !currentWork.tasks.length && !currentWork.tool_approvals.length && !currentWork.tool_runs.length)) return;
+  const section = element("section", null, "conversation-work");
+  if (currentWork.approvals.length) section.append(element("h2", "Execution requests"));
+  for (const approval of currentWork.approvals) section.append(approvalCard(approval, refreshWork));
+  if (currentWork.tasks.length) section.append(element("h2", "Task results"));
+  if (currentWork.task_count > currentWork.tasks.length) section.append(element("small", "Showing recent linked tasks. Older tasks are in Tasks & workflows."));
+  for (const task of currentWork.tasks) {
+    const card = element("article", null, "card task-result");
+    card.append(element("strong", (task.platform || "Task") + " · " + task.state),
+      element("small", task.id));
+    if (task.error) card.append(element("p", typeof task.error === "string" ? task.error : JSON.stringify(task.error), "error"));
+    if (task.output) card.append(element("pre", task.output));
+    if (task.output_truncated) card.append(element("small", "Output preview. Complete retained output is in Tasks & workflows."));
+    if (!taskTerminal(task.state)) card.append(button("Cancel task", async () => {
+      await api("/tasks/" + task.id + "/cancel", "POST", {});
+      await refreshWork();
+    }));
+    section.append(card);
+  }
+  if (currentWork.tool_approvals.length) section.append(element("h2", "Computer requests"));
+  for (const approval of currentWork.tool_approvals) section.append(toolApprovalCard(approval, refreshWork));
+  if (currentWork.tool_runs.length) section.append(element("h2", "Computer results"));
+  for (const run of currentWork.tool_runs) {
+    const card = element("article", null, "card task-result");
+    card.append(element("strong", run.tool + " · " + run.state));
+    if (run.error) card.append(element("p", run.error.message || JSON.stringify(run.error), "error"));
+    if (run.output) card.append(element("pre", run.output));
+    if (!taskTerminal(run.state)) card.append(button("Cancel operation", async () => {
+      await api("/tools/runs/" + run.id + "/cancel", "POST", {});
+      await refreshWork();
+    }));
+    section.append(card);
+  }
+  transcript.append(section);
+}
 function renderTranscript() {
   const transcript = $("transcript");
   const nearBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 100;
   transcript.replaceChildren();
-  if (!current?.turns.length) {
+  if (!current?.turns.length && !currentWork?.approvals.length && !currentWork?.tasks.length && !currentWork?.tool_approvals.length && !currentWork?.tool_runs.length) {
     const welcome = element("div", null, "welcome");
     welcome.append(element("div", "J", "orb"), element("h2", "What would you like to do?"),
       element("p", "Ask your local model a question, or create a review-only plan for an agent task."));
@@ -167,6 +258,7 @@ function renderTranscript() {
     }
     transcript.append(reply);
   }
+  renderSessionWork(transcript);
   if (nearBottom || current?.turns.length === 1 && !polling) transcript.scrollTop = transcript.scrollHeight;
   const turn = state(current);
   $("stop").hidden = !active(turn); $("stop").disabled = turn?.state === "stopping";
@@ -174,13 +266,14 @@ function renderTranscript() {
 }
 function setView(next) {
   view = next;
-  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",memory:"Memory",models:"Models"}[view];
+  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",computer:"Computer controls",agents:"Agents",projects:"Projects",memory:"Memory",models:"Models"}[view];
   for (const nav of document.querySelectorAll("[data-view]")) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
   $("conversation").hidden = view !== "conversation";
   $("workspace").hidden = view === "conversation";
   if (view !== "conversation") action(renderView);
+  else action(refreshWork);
 }
 function renderContext() {
   const project = snapshot?.projects?.find(row => row.current);
@@ -213,6 +306,187 @@ function table(rows, columns, detail) {
     body.append(line);
   }
   grid.append(body); wrap.append(grid); return wrap;
+}
+// Generate controls only from the bundled tool registry schema. No model text
+// can select or invoke a tool; all requests are explicit and approval-bound.
+let toolRunSelected = null, computerRefreshing = false;
+function toolFields(schema, area) {
+  const fields = [];
+  for (const [key, property] of Object.entries(schema.properties || {})) {
+    const required = (schema.required || []).includes(key);
+    const label = element("label", key.replaceAll("_", " ") + (required ? " (required)" : " (optional)"), "tool-field");
+    let input;
+    if (property.enum || property.type === "boolean") {
+      input = element("select");
+      const empty = element("option", "Choose"); empty.value = ""; input.append(empty);
+      const values = property.enum || [true, false];
+      for (const value of values) {
+        const option = element("option", String(value)); option.value = JSON.stringify(value); input.append(option);
+      }
+    } else if (["array","object"].includes(property.type) || ["text","content","command"].includes(key)) {
+      input = element("textarea"); input.rows = 2;
+      if (["array","object"].includes(property.type)) input.placeholder = property.type === "array" ? 'JSON array, for example ["arg1"]' : "JSON object";
+    } else {
+      input = element("input"); input.type = ["integer","number"].includes(property.type) ? "number" : "text";
+      if (property.minimum !== undefined) input.min = property.minimum;
+      if (property.maximum !== undefined) input.max = property.maximum;
+      if (property.type === "integer") input.step = "1";
+    }
+    if (property.maxLength !== undefined && (input.tagName === "TEXTAREA" || input.type === "text")) input.maxLength = property.maxLength;
+    input.required = required && property.minLength !== 0 && key !== "content" && key !== "text";
+    input.setAttribute("aria-label", "Tool argument " + key);
+    label.append(input); area.append(label);
+    fields.push({key, property, required, input});
+  }
+  return () => {
+    const result = {};
+    for (const {key,property,required,input} of fields) {
+      const value = input.value;
+      if (!value && !required) continue;
+      if (property.enum || ["boolean","array","object"].includes(property.type)) {
+        try { result[key] = JSON.parse(value); }
+        catch { throw new Error("Enter a valid value for " + key + "."); }
+      } else if (["integer","number"].includes(property.type)) {
+        if (!value) throw new Error("Enter a number for " + key + ".");
+        result[key] = Number(value);
+      } else result[key] = value;
+    }
+    return result;
+  };
+}
+function toolApprovalCard(approval, refresh) {
+  const card = element("article", null, "card approval-card");
+  card.append(element("strong", approval.tool + " · " + approval.state),
+    element("p", approval.summary),
+    element("small", "Risk: " + approval.risk + " · " + (approval.mutating ? "May change system state" : "Read-only operation")));
+  const scope = element("details"); scope.open = true;
+  scope.append(element("summary", "Exact operation scope"), element("pre", JSON.stringify(approval.scope, null, 2)),
+    element("small", "Scope digest: " + approval.scope_digest), element("small", "Expires " + approval.expires_at));
+  card.append(scope);
+  const controls = element("div", null, "card-actions");
+  function guarded(label, callback, style) {
+    const control = button(label, async () => {
+      for (const item of controls.querySelectorAll("button")) item.disabled = true;
+      try { await callback(); await refresh(); }
+      finally { for (const item of controls.querySelectorAll("button")) item.disabled = false; }
+    }, style);
+    controls.append(control);
+  }
+  if (approval.state === "pending") guarded("Approve operation", () =>
+    api("/tools/approvals/" + approval.id + "/approve", "POST", {scope_digest:approval.scope_digest}), "primary");
+  if (approval.state === "approved") guarded("Execute operation", async () => {
+    const payload = {approval_id:approval.id};
+    if (approval.scope.session_id) payload.session_id = approval.scope.session_id;
+    const result = await api("/tools/execute", "POST", payload);
+    toolRunSelected = result.run.id;
+  }, "primary");
+  if (["pending","approved"].includes(approval.state)) guarded("Deny operation", () => api("/tools/approvals/" + approval.id + "/deny", "POST", {}));
+  card.append(controls);
+  return card;
+}
+async function refreshComputerStatus() {
+  if (!token || view !== "computer" || computerRefreshing || !$("computer-results")) return;
+  computerRefreshing = true;
+  const epoch = viewGeneration;
+  const target = $("computer-results");
+  try {
+    const [approvals, runs] = await Promise.all([api("/tools/approvals"), api("/tools/runs")]);
+    if (view !== "computer" || epoch !== viewGeneration || !token) return;
+    const stopped = approvals.emergency_stop.active;
+    $("computer-stop-state").textContent = stopped ? "Emergency stop is active. Operations blocked." : "Computer-use operations enabled";
+    $("computer-stop").disabled = stopped;
+    $("computer-reset").disabled = !stopped;
+    $("tool-request").disabled = stopped;
+    const key = JSON.stringify([approvals.approvals, runs.runs.map(({duration_ms,...row}) => row), toolRunSelected]);
+    if (target.dataset.key === key) return;
+    target.dataset.key = key;
+    target.replaceChildren(element("h3", "Operation approvals"));
+    if (!approvals.approvals.length) target.append(element("p", "No operations requested.", "muted"));
+    for (const approval of approvals.approvals.slice(0,12)) target.append(toolApprovalCard(approval, refreshComputerStatus));
+    target.append(element("h3", "Run history"));
+    for (const run of runs.runs.slice(0,12)) {
+      const card = element("article", null, "card task-result");
+      card.append(element("strong", run.tool + " · " + run.state), element("small", run.id));
+      if (run.error) card.append(element("p", run.error.message || JSON.stringify(run.error), "error"));
+      card.append(button("View operation result", async () => {
+        toolRunSelected = run.id; target.dataset.key = ""; await refreshComputerStatus();
+      }));
+      if (!taskTerminal(run.state) && run.state !== "denied") card.append(button("Cancel operation", async () => {
+        await api("/tools/runs/" + run.id + "/cancel", "POST", {});
+        target.dataset.key = ""; await refreshComputerStatus();
+      }));
+      target.append(card);
+      if (toolRunSelected === run.id) {
+        const detail = await api("/tools/runs/" + run.id);
+        if (view !== "computer" || epoch !== viewGeneration || !token) return;
+        card.append(element("pre", JSON.stringify(detail.result || detail.error || {state:detail.state}, null, 2)));
+      }
+    }
+  } finally { computerRefreshing = false; }
+}
+async function renderComputer(area, epoch) {
+  area.append(element("h2", "Computer controls"),
+    element("p", "Choose a local operation, inspect its scope, then approve and execute. Terminal commands run as your user, not in an OS sandbox; managed Chrome never uses your personal browser profile.", "muted"));
+  const capabilities = await api("/tools/capabilities");
+  if (view !== "computer" || epoch !== viewGeneration || !token) return;
+  const status = element("div", null, "card");
+  const state = element("strong"); state.id = "computer-stop-state";
+  const stop = button("Emergency stop", async () => {
+    if (!confirm("Stop active computer-use operations, managed terminal processes and managed Chrome? Agent tasks are separate.")) return;
+    await api("/tools/emergency-stop", "POST", {}); await refreshComputerStatus();
+  }, "secondary"); stop.id = "computer-stop";
+  const reset = button("Reset emergency stop", async () => {
+    if (!confirm("Allow new computer-use operations? Expired approvals will not be restored.")) return;
+    await api("/tools/emergency-stop/reset", "POST", {}); await refreshComputerStatus();
+  }); reset.id = "computer-reset";
+  state.textContent = capabilities.emergency_stop.active ? "Emergency stop is active. Operations blocked." : "Computer-use operations enabled";
+  stop.disabled = capabilities.emergency_stop.active; reset.disabled = !capabilities.emergency_stop.active;
+  status.append(state, element("p", "Chrome: " + (capabilities.browser.available ? "detected" : "not detected") +
+    " · Desktop: " + (capabilities.desktop.display_available ? capabilities.desktop.session_type : "display not detected")),
+    stop, reset);
+  status.append(button("Verify audit trail", async () => {
+    const audit = await api("/tools/audit");
+    const result = audit.verification;
+    notice(result.ok ? "Audit chain verified: " + result.events + " entries." : "Audit verification failed: " + result.error);
+  }));
+  area.append(status);
+  const form = element("form", null, "card tool-form");
+  const choose = element("select"); choose.setAttribute("aria-label", "Computer operation");
+  for (const group of capabilities.groups) {
+    const optgroup = element("optgroup"); optgroup.label = group;
+    for (const tool of capabilities.tools.filter(tool => tool.group === group)) {
+      const option = element("option", tool.name); option.value = tool.name; optgroup.append(option);
+    }
+    choose.append(optgroup);
+  }
+  if (capabilities.tools.some(tool => tool.name === "system.info")) choose.value = "system.info";
+  const description = element("p", null, "muted"), fields = element("div", null, "tool-fields");
+  const request = element("button", "Request operation approval", "primary"); request.type = "submit"; request.id = "tool-request";
+  request.disabled = capabilities.emergency_stop.active;
+  let readArguments;
+  function selectTool() {
+    const tool = capabilities.tools.find(tool => tool.name === choose.value);
+    fields.replaceChildren(); description.textContent = tool.description;
+    readArguments = toolFields(tool.input_schema, fields);
+  }
+  choose.addEventListener("change", selectTool);
+  selectTool();
+  form.append(choose, description, fields, request);
+  form.addEventListener("submit", event => {
+    event.preventDefault(); if (request.disabled) return;
+    request.disabled = true;
+    action(async () => {
+      try {
+        await api("/tools/approvals", "POST", {tool:choose.value, arguments:readArguments()});
+        if (epoch === viewGeneration && view === "computer") await refreshComputerStatus();
+      } finally { if (epoch === viewGeneration && view === "computer") {
+        const cap = await api("/tools/capabilities"); request.disabled = cap.emergency_stop.active;
+      } }
+    });
+  });
+  const results = element("section"); results.id = "computer-results";
+  area.append(form, results);
+  await refreshComputerStatus();
 }
 async function renderView() {
   const name = view, area = $("workspace"), epoch = ++viewGeneration;
@@ -260,34 +534,9 @@ async function renderView() {
       const approvals = await api("/approvals");
       if (view !== name || epoch !== viewGeneration) return;
       if (!approvals.approvals.length) area.append(element("p", "No approval requests."));
-      for (const approval of approvals.approvals) {
-        const card = element("article", null, "card");
-        card.append(element("strong", approval.scope.platform + " · " + approval.state),
-          element("p", approval.scope.task),
-          element("p", "Directory: " + approval.scope.cwd, "muted"),
-          element("p", "Scope: " + approval.scope_digest.slice(0, 16) + "… · expires " + approval.expires_at, "muted"));
-        if (approval.state === "pending") {
-          card.append(button("Approve exact scope", async () => {
-            await api("/approvals/" + approval.id + "/approve", "POST", {scope_digest: approval.scope_digest});
-            await refreshOverview(); await renderView();
-          }, "primary"), button("Deny", async () => {
-            await api("/approvals/" + approval.id + "/deny", "POST", {});
-            await renderView();
-          }));
-        } else if (approval.state === "approved") {
-          card.append(button("Run approved task", async () => {
-            const payload = {approval_id: approval.id};
-            if (selected) payload.session_id = selected;
-            const created = await api("/tasks", "POST", payload);
-            notice("Task " + created.id.slice(0, 8) + " submitted · state " + created.state + ".");
-            await refreshOverview(); await renderView();
-          }, "primary"), button("Deny", async () => {
-            await api("/approvals/" + approval.id + "/deny", "POST", {});
-            await renderView();
-          }));
-        }
-        area.append(card);
-      }
+      for (const approval of approvals.approvals) area.append(approvalCard(approval, async () => {
+        await refreshOverview(); await renderView();
+      }));
     } catch (error) {
       if (view === name && epoch === viewGeneration && token) area.append(element("p", error.message, "error"));
     }
@@ -367,6 +616,8 @@ async function renderView() {
       const select = button("Select project", async () => { await api("/projects/select","POST",{name:row.name}); await refreshOverview(); });
       select.disabled = row.current || !row.exists; card.append(select); area.append(card);
     }
+  } else if (name === "computer") {
+    await renderComputer(area, epoch);
   } else if (name === "memory") {
     area.append(element("h2", "Saved memory"),
       element("p", "Save important facts, preferences and project decisions. Nothing from chat is saved automatically. Recall is opt-in for each local reply.", "muted"));
@@ -475,7 +726,7 @@ async function refreshOverview(force = true) {
     if (!token) return;
     const changed = JSON.stringify(snapshot) !== JSON.stringify(result);
     snapshot = result; renderContext();
-    if (force || (changed && view !== "models" && view !== "memory")) await renderView();
+    if (force || (changed && view !== "models" && view !== "memory" && view !== "computer")) await renderView();
   }
   finally { refreshing = false; }
 }
@@ -483,7 +734,9 @@ $("composer").addEventListener("submit", event => {
   event.preventDefault();
   if (sending || active(state(current))) return;
   const text = $("prompt").value.trim(), mode = $("mode").value;
-  const specialist = mode === "chat" ? $("specialist").value : "";
+  const specialist = ["chat","task"].includes(mode) ? $("specialist").value : "";
+  const platform = $("task-provider").value;
+  const project = snapshot?.projects?.find(row => row.current)?.name;
   const useMemory = mode === "chat" && $("use-memory").checked;
   if (!text) return;
   sending = true; renderTranscript();
@@ -491,20 +744,44 @@ $("composer").addEventListener("submit", event => {
     try {
       if (!selected) await create();
       const id = selected, epoch = ++generation;
-      const payload = specialist ? {text,mode,specialist} : {text,mode};
-      if (useMemory) payload.use_memory = true;
-      const response = await api("/sessions/" + id + "/turns","POST",payload);
-      if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; }
+      if (mode === "computer") {
+        await api("/sessions/" + id + "/computer-request", "POST", {text});
+        if (id === selected && epoch === generation) {
+          $("prompt").value = ""; await refreshWork();
+          $("transcript").scrollTop = $("transcript").scrollHeight;
+        }
+      } else if (mode === "task") {
+        const payload = {task:text, platform, session_id:id};
+        if (project) payload.project = project;
+        if (specialist) payload.specialist = specialist;
+        await api("/approvals", "POST", payload);
+        if (id === selected && epoch === generation) {
+          $("prompt").value = ""; await refreshWork();
+          $("transcript").scrollTop = $("transcript").scrollHeight;
+        }
+      } else {
+        const payload = specialist ? {text,mode,specialist} : {text,mode};
+        if (useMemory) payload.use_memory = true;
+        const response = await api("/sessions/" + id + "/turns","POST",payload);
+        if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; }
+      }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
   });
 });
 function updateComposerMode() {
-  $("specialist").disabled = $("mode").value !== "chat";
+  const mode = $("mode").value;
+  $("specialist").disabled = !["chat","task"].includes(mode);
+  $("task-provider-label").hidden = mode !== "task";
+  $("send").textContent = ["task","computer"].includes(mode) ? "Request approval" : "Send";
   $("use-memory").disabled = $("mode").value !== "chat";
   if ($("use-memory").disabled) $("use-memory").checked = false;
   $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
-  $("mode-note").textContent = $("mode").value === "plan" ?
+  $("mode-note").textContent = mode === "computer" ?
+    "Try: show system info · open https://example.com · read /path · list files in /path · run command: pwd. Exact operation approval is required." :
+    mode === "task" ?
+    "Request a scoped execution plan. Nothing runs until you review, approve and run it. Memory is never included." :
+    mode === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
     "Local Ollama only. Recall includes relevant global and active-project memories; recalled replies are excluded from later model context.";
 }
@@ -517,7 +794,7 @@ $("stop").addEventListener("click", () => action(async () => {
 }));
 $("new-session").addEventListener("click", () => action(create));
 $("search").addEventListener("input", renderSessions);
-$("refresh").addEventListener("click", () => action(async () => { await refreshSessions(); await refreshOverview(); }));
+$("refresh").addEventListener("click", () => action(async () => { await refreshSessions(); await refreshOverview(); await refreshWork(); }));
 $("disconnect").addEventListener("click", disconnect);
 for (const nav of document.querySelectorAll("[data-view]")) nav.addEventListener("click", () => setView(nav.dataset.view));
 $("auth-form").addEventListener("submit", event => {
@@ -545,12 +822,14 @@ setInterval(() => {
     await refreshSessions();
     if (selected && !sending && !polling && !active(state(current))) {
       const id = selected, epoch = generation;
-      if (!sessionRows.some(row => row.id === id)) { current = selected = null; renderTranscript(); return; }
+      if (!sessionRows.some(row => row.id === id)) { current = selected = currentWork = null; renderTranscript(); return; }
       const response = await api("/sessions/" + id);
       if (id === selected && epoch === generation && !sending && JSON.stringify(current) !== JSON.stringify(response)) { current = response; renderTranscript(); }
+      await refreshWork();
     }
   });
 }, 3500);
+setInterval(() => { if (token && view === "computer") refreshComputerStatus().catch(error => notice(error.message)); }, 2000);
 setInterval(() => { if (token) refreshOverview(false).catch(error => notice(error.message)); }, 10000);
 if (token) connect().catch(error => { if (!token) $("auth-error").textContent = error.message; else notice(error.message); });
 else $("auth").showModal();

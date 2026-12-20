@@ -91,3 +91,69 @@ def test_dashboard_browser_flow(hub, fake_ollama, tmp_path):
         expect(page.get_by_text("No tasks recorded.", exact=True)).to_be_visible()
         assert not errors, errors
         browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_execution_and_computer_controls_browser(hub, tmp_path, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from test_local_api import fake_provider
+    from jarvis_hub import ecosystem
+    marker = tmp_path / "started"
+    fake_provider(tmp_path, monkeypatch, marker=marker)
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid:(pid == "openjarvis",False))
+    preferences.add_project(str(tmp_path), "demo")
+    preferences.use_project("demo")
+    with sync_playwright() as browser_api:
+        browser = browser_api.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking","--disable-component-update","--disable-sync"])
+        page = browser.new_page(viewport={"width":1440,"height":900})
+        page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(hub.origin+"/") else route.abort())
+        errors=[]; page.on("pageerror",lambda error:errors.append(str(error)))
+        page.goto(hub.origin+"/#token="+hub.token)
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        page.locator("#mode").select_option("task")
+        page.locator("#prompt").fill("Fix fixture tests")
+        page.get_by_role("button",name="Request approval",exact=True).click()
+        expect(page.get_by_text("openjarvis · pending",exact=True)).to_be_visible()
+        expect(page.get_by_text("Exact launch scope")).to_be_visible()
+        assert not marker.exists()
+        page.get_by_role("button",name="Approve exact scope",exact=True).click()
+        expect(page.get_by_role("button",name="Run approved task")).to_be_visible()
+        assert not marker.exists()
+        page.get_by_role("button",name="Run approved task").click()
+        expect(page.get_by_text("synthetic-provider-response",exact=True)).to_be_visible(timeout=12000)
+        assert marker.read_text().splitlines() == ["started"]
+        page.locator("#mode").select_option("computer")
+        page.locator("#prompt").fill("list managed processes")
+        page.get_by_role("button",name="Request approval",exact=True).click()
+        expect(page.get_by_text("terminal.list · pending",exact=True)).to_be_visible()
+        page.get_by_role("button",name="Approve operation",exact=True).click()
+        page.get_by_role("button",name="Execute operation",exact=True).click()
+        expect(page.get_by_text("terminal.list · succeeded",exact=True)).to_be_visible(timeout=12000)
+        page.get_by_role("button",name="Computer controls",exact=True).click()
+        expect(page.get_by_role("combobox",name="Computer operation")).to_be_visible()
+        page.get_by_role("combobox",name="Computer operation").select_option("filesystem.create")
+        path = tmp_path / "ui-created.txt"
+        page.get_by_role("textbox",name="Tool argument path").fill(str(path))
+        page.get_by_role("textbox",name="Tool argument content").fill("Created after approval.")
+        page.get_by_role("button",name="Request operation approval",exact=True).click()
+        expect(page.get_by_text("filesystem.create · pending",exact=True)).to_be_visible()
+        assert not path.exists()
+        page.get_by_role("button",name="Approve operation",exact=True).click()
+        assert not path.exists()
+        page.get_by_role("button",name="Execute operation",exact=True).click()
+        expect(page.get_by_text("filesystem.create · succeeded",exact=True)).to_be_visible(timeout=12000)
+        assert path.read_text() == "Created after approval."
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.get_by_role("button",name="Emergency stop",exact=True).click()
+        expect(page.locator("#computer-stop-state")).to_contain_text("Emergency stop is active")
+        expect(page.get_by_role("button",name="Request operation approval")).to_be_disabled()
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.get_by_role("button",name="Reset emergency stop",exact=True).click()
+        expect(page.get_by_role("button",name="Request operation approval")).to_be_enabled()
+        page.set_viewport_size({"width":390,"height":844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+        browser.close()

@@ -54,8 +54,8 @@ class Sessions:
     def list(self):
         with self._lock:
             return [{"id": row["id"], "created_at": row["created_at"],
-                     "turn_count": len(row["turns"]), "task_count": len(row["task_ids"]),
-                     "title": " ".join(row["turns"][0]["input"].split())[:80] if row["turns"] else "New conversation",
+                     "turn_count": len(row["turns"]), "task_count": len(row["task_ids"]) + len(row.get("tool_run_ids", [])),
+                     "title": " ".join(row["turns"][0]["input"].split())[:80] if row["turns"] else row.get("task_title", "New conversation"),
                      "state": row["turns"][-1]["state"] if row["turns"] else "idle"}
                     for row in reversed(list(self._sessions.values()))]
 
@@ -67,21 +67,41 @@ class Sessions:
         with self._lock:
             return sid in self._sessions and not self._closed
 
-    def attach_task(self, sid, task_id):
+    def note_task_request(self, sid, title):
+        """Retain only the first request title, without feeding it to chat."""
+        with self._lock:
+            row = self._get(sid)
+            if self._closed:
+                raise SessionError(503, "Sessions are closing.")
+            row.setdefault("task_title", " ".join(title.split())[:80])
+
+    def attach_task(self, sid, task_id, *, reserve=False):
         if str(uuid.UUID(task_id)) != task_id:
             raise SessionError(400, "Invalid task identifier.")
         with self._lock:
             row = self._get(sid)
+            if self._closed:
+                raise SessionError(503, "Sessions are closing.")
             if task_id not in row["task_ids"]:
                 row["task_ids"].append(task_id)
+            if reserve:
+                self._active_tasks.add(task_id)
             return copy.deepcopy(row)
+
+    def attach_tool_run(self, sid, run_id):
+        with self._lock:
+            row = self._get(sid)
+            if self._closed:
+                raise SessionError(503, "Sessions are closing.")
+            row.setdefault("tool_run_ids", []).append(run_id)
+            self._active_tasks.add(run_id)
 
     def delete(self, sid):
         with self._lock:
             row = self._get(sid)
             if self._active == sid:
                 raise SessionError(409, "Stop and wait for the active request before deleting.")
-            if any(task_id in self._active_tasks for task_id in row["task_ids"]):
+            if any(task_id in self._active_tasks for task_id in row["task_ids"] + row.get("tool_run_ids", [])):
                 raise SessionError(409, "Stop or wait for linked tasks before deleting.")
             del self._sessions[sid]
 

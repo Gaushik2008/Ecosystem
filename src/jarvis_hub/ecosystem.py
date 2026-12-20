@@ -70,32 +70,24 @@ def provider_state(pid: str) -> Dict[str, Any]:
         return {"installed": None, "configured": None, "reachable": None,
                 "authenticated": None, "execution_tested": None, "unavailable": True}
     automation, interactive = _provider_ready(pid)
-    # installed: binary or package present
-    installed = automation is not None or interactive is not None
-    # configured: required env/config present
+    # A missing key is not evidence of missing account-based CLI auth, and
+    # CLI discovery is not an end-to-end authentication or inference test.
+    import shutil
+    binaries = {"openjarvis": ("jarvis",), "claude_code_fcc": ("fcc-claude", "claude"),
+                "codex": ("codex",), "antigravity": ("antigravity",)}
+    installed = (all(shutil.which(binary) for binary in binaries[pid])
+                 if pid in binaries else True if automation is True or interactive is True else None)
     configured = None
     if pid == "freebuff":
         configured = bool(os.environ.get("CODEBUFF_API_KEY"))
     elif pid == "codex":
-        configured = bool(os.environ.get("OPENAI_API_KEY"))
-    elif pid == "ollama":
-        configured = True  # uses local config
-    elif pid in ("antigravity", "agi_omega", "claude_website", "web_ai"):
-        configured = automation is True
-    else:
-        configured = automation is True
-    # reachable: service/endpoint reachable
-    reachable = automation is True
-    # authenticated: credentials valid (best-effort)
+        configured = True if os.environ.get("OPENAI_API_KEY") else None
+    elif pid in ("web_ai", "omega", "agi_omega"):
+        configured = automation
+    # Only these probes contact a configured service; executable discovery
+    # alone says nothing about service reachability.
+    reachable = automation if pid in ("ollama", "claude_code_fcc") else None
     authenticated = None
-    if pid == "freebuff":
-        authenticated = bool(os.environ.get("CODEBUFF_API_KEY"))
-    elif pid == "codex":
-        authenticated = bool(os.environ.get("OPENAI_API_KEY"))
-    elif pid in ("ollama",):
-        authenticated = True
-    else:
-        authenticated = automation is True
     # execution_tested: has a real task succeeded (tracked via metrics)
     execution_tested = False
     try:
@@ -106,7 +98,7 @@ def provider_state(pid: str) -> Dict[str, Any]:
     except Exception:
         execution_tested = False
     # unavailable: not reachable and not interactive
-    unavailable = not (automation or interactive)
+    unavailable = automation is False and interactive is False
     return {
         "installed": installed,
         "configured": configured,

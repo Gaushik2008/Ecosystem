@@ -88,6 +88,8 @@ deterministic offline planner and works without Ollama.
 | POST | `/v1/sessions` | Empty JSON object creates an ephemeral conversation |
 | GET | `/v1/sessions/{id}` | Conversation turns and linked `task_ids` |
 | POST | `/v1/sessions/{id}/turns` | `{"text":"...","mode":"plan"|"chat"}`; plan is preview-only, chat is tool-free local Ollama |
+| GET | `/v1/sessions/{id}/work` | Conversation-bound provider and computer approvals and bounded retained execution results |
+| POST | `/v1/sessions/{id}/computer-request` | `{"text":"list managed processes"}` prepares a typed computer operation for approval; never executes automatically |
 | POST | `/v1/sessions/{id}/stop` | `{"turn_id":"active-id"}` stops the active chat turn |
 | DELETE | `/v1/sessions/{id}` | Deletes an inactive session with no active linked tasks |
 | GET | `/v1/approvals` | Recent structured approval requests (newest first) |
@@ -161,14 +163,18 @@ launch scope:
    `platform` and `task` are required. Provide `project` **or** `cwd` (not both);
    if neither is provided, the active project or server working directory is
    used. Platforms are limited to foreground-capable providers (`openjarvis`,
-   `claude_code_fcc`, `freebuff`); `desktop_assistant` handoff and the internal
+   `claude_code_fcc`, `freebuff`, `codex`) or `auto` (deterministic routing
+   based on detected provider availability, task suitability and privacy policy;
+   does not authenticate or verify live inference); `desktop_assistant` handoff and the internal
    `review` provider are refused. `task` is 1–4096 printable characters, timeout
    is 1–3600 seconds, and `expected_artifact` is validated as a safe relative
    path.
 2. The response has `id`, `state:"pending"`, `created_at`, `expires_at` (10
    minutes), `scope`, the public `plan`, and `scope_digest`. `scope` includes
    the exact platform, mode, task text, absolute working directory, timeout,
-   argv and expected artifact. The digest also covers hidden plan fields such as
+   argv and expected artifact. To bind an approval to a conversation, include
+   its `session_id` in the original approval request; that ID is part of the
+   scope and must match the ID at submission. The digest also covers hidden plan fields such as
    env/stdin so a change to routing/model inputs is detectable; secrets are not
    returned. **Show the user the scope before approval.**
 3. `POST /v1/approvals/{id}/approve` with the exact `scope_digest`. A wrong
@@ -197,6 +203,39 @@ policy and cancellation. Task text, prompts and working directories remain out
 of the persistent task ledger. For API-submitted tasks only, bounded output and
 result metadata are retained in process memory and erased when the service
 stops. API-submitted tasks retain at most the last 128 run records.
+
+## Computer operations
+
+The Computer workspace lists capabilities reported by the local tool engine.
+Typed requests in conversations recognize a deliberately narrow grammar, such
+as `list managed processes`, `list browser tabs`, `open https://example.com`,
+`read /absolute/path`, or `run command: ...`. Unrecognized text is refused,
+not passed to a shell or a model. Review the normalized arguments and risk
+before granting any operation. The full tool forms support more operations.
+
+- `GET /v1/tools/capabilities`: supported tools and constraints.
+- `POST /v1/tools/approvals`: prepare with `tool`, `arguments` and optional
+  `session_id`. GET by approval ID to inspect scope and exact digest.
+- `POST /v1/tools/approvals/{id}/approve` with `scope_digest`, or
+  `POST /v1/tools/approvals/{id}/deny` with an empty object.
+- `POST /v1/tools/execute`: consume once with `approval_id` and the original
+  `session_id` if present. Poll `GET /v1/tools/runs/{id}` for output and
+  status; cancel with `POST /v1/tools/runs/{id}/cancel`.
+- `GET /v1/tools/audit`: recent audit metadata and hash-chain verification.
+- `POST /v1/tools/emergency-stop`: latch tool execution off, revoke pending
+  grants and cancel managed runs. Explicit `POST /v1/tools/emergency-stop/reset`
+  is required before making fresh grants; old approvals cannot be replayed.
+
+No chat/model output can grant a tool approval. Tool output is displayed as
+untrusted text, does not enter chat context automatically, and is bounded.
+A hash chain detects accidental/local edits but is not an independently
+anchored tamper-proof ledger. An invalid chain blocks new tool launches;
+emergency stop remains available. Computer cancellation and emergency stop
+apply to managed operations, not arbitrary external processes or independent
+provider tasks. Terminal commands execute with the user's OS privileges and
+are not a general sandbox; run only known, trusted commands. Browser actions
+are limited to the managed browser profile. Hardware, actual browser profile,
+voice wiring and live provider authentication depend on the owner environment.
 
 ## Shared sessions and progress
 

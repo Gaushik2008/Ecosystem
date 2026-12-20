@@ -15,6 +15,7 @@
     <nav aria-label="Main navigation">
       <button data-view="conversation" aria-current="page">Conversation</button>
       <button data-view="tasks">Tasks &amp; workflows</button>
+      <button data-view="computer">Computer controls</button>
       <button data-view="agents">Agents</button>
       <button data-view="projects">Projects</button>
       <button data-view="memory">Memory</button>
@@ -33,7 +34,8 @@
       <form id="composer" class="composer">
         <label for="prompt" class="sr-only">Your request</label>
         <textarea id="prompt" maxlength="4096" rows="3" placeholder="Ask Jarvis or describe a goal…" required></textarea>
-        <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><label>Specialist <select id="specialist"><option value="">General assistant</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
+        <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option><option value="task">Execute task (approval)</option><option value="computer">Computer request (approval)</option></select></label><label>Specialist <select id="specialist"><option value="">General assistant</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
+        <label id="task-provider-label" hidden>Execution provider <select id="task-provider"><option value="auto">Automatic (detected provider)</option><option value="openjarvis">OpenJarvis</option><option value="claude_code_fcc">Claude Code (FCC)</option><option value="freebuff">Freebuff</option><option value="codex">Codex</option></select></label>
         <label class="memory-opt"><input id="use-memory" type="checkbox"> Use saved memory for this reply</label>
         <p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
       </form>

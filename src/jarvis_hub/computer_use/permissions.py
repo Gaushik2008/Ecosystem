@@ -55,7 +55,7 @@ class PermissionBroker:
 
     # -- emergency stop --------------------------------------------------
     def _stop_active(self) -> bool:
-        return self._stop_marker.exists()
+        return os.path.lexists(self._stop_marker)
 
     @property
     def emergency_active(self) -> bool:
@@ -70,11 +70,16 @@ class PermissionBroker:
         with self._lock:
             ensure_private_dir(self._stop_marker.parent)
             try:
-                fd = os.open(self._stop_marker, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
-                os.write(fd, _iso(time.time()).encode("ascii"))
-                os.close(fd)
-                if os.name == "posix":
-                    os.chmod(self._stop_marker, 0o600)
+                try:
+                    fd = os.open(self._stop_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError:
+                    pass  # Existing marker remains latched; never follow links.
+                else:
+                    try:
+                        os.write(fd, _iso(time.time()).encode("ascii"))
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
             except OSError as exc:
                 raise ToolError("emergency_stop_failed", f"Cannot latch emergency stop: {exc}",
                                 status=503) from None
@@ -83,7 +88,10 @@ class PermissionBroker:
                     rec["state"] = "expired"
                     rec["expires_at"] = _iso(time.time())
             callbacks = list(self._stop_callbacks)
-            self.audit.append("emergency_stop.engaged", actor=actor)
+            try:
+                self.audit.append("emergency_stop.engaged", actor=actor)
+            except (OSError, ValueError):
+                pass  # Safety stop must remain possible even when audit is unavailable.
         # Cancel active work and stop managed processes without holding locks.
         for callback in callbacks:
             try:
@@ -94,12 +102,12 @@ class PermissionBroker:
 
     def reset_emergency_stop(self, actor: str = "local-api") -> Dict[str, Any]:
         with self._lock:
+            self.audit.append("emergency_stop.reset_requested", actor=actor)
             try:
                 self._stop_marker.unlink(missing_ok=True)
             except OSError as exc:
                 raise ToolError("emergency_stop_failed", f"Cannot reset emergency stop: {exc}",
                                 status=503) from None
-            self.audit.append("emergency_stop.reset", actor=actor)
         return self.status()
 
     def status(self) -> Dict[str, Any]:
@@ -107,8 +115,12 @@ class PermissionBroker:
 
     def _stop_since(self) -> Optional[str]:
         try:
-            return self._stop_marker.read_text(encoding="ascii").strip()[:40]
-        except OSError:
+            info = self._stop_marker.lstat()
+            if not __import__("stat").S_ISREG(info.st_mode) or info.st_nlink != 1:
+                return None
+            with self._stop_marker.open("r", encoding="ascii") as handle:
+                return handle.read(40).strip()
+        except (OSError, UnicodeError):
             return None
 
     def _require_not_stopped(self) -> None:
@@ -127,12 +139,12 @@ class PermissionBroker:
         if len(self._approvals) < MAX_APPROVALS:
             return
         for aid in sorted(list(self._approvals), key=lambda k: self._approvals[k]["created_ts"]):
-            rec = self._approvals[aid]
-            if rec["state"] not in ("pending", "approved") or len(self._approvals) < MAX_APPROVALS:
-                if rec["state"] != "pending":
-                    self._approvals.pop(aid, None)
-                if len(self._approvals) < MAX_APPROVALS:
-                    break
+            if self._approvals[aid]["state"] in TERMINAL_STATES:
+                self._approvals.pop(aid, None)
+            if len(self._approvals) < MAX_APPROVALS:
+                break
+        if len(self._approvals) >= MAX_APPROVALS:
+            raise ToolError("capacity", "Approval capacity reached; deny or wait for pending approvals.", status=429)
 
     def _public(self, rec: Dict[str, Any]) -> Dict[str, Any]:
         out = {
@@ -184,12 +196,11 @@ class PermissionBroker:
                 raise ToolError("unavailable", "Tool service is closed.", status=503)
             self._require_not_stopped()
             self._prune_locked(now)
-            self._approvals[approval_id] = rec
-            public = self._public(rec)
             self.audit.append("tool.approval.created", actor=actor, approval_id=approval_id,
                               tool=prepared.tool, capability=prepared.capability,
-                              risk=prepared.risk, scope_digest=digest,
-                              summary=prepared.summary[:200])
+                              risk=prepared.risk, scope_digest=digest)
+            self._approvals[approval_id] = rec
+            public = self._public(rec)
         return public
 
     def list_approvals(self) -> Dict[str, Any]:
@@ -234,19 +245,19 @@ class PermissionBroker:
                                   tool=rec["tool"], reason="scope_digest_mismatch")
                 raise ToolError("scope_digest_mismatch",
                                 "Approval scope digest does not match this operation.", status=409)
+            self.audit.append("tool.approval.approved", actor=actor, approval_id=approval_id,
+                              tool=rec["tool"], scope_digest=rec["scope_digest"])
             rec["state"] = "approved"
             rec["decided_ts"] = time.time()
             rec["actor"] = actor
-            self.audit.append("tool.approval.approved", actor=actor, approval_id=approval_id,
-                              tool=rec["tool"], scope_digest=rec["scope_digest"])
             return self._public(rec)
 
     def deny(self, approval_id: str, *, actor: str = "local-api") -> Dict[str, Any]:
         with self._lock:
             rec = self._approval_locked(approval_id)
-            if rec["state"] != "pending":
+            if rec["state"] not in ("pending", "approved"):
                 raise ToolError("approval_not_pending",
-                                f"Approval is {rec['state']}, not pending.", status=409)
+                                f"Approval is {rec['state']}, not pending or approved.", status=409)
             rec["state"] = "denied"
             rec["decided_ts"] = time.time()
             self.audit.append("tool.approval.denied", actor=actor, approval_id=approval_id,
@@ -267,10 +278,10 @@ class PermissionBroker:
                                   tool=rec["tool"], reason=f"state:{rec['state']}")
                 raise ToolError("approval_not_approved",
                                 f"Approval is {rec['state']}; it must be approved first.", status=409)
-            rec["state"] = "consumed"
-            rec["consumed_ts"] = time.time()
             self.audit.append("tool.approval.consumed", actor=actor, approval_id=approval_id,
                               tool=rec["tool"], scope_digest=rec["scope_digest"])
+            rec["state"] = "consumed"
+            rec["consumed_ts"] = time.time()
             return self._public(rec), rec["prepared"]
 
     def mark_run(self, approval_id: str, run_id: str) -> None:

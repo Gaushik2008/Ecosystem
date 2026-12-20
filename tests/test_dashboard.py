@@ -414,3 +414,27 @@ def test_companion_memory_contract(hub, fake_ollama):
     eventually(hub, sid, {"succeeded"})
     assert "PostgreSQL" in fake_ollama[0][-1]["messages"][-1]["content"]
     assert client.delete_memory(row["memory_id"]) == {"deleted": True}
+
+
+def test_discovery_token_is_private_and_does_not_remove_newer_instance(tmp_path):
+    import os
+    from types import SimpleNamespace
+    from jarvis_hub.dashboard import _publish_discovery, _remove_discovery
+    path = tmp_path / "dashboard.json"
+    first = SimpleNamespace(origin="http://127.0.0.1:1001",server_port=1001,token="a"*43)
+    second = SimpleNamespace(origin="http://127.0.0.1:1002",server_port=1002,token="b"*43)
+    _publish_discovery(path,first)
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+    _publish_discovery(path,second)
+    _remove_discovery(path,first)
+    assert json.loads(path.read_text())["token"] == second.token
+    _remove_discovery(path,second)
+    assert not path.exists()
+    if os.name == "posix":
+        target = tmp_path / "target"
+        target.write_text("unchanged")
+        path.symlink_to(target)
+        with pytest.raises(ValueError):
+            _publish_discovery(path,first)
+        assert target.read_text() == "unchanged"
