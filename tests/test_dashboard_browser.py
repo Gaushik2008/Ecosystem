@@ -57,6 +57,27 @@ def test_dashboard_browser_flow(hub, fake_ollama, tmp_path):
         expect(page.get_by_text("Local model · fixture · code-reviewer", exact=True)).to_be_visible()
         expect(page.locator(".reply").last).to_contain_text("hello world")
         assert "Selected specialist: Code Reviewer" in fake_ollama[0][-1]["messages"][-1]["content"]
+        page.get_by_role("button", name="Memory", exact=True).click()
+        page.get_by_role("textbox", name="Memory content").fill("Database uses SQLite.")
+        page.get_by_role("combobox", name="Memory scope").select_option("demo")
+        page.get_by_role("button", name="Save memory", exact=True).click()
+        expect(page.get_by_text("Database uses SQLite.", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Edit memory", exact=True).click()
+        page.get_by_role("textbox", name="Correct memory").fill("Database uses PostgreSQL.")
+        page.get_by_role("button", name="Save correction", exact=True).click()
+        expect(page.get_by_text("Database uses PostgreSQL.", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Conversation", exact=True).click()
+        page.locator("#specialist").select_option("")
+        page.locator("#prompt").fill("What database?")
+        page.get_by_role("checkbox", name="Use saved memory for this reply").check()
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Local model · fixture · 1 memory recalled", exact=True)).to_be_visible()
+        assert "PostgreSQL" in fake_ollama[0][-1]["messages"][-1]["content"]
+        expect(page.locator("#use-memory")).not_to_be_checked()
+        page.get_by_role("button", name="Memory", exact=True).click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Delete memory", exact=True).click()
+        expect(page.get_by_text("No memories on this page.", exact=True)).to_be_visible()
         # A companion can create a new session and the same dashboard sees it.
         _, companion, _ = request(hub, "/v1/sessions", "POST", {})
         request(hub, "/v1/sessions/" + companion["id"] + "/turns", "POST",

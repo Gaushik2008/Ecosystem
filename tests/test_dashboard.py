@@ -341,3 +341,76 @@ console.log(JSON.stringify(result));
     assert row["turns"][0]["plan"]["preview"]
     assert hub.token not in result.stdout
     assert request(hub, "/v1/sessions/" + row["id"])[1] == row
+
+
+def test_memory_api_crud_and_explicit_scoped_local_recall(hub, fake_ollama, tmp_path):
+    from jarvis_hub import memory
+    preferences.add_project(str(tmp_path), "demo")
+    preferences.add_project(str(tmp_path), "other")
+    preferences.use_project("demo")
+    data = {"content": "Database preference is PostgreSQL.", "category": "preference",
+            "scope": "global", "project": None}
+    assert request(hub, "/v1/memory", auth=False)[0] == 401
+    assert request(hub, "/v1/memory", "POST", data, auth=False)[0] == 401
+    assert request(hub, "/v1/memory", "POST", {**data, "source": "system"})[0] == 400
+    assert request(hub, "/v1/memory", "POST", {**data, "content":"token=private"})[0] == 400
+    assert request(hub, "/v1/memory", "POST", {**data, "scope":"project", "project":"missing"})[0] == 400
+    code, saved, _ = request(hub, "/v1/memory", "POST", data)
+    assert code == 201
+    mid = saved["memory_id"]
+    memory.save_memory("Database DEMO project", scope="project", project="demo")
+    memory.save_memory("Database OTHER project", scope="project", project="other")
+    assert len(request(hub, "/v1/memory")[1]["entries"]) == 3
+    assert request(hub, f"/v1/memory/{mid}/correct", "POST", {"content":"Database preference is SQLite."})[0] == 200
+    assert request(hub, f"/v1/memory/{mid}/correct", "POST", {"content":"password=private"})[0] == 400
+    sid = create(hub)
+    path = f"/v1/sessions/{sid}/turns"
+    text = "What database?"
+    for invalid in ("true", 1, None):
+        assert request(hub, path, "POST", {"text":text,"mode":"chat","use_memory":invalid})[0] == 400
+    assert request(hub, path, "POST", {"text":text,"mode":"plan","use_memory":True})[0] == 400
+    assert request(hub, path, "POST", {"text":text,"mode":"chat"})[0] == 202
+    first = eventually(hub, sid, {"succeeded"})
+    assert "memory_ids" not in first
+    assert fake_ollama[0][-1]["messages"][-1]["content"] == text
+    assert request(hub, path, "POST", {"text":text,"mode":"chat","use_memory":True})[0] == 202
+    second = eventually(hub, sid, {"succeeded"})
+    assert len(second["memory_ids"]) == 2 and second["memory_project"] == "demo"
+    prompt = fake_ollama[0][-1]["messages"][-1]["content"]
+    assert "SQLite" in prompt and "DEMO" in prompt and "OTHER" not in prompt
+    assert "PostgreSQL" not in prompt
+    preferences.use_project("other")
+    assert request(hub, path, "POST", {"text":text,"mode":"chat","use_memory":True})[0] == 202
+    eventually(hub, sid, {"succeeded"})
+    messages = fake_ollama[0][-1]["messages"]
+    assert "OTHER" in messages[-1]["content"] and "DEMO" not in str(messages)
+    assert len(messages) == 4  # system, first non-memory pair, current user
+    assert request(hub, path, "POST", {"text":text,"mode":"chat"})[0] == 202
+    eventually(hub, sid, {"succeeded"})
+    assert "SQLite" not in str(fake_ollama[0][-1]["messages"])
+    assert memory.count_memories() == 3  # no automatic storage
+    assert request(hub, f"/v1/memory/{mid}", "DELETE", auth=False)[0] == 401
+    assert request(hub, f"/v1/memory/{mid}", "DELETE")[0] == 200
+    assert request(hub, f"/v1/memory/{mid}", "DELETE")[0] == 404
+    new = create(hub)
+    assert request(hub, f"/v1/sessions/{new}/turns", "POST",
+                   {"text":text,"mode":"chat","use_memory":True})[0] == 202
+    assert len(eventually(hub, new, {"succeeded"})["memory_ids"]) == 1
+    assert "SQLite" not in fake_ollama[0][-1]["messages"][-1]["content"]
+
+
+def test_companion_memory_contract(hub, fake_ollama):
+    from jarvis_hub.companion import CompanionClient
+    client = CompanionClient(hub.server_port, hub.token)
+    row = client.save_memory("Database uses SQLite.")
+    assert client.list_memory()["entries"][0]["memory_id"] == row["memory_id"]
+    client.correct_memory(row["memory_id"], "Database uses PostgreSQL.")
+    sid = client.create_session()["id"]
+    with pytest.raises(ValueError):
+        client.submit(sid, "Database", use_memory=True)
+    with pytest.raises(ValueError):
+        client.delete_memory("../memory")
+    assert client.submit(sid, "Database?", mode="chat", use_memory=True)["turns"][-1]["memory_ids"] == [row["memory_id"]]
+    eventually(hub, sid, {"succeeded"})
+    assert "PostgreSQL" in fake_ollama[0][-1]["messages"][-1]["content"]
+    assert client.delete_memory(row["memory_id"]) == {"deleted": True}

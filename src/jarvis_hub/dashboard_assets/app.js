@@ -5,6 +5,7 @@ let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") |
 let selected = fragment.get("session") || null;
 if (location.hash) history.replaceState(null, "", location.pathname);
 let current = null, snapshot = null, sessionRows = [], view = "conversation";
+let memoryPage = 0;
 let sending = false, polling = false, refreshing = false, generation = 0, viewGeneration = 0;
 const active = turn => turn && ["running", "stopping"].includes(turn.state);
 const state = row => row?.turns?.at(-1);
@@ -41,7 +42,8 @@ async function api(path, method = "GET", data) {
   return payload;
 }
 function disconnect() {
-  generation++;
+  generation++; viewGeneration++;
+  memoryPage = 0; $("use-memory").checked = false;
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = null; sessionRows = [];
   $("specialist").replaceChildren(element("option", "General assistant"));
@@ -101,6 +103,7 @@ async function refreshSessions() {
 }
 async function choose(id) {
   const epoch = ++generation;
+  $("use-memory").checked = false;
   selected = id; current = null; setView("conversation"); renderSessions(); renderTranscript();
   const result = await api("/sessions/" + id);
   if (epoch !== generation || id !== selected) return;
@@ -143,7 +146,8 @@ function renderTranscript() {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
-      "Local model · " + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : ""), "message-label"));
+      "Local model · " + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
+      (turn.memory_ids ? " · " + turn.memory_ids.length + (turn.memory_ids.length === 1 ? " memory recalled" : " memories recalled") : ""), "message-label"));
     if (turn.plan) {
       reply.append(element("p", "Proposed steps only. Provider availability and execution authorization have not been established."));
       for (const step of turn.plan.steps) {
@@ -170,7 +174,7 @@ function renderTranscript() {
 }
 function setView(next) {
   view = next;
-  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",models:"Models"}[view];
+  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",agents:"Agents",projects:"Projects",memory:"Memory",models:"Models"}[view];
   for (const nav of document.querySelectorAll("[data-view]")) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
@@ -363,6 +367,86 @@ async function renderView() {
       const select = button("Select project", async () => { await api("/projects/select","POST",{name:row.name}); await refreshOverview(); });
       select.disabled = row.current || !row.exists; card.append(select); area.append(card);
     }
+  } else if (name === "memory") {
+    area.append(element("h2", "Saved memory"),
+      element("p", "Save important facts, preferences and project decisions. Nothing from chat is saved automatically. Recall is opt-in for each local reply.", "muted"));
+    const form = element("form", null, "card memory-form");
+    const input = element("textarea");
+    input.rows = 4; input.maxLength = 4096; input.required = true;
+    input.placeholder = "What should Jarvis remember?";
+    input.setAttribute("aria-label", "Memory content");
+    const category = element("select");
+    category.setAttribute("aria-label", "Memory category");
+    for (const value of ["fact", "preference", "decision", "knowledge", "outcome", "conversation"]) {
+      const option = element("option", value[0].toUpperCase()+value.slice(1));
+      option.value = value; category.append(option);
+    }
+    const scope = element("select");
+    scope.setAttribute("aria-label", "Memory scope");
+    const global = element("option", "Global"); global.value = ""; scope.append(global);
+    for (const project of snapshot.projects || []) {
+      const option = element("option", "Project: " + project.name);
+      option.value = project.name; scope.append(option);
+    }
+    const save = element("button", "Save memory", "primary"); save.type = "submit";
+    const controls = element("div", null, "card-actions");
+    controls.append(category, scope, save);
+    form.append(input, controls, element("small", "Do not save passwords, API keys or other secrets."));
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      save.disabled = true;
+      action(async () => {
+        try {
+          await api("/memory", "POST", {content: input.value, category: category.value,
+            scope: scope.value ? "project" : "global", project: scope.value || null});
+          memoryPage = 0;
+          if (view === name && epoch === viewGeneration) await renderView();
+        } finally { save.disabled = false; }
+      });
+    });
+    area.append(form);
+    const result = await api("/memory/page/" + memoryPage);
+    if (view !== name || epoch !== viewGeneration || !token) return;
+    if (!result.entries.length) area.append(element("p", "No memories on this page.", "muted"));
+    for (const entry of result.entries) {
+      const card = element("article", null, "card memory-card");
+      const scopeName = entry.project ? "Project: " + entry.project : "Global";
+      const expired = entry.expires_at !== null && entry.expires_at <= Date.now()/1000;
+      card.append(element("small", scopeName + " · " + entry.category + " · " + entry.source +
+        (entry.is_inference ? " (inference)" : "") + (expired ? " · expired" : "")),
+        element("p", entry.content, "memory-content"));
+      const actions = element("div", null, "card-actions");
+      actions.append(button("Edit memory", async () => {
+        const edit = element("textarea"); edit.value = entry.content; edit.rows = 4;
+        edit.maxLength = 4096; edit.setAttribute("aria-label", "Correct memory");
+        const saveEdit = button("Save correction", async () => {
+          if (saveEdit.disabled) return;
+          saveEdit.disabled = true;
+          try {
+            await api("/memory/" + entry.memory_id + "/correct", "POST", {content: edit.value});
+            if (view === name && epoch === viewGeneration) await renderView();
+          } finally { saveEdit.disabled = false; }
+        }, "primary");
+        actions.replaceChildren(edit, saveEdit, button("Cancel", async () => {
+          if (view === name && epoch === viewGeneration) await renderView();
+        }));
+        edit.focus();
+      }), button("Delete memory", async () => {
+        if (!confirm("Delete this saved memory? Existing conversation replies are not erased.")) return;
+        await api("/memory/" + entry.memory_id, "DELETE");
+        if (result.entries.length === 1 && memoryPage > 0) memoryPage--;
+        if (view === name && epoch === viewGeneration) await renderView();
+      }));
+      card.append(actions); area.append(card);
+    }
+    const pager = element("div", null, "card-actions");
+    const prev = button("Previous page", async () => { memoryPage--; await renderView(); });
+    prev.disabled = memoryPage === 0;
+    const next = button("Next page", async () => { memoryPage++; await renderView(); });
+    next.disabled = !result.has_more;
+    pager.append(prev, element("span", "Page " + (memoryPage+1)), next);
+    area.append(pager);
   } else if (name === "models") {
     area.append(element("h2", "Local Ollama models"), element("p", "Select a locally reported model. Model discovery is not an inference test.", "muted"));
     try {
@@ -391,7 +475,7 @@ async function refreshOverview(force = true) {
     if (!token) return;
     const changed = JSON.stringify(snapshot) !== JSON.stringify(result);
     snapshot = result; renderContext();
-    if (force || (changed && view !== "models")) await renderView();
+    if (force || (changed && view !== "models" && view !== "memory")) await renderView();
   }
   finally { refreshing = false; }
 }
@@ -400,24 +484,29 @@ $("composer").addEventListener("submit", event => {
   if (sending || active(state(current))) return;
   const text = $("prompt").value.trim(), mode = $("mode").value;
   const specialist = mode === "chat" ? $("specialist").value : "";
+  const useMemory = mode === "chat" && $("use-memory").checked;
   if (!text) return;
   sending = true; renderTranscript();
   action(async () => {
     try {
       if (!selected) await create();
       const id = selected, epoch = ++generation;
-      const response = await api("/sessions/" + id + "/turns","POST",specialist ? {text,mode,specialist} : {text,mode});
-      if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; }
+      const payload = specialist ? {text,mode,specialist} : {text,mode};
+      if (useMemory) payload.use_memory = true;
+      const response = await api("/sessions/" + id + "/turns","POST",payload);
+      if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
   });
 });
 function updateComposerMode() {
   $("specialist").disabled = $("mode").value !== "chat";
+  $("use-memory").disabled = $("mode").value !== "chat";
+  if ($("use-memory").disabled) $("use-memory").checked = false;
   $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
   $("mode-note").textContent = $("mode").value === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
-    "Uses the selected local Ollama model. No tools or web access.";
+    "Local Ollama only. Recall includes relevant global and active-project memories; recalled replies are excluded from later model context.";
 }
 $("mode").addEventListener("change", updateComposerMode);
 $("specialist").addEventListener("change", updateComposerMode);

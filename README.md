@@ -103,8 +103,13 @@ native terminal chat.
 
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
-avatar/voice IPC wiring, live provider inference, full citations and durable
-shared memory are not verified or delivered in this slice. Read the
+avatar/voice IPC wiring and live provider inference are not verified in this slice.
+The **Memory** workspace stores explicitly saved facts, preferences and project
+decisions across dashboard restarts. Edit or delete them any time, and opt in
+to relevant memory recall for a single local chat reply. Conversations remain
+ephemeral; no chats are saved automatically. Memory is never automatically sent
+to task providers, and other projects are excluded from recall. The SQLite
+store uses private filesystem permissions, not encryption; do not store secrets. Read the
 [API guide](docs/engineering/DASHBOARD_API.md) and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).
 
 ---

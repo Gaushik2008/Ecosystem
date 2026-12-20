@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, metrics, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.service import ToolService
 from jarvis_hub.dashboard_sessions import Sessions, SessionError
@@ -37,6 +37,7 @@ from jarvis_hub.providers import PROVIDERS
 MAX_BODY = 32 * 1024
 MAX_RESPONSE = 2 * 1024 * 1024
 MAX_CONNECTIONS = 32
+MEMORY_ID = r"[0-9a-f]{16}"
 ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 TERMINAL_TASKS = set(db.TASK_TERMINAL) | {"succeeded", "failed", "cancelled", "interrupted"}
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -290,6 +291,10 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, api.provider_detail(match[1])
             if path == "/v1/projects":
                 return 200, api.projects()
+            if path == "/v1/memory":
+                return 200, {"version": 1, **memory.list_page()}
+            if match := re.fullmatch(r"/v1/memory/page/([0-9]{1,6})", path):
+                return 200, {"version": 1, **memory.list_page(int(match[1]))}
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
             if path == "/v1/approvals":
@@ -382,15 +387,40 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/sessions":
                 _expect(self._body())
                 return 201, sessions.create()
+            if path == "/v1/memory":
+                data = self._body()
+                _expect(data, "content", "category", "scope", "project")
+                if (not isinstance(data["content"], str) or len(data["content"]) > memory.MAX_CHAT_CONTENT
+                        or not isinstance(data["category"], str) or not isinstance(data["scope"], str)):
+                    raise SessionError(400, "Provide up to 4096 characters and a valid memory category and scope.")
+                if data["scope"] == "project":
+                    if (not isinstance(data["project"], str)
+                            or data["project"] not in preferences.load()["projects"]):
+                        raise SessionError(400, "Choose a registered project.")
+                try:
+                    entry = memory.save_memory(**data, source="user")
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 201, entry.to_dict()
+            if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")/correct", path):
+                data = self._body()
+                _expect(data, "content")
+                if not isinstance(data["content"], str) or len(data["content"]) > memory.MAX_CHAT_CONTENT:
+                    raise SessionError(400, "Provide up to 4096 characters.")
+                try:
+                    entry = memory.correct_memory(match[1], data["content"])
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 200, entry.to_dict()
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
-                if "specialist" in data:
-                    _expect(data, "text", "mode", "specialist")
-                    if not isinstance(data["specialist"], str):
-                        raise SessionError(400, "Invalid specialist identifier.")
-                    return 202, sessions.submit(match[1], data["text"], data["mode"], data["specialist"])
-                _expect(data, "text", "mode")
-                return 202, sessions.submit(match[1], data["text"], data["mode"])
+                allowed = {"text", "mode", "specialist", "use_memory"}
+                if not isinstance(data, dict) or not {"text", "mode"} <= data.keys() or data.keys() - allowed:
+                    raise SessionError(400, "Unexpected or missing JSON fields.")
+                if "specialist" in data and not isinstance(data["specialist"], str):
+                    raise SessionError(400, "Invalid specialist identifier.")
+                return 202, sessions.submit(match[1], data["text"], data["mode"],
+                                            data.get("specialist"), data.get("use_memory", False))
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):
                 data = self._body()
                 _expect(data, "turn_id")
@@ -416,6 +446,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise SessionError(400, "Model is not reported by local Ollama.")
                 return 200, {"model": preferences.set_model(model)["model"]}
         if method == "DELETE":
+            if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")", path):
+                if not memory.delete_memory(match[1]):
+                    raise SessionError(404, "Memory not found.")
+                return 200, {"deleted": True}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")", path):
                 sessions.delete(match[1])
                 return 200, {"deleted": True}

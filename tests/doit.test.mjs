@@ -47,3 +47,29 @@ test("DO.IT bridge rejects invalid configuration and oversized responses", async
     await assert.rejects(client.overview(), /exceeds limit/);
   }, (req,res) => res.end("X".repeat(2 * 1024 * 1024 + 1)));
 });
+
+test("DO.IT bridge supports explicit scoped memory without changing default planning", async () => {
+  const mid = "1234567890abcdef", seen = [];
+  await mock(async client => {
+    await client.listMemory(2);
+    await client.saveMemory("Database uses SQLite.", "decision", "demo");
+    await client.correctMemory(mid, "Database uses PostgreSQL.");
+    await client.submit(id, "Which database?", "chat", true);
+    await client.deleteMemory(mid);
+    assert.throws(() => client.submit(id,"Recall","plan",true), /explicit/);
+    assert.throws(() => client.deleteMemory("../session"), /Invalid/);
+    assert.throws(() => client.listMemory(-1), /Invalid/);
+    assert.deepEqual(seen, [
+      ["GET", "/v1/memory/page/2", null],
+      ["POST", "/v1/memory", {content:"Database uses SQLite.",category:"decision",scope:"project",project:"demo"}],
+      ["POST", "/v1/memory/"+mid+"/correct", {content:"Database uses PostgreSQL."}],
+      ["POST", "/v1/sessions/"+id+"/turns", {text:"Which database?",mode:"chat",use_memory:true}],
+      ["DELETE", "/v1/memory/"+mid, null],
+    ]);
+  }, async (req,res) => {
+    assert.equal(req.headers.authorization,"Bearer "+token);
+    const chunks=[]; for await (const c of req) chunks.push(c);
+    seen.push([req.method,req.url,chunks.length?JSON.parse(Buffer.concat(chunks)):null]);
+    res.end("{}");
+  });
+});

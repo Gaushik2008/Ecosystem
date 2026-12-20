@@ -17,6 +17,7 @@
       <button data-view="tasks">Tasks &amp; workflows</button>
       <button data-view="agents">Agents</button>
       <button data-view="projects">Projects</button>
+      <button data-view="memory">Memory</button>
       <button data-view="models">Models</button>
     </nav>
     <div class="history"><h2>Conversations</h2><input id="search" type="search" placeholder="Find a conversation" aria-label="Filter conversation titles or IDs"><div id="sessions"></div></div>
@@ -33,6 +34,7 @@
         <label for="prompt" class="sr-only">Your request</label>
         <textarea id="prompt" maxlength="4096" rows="3" placeholder="Ask Jarvis or describe a goal…" required></textarea>
         <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><label>Specialist <select id="specialist"><option value="">General assistant</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
+        <label class="memory-opt"><input id="use-memory" type="checkbox"> Use saved memory for this reply</label>
         <p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
       </form>
     </section>
@@ -46,7 +48,7 @@
     <div class="stat-grid"><div><small>Running</small><strong id="running">—</strong></div><div><small>Awaiting approval</small><strong id="approvals">—</strong></div><div><small>Completed</small><strong id="completed">—</strong></div><div><small>Failed</small><strong id="failed">—</strong></div></div>
     <div class="panel-title"><h2>Agent availability</h2></div>
     <div id="agent-summary"></div>
-    <p class="hint">Tasks, approvals and conversations are shared with connected local clients through the authenticated API. Conversation history lives in this server process only.</p>
+    <p class="hint">Tasks, approvals and conversations are shared with connected local clients through the authenticated API. Conversation history lives in this server process only. Explicitly saved memories persist locally.</p>
   </aside>
 </div>
 <dialog id="auth">
