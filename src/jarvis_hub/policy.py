@@ -125,10 +125,10 @@ def scope(policy, steps, timeout):
         identity = directory.stat()
         if policy["version"] < 3:
             prompt = ["--", step.task] if step.task.startswith("-") else [step.task]
-            allowed_argv = [["jarvis", "ask", *prompt]]
+            allowed_argv = [["jarvis", "--quiet", "ask", "-y", *prompt]]
             model = _selected_model()
             if model:
-                allowed_argv.append(["jarvis", "ask", "-m", model, *prompt])
+                allowed_argv.append(["jarvis", "--quiet", "ask", "-y", "-m", model, *prompt])
             if plan.argv not in allowed_argv:
                 raise ValueError("Unexpected provider command.")
             approved = {"openjarvis"}

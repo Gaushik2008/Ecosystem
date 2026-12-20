@@ -156,7 +156,7 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         return 1
 
 
-def run_prepared(steps, cwd, *, execute, as_json, launch):
+def run_prepared(steps, cwd, *, execute, as_json, launch, step_timeout=STEP_TIMEOUT):
     """Execute trusted, prebuilt serial specialist plans through existing checkpoints.
 
     Only internal catalog code constructs these plans; there is no public
@@ -164,22 +164,25 @@ def run_prepared(steps, cwd, *, execute, as_json, launch):
     """
     if not 1 <= len(steps) <= MAX_STEPS:
         raise ValueError("Invalid specialist workflow size.")
+    if type(step_timeout) is not int or not 1 <= step_timeout <= 600:
+        raise ValueError("Step timeout must be an integer from 1 to 600 seconds.")
     if execute and os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
         raise ValueError("Workflow execution requires JARVIS_HUB_ALLOW_RUN=1.")
     order = list(range(1, len(steps) + 1))
     if not execute:
-        return _run(steps, as_json, launch, None, order)
+        return _run(steps, as_json, launch, None, order, step_timeout=step_timeout)
     # Bind the exact stage instructions, selected provider and artifact path.
     inputs = [json.dumps([step.task, step.proposal.platform,
                           step.proposal.plan.expected_artifact], ensure_ascii=False)
               for step in steps]
-    with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, None, False) as wid:
+    with checkpoints.execution(inputs, cwd, steps, step_timeout, None, False) as wid:
         print(f"Workflow {wid}", file=sys.stderr)
-        return _run(steps, as_json, launch, wid, order)
+        return _run(steps, as_json, launch, wid, order, step_timeout=step_timeout)
 
 
 def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None,
-         parallel=False, fallback_providers=(), retry_budget=0, limits=None):
+         parallel=False, fallback_providers=(), retry_budget=0, limits=None,
+         step_timeout=STEP_TIMEOUT):
     if fingerprint and not as_json:
         print("Approval scope", fingerprint)
     execute = wid is not None
@@ -236,7 +239,7 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
                       json.dumps(task_input[len(step.task):], ensure_ascii=True),
                       file=stream, flush=True)
             step.task_id, step.status, result = launch(
-                plan, task_input, STEP_TIMEOUT, require_output=True, before_run=before_run, **options)
+                plan, task_input, step_timeout, require_output=True, before_run=before_run, **options)
         except (ValueError, OSError):
             print("Could not record workflow progress. Inspect tasks before retrying.", file=sys.stderr)
             step.status = "unknown"
@@ -258,18 +261,20 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
         if step.status != "succeeded":
             code = 130 if step.status == "interrupted" else 1
 
-    _report(steps, as_json, wid, order, fingerprint=fingerprint, parallel=parallel)
+    _report(steps, as_json, wid, order, fingerprint=fingerprint, parallel=parallel,
+            step_timeout=step_timeout)
     return code
 
 
-def _report(steps, as_json, wid, order, *, fingerprint=None, state=None, parallel=False):
+def _report(steps, as_json, wid, order, *, fingerprint=None, state=None, parallel=False,
+            step_timeout=STEP_TIMEOUT):
     if as_json:
         order_field = "submission_order" if state else "topological_order" if parallel else "execution_order"
         print(json.dumps({**({"state": state} if state else {}),
                           **({"approval_scope": fingerprint} if fingerprint else {}),
                           "version": 1, "workflow_id": wid, "preview": wid is None,
                           order_field: order if order is not None else [step.number for step in steps],
-                          "timeout_per_step": STEP_TIMEOUT,
+                          "timeout_per_step": step_timeout,
                           "steps": [s.report() for s in steps]}, indent=2))
     elif wid is not None:
         for step in steps:

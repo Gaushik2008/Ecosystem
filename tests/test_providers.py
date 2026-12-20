@@ -132,7 +132,7 @@ print(json.dumps([sys.argv[1:], sys.stdin.read(), os.getcwd(),
         assert argv == [str(providers.RUNNER)]
         assert json.loads(stdin) == {"prompt": task, "cwd": str(tmp_path)}
     else:
-        assert argv == ["ask" if pid == "openjarvis" else "-p", "--", task]
+        assert argv == (["--quiet", "ask", "-y", "--", task] if pid == "openjarvis" else ["-p", "--", task])
         assert stdin == ""
 
 
@@ -180,7 +180,9 @@ def test_codex_detects_cli_not_python_sdk_and_does_not_claim_model(monkeypatch):
     assert not PROVIDERS["codex"].available(lambda _: False)
     monkeypatch.setattr(providers, "_selected_model", lambda: "qwen-local")
     plan = build_plan("codex", "Review tests")
-    assert plan.argv == ["codex", "exec", "Review tests"]
+    assert plan.argv == ["codex", "exec", "--ignore-user-config",
+                         "--config", 'approval_policy="never"',
+                         "--sandbox", "workspace-write", "--skip-git-repo-check", "Review tests"]
     assert "qwen-local" not in plan.instructions and not plan.verified
 
 

@@ -71,14 +71,14 @@ def test_models_live_selection_and_launch_plan(monkeypatch):
     chosen = ecosystem.run_command("/models use other:7b")
     assert chosen["ok"] and preferences.selected_model() == "other:7b"
     plan = build_plan("openjarvis", "hello")
-    assert plan.argv == ["jarvis", "ask", "-m", "other:7b", "hello"]
+    assert plan.argv == ["jarvis", "--quiet", "ask", "-y", "-m", "other:7b", "hello"]
     refused = ecosystem.run_command("/models use missing:1b")
     assert not refused["ok"] and preferences.selected_model() == "other:7b"
     invalid = ecosystem.run_command("/models use qwen:free[1m]")
     assert not invalid["ok"] and "Invalid model id" in invalid["text"]
     assert preferences.selected_model() == "other:7b"
     assert ecosystem.run_command("/models use auto")["ok"]
-    assert build_plan("openjarvis", "hello").argv == ["jarvis", "ask", "hello"]
+    assert build_plan("openjarvis", "hello").argv == ["jarvis", "--quiet", "ask", "-y", "hello"]
 
 
 def test_models_reports_unreachable_engine(monkeypatch):

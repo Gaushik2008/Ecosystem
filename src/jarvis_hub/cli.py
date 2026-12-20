@@ -149,8 +149,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent
     agency.register(sub)
+    multi_agent.register(sub)
     acceptance.register(sub)
     checkpoints.register(sub)
     planner.register(sub)
@@ -261,6 +262,8 @@ def main(argv=None) -> int:
         return acceptance.command(a, _foreground)
     if a.cmd == "agency":
         return agency.command(a, _foreground)
+    if a.cmd == "multi-agent":
+        return multi_agent.command(a, _foreground)
     if a.cmd == "dashboard":
         return dashboard.command(a)
     if a.cmd == "metrics":

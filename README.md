@@ -815,13 +815,14 @@ Example files in `config/`:
 
 ## 12. Known limitations
 
-- **Multi-agent collaboration helper:** `multi_agent.execute_collaboration` requires a caller-supplied verified launcher (the shape of `dispatch.RunResult`). Without one it returns `unsupported` and executes nothing; the connected specialist path is the Agency Agents team runner in `agency.py`.
+- **Multi-agent collaboration helper:** `multi-agent run` executes real specialist stages through the existing workflow engine (approvals, checkpoints, dependency-aware artifact handoffs, deterministic artifact verification, bounded retries and `--step-timeout 1-600`). It needs `--execute`, `JARVIS_HUB_ALLOW_RUN=1` and a fresh relative `--artifact-dir`. The legacy `execute_collaboration(..., launch=...)` callback remains for tests; without `execute=True` it returns `unsupported` and runs nothing.
 - **MCP configuration mutations:** `/settings set|reset`, `/projects add|use|remove`, `/agents use|auto`, `/models use|auto` and `/memory save|delete` called through `ecosystem_command` require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`. This is a gate, not a human approval channel; keep the MCP server disabled for untrusted clients.
-- **Live inference:** OpenJarvis runs were verified with the local Ollama model. Live `fcc-claude -p` and Freebuff SDK account runs remain unverified.
+- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM is not an installed runner; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
+- **Multi-agent cancellation and long stages:** cancellation, timeouts and failure propagation are implemented and tested; choose `--step-timeout` up to 600s for slow local providers.
 - **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
 - **Scores are heuristics**, not measurements.
-- **DO.IT is hand-off only** until it gets an inbound endpoint.
+- **DO.IT desktop companion:** the DesktopAssistant branch `doit-ecosystem-integration-202612` now connects through the authenticated loopback dashboard with shared sessions, approvals, cancel, offline fallback and session recovery. A real Electron acceptance run passed. Voice uses the existing desktop speech stack; live microphone recognition was not exercised in the acceptance run. The branch is not merged into DO.IT main yet.
 - **Freebuff CLI has no headless mode**; automation needs its SDK and an API key.
 - **Free tiers change.** FCC's providers and Freebuff's terms and regions can change at any time.
 - **FCC is an independent project**, not affiliated with or endorsed by Anthropic.

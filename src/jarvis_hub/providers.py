@@ -143,7 +143,7 @@ def _openjarvis_plan(task: str, cwd: str) -> LaunchPlan:
     model_args = ["-m", model] if model else []
     note = f" with model {model}" if model else ""
     return LaunchPlan(
-        "openjarvis", "headless", argv=["jarvis", "ask", *model_args, *_prompt(task)], cwd=cwd,
+        "openjarvis", "headless", argv=["jarvis", "--quiet", "ask", "-y", *model_args, *_prompt(task)], cwd=cwd,
         instructions=f"Runs the task through OpenJarvis's own agent (documented `jarvis ask`){note}.",
     )
 
@@ -242,10 +242,14 @@ def _codex_ready(which: Lookup) -> Optional[bool]:
 
 def _codex_plan(task: str, cwd: str) -> LaunchPlan:
     return LaunchPlan(
-        "codex", "headless", argv=["codex", "exec", *_prompt(task)], cwd=cwd, verified=False,
+        "codex", "headless", argv=["codex", "exec", "--ignore-user-config",
+                                    "--config", 'approval_policy="never"',
+                                    "--sandbox", "workspace-write", "--skip-git-repo-check",
+                                    *_prompt(task)], cwd=cwd, verified=False,
         env_extra={k: os.environ[k] for k in ("OPENAI_API_KEY",) if k in os.environ},
-        instructions=("Runs the installed Codex CLI using its own model and authentication configuration. "
-                      "CLI detection does not establish sign-in or successful inference."),
+        instructions=("Runs the installed Codex CLI using its own sign-in and default model configuration, "
+                      "ignoring user hooks/plugins for bounded non-interactive runs, with writes limited "
+                      "to the approved workspace. CLI detection does not establish sign-in or successful inference."),
     )
 
 
