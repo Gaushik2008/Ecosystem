@@ -1,5 +1,11 @@
 # Ecosystem current state
 
+> **Historical snapshot.** This audit records `main` at `41bd756` (PR #37). It is
+> superseded for the current `main` by [the 20 December audit](../engineering/AUDIT_2026-12-20.md).
+> Later merged PRs #39 and #42–#47 add the dashboard and companion API, computer-use
+> broker, persistent memory, Agency Agents specialists, conversation execution
+> controls and scoped background acceptance.
+
 Audit date: 19 December 2026. Source of truth:
 `https://github.com/Gaushik2008/Ecosystem`, audited at `main`
 `41bd756a030caf1ca436995d760545f1c38542fe` (merge of PR #37).

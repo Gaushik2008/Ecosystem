@@ -64,7 +64,7 @@ This catalog is not 15 independently running models. Team execution uses real se
 
 **One place to assign work.** Give a task to OpenJarvis (Jarvis) and `jarvis-hub` works out which platform should take it, explains the **pros and cons**, and launches it only when you say so.
 
-**Release verification (20 December 2026):** 549 Python tests (3 skipped) and 6 Node adapter tests passed on the repository owner's Linux laptop against the integrated OpenJarvis candidate. The native launcher, deterministic slash commands, policy-bound orchestration, artifact verification, preferences and MCP integration are included. Experimental worktree scheduling and model-review execution remain outside the enabled release boundary. See [consolidation and verification details](docs/engineering/SAFE_CONSOLIDATION_2026-12-19.md).
+**Release verification (20 December 2026):** 608 Python tests (4 skipped: two Node-client tests need Node on PATH and two browser tests need Playwright Chromium) and 11 Node adapter tests passed on the repository owner's Linux laptop. The native launcher, deterministic slash commands, policy-bound orchestration, artifact verification, preferences, MCP integration, Jarvis dashboard, computer-use broker, Agency Agents specialists and persistent memory are included. Experimental worktree scheduling and model-review execution remain outside the enabled release boundary. See [the 20 December audit and verification report](docs/engineering/AUDIT_2026-12-20.md) and [consolidation details](docs/engineering/SAFE_CONSOLIDATION_2026-12-19.md).
 
 Platforms it knows about:
 
@@ -815,6 +815,8 @@ Example files in `config/`:
 
 ## 12. Known limitations
 
+- **Multi-agent collaboration helper:** `multi_agent.execute_collaboration` requires a caller-supplied verified launcher (the shape of `dispatch.RunResult`). Without one it returns `unsupported` and executes nothing; the connected specialist path is the Agency Agents team runner in `agency.py`.
+- **MCP configuration mutations:** `/settings set|reset`, `/projects add|use|remove`, `/agents use|auto`, `/models use|auto` and `/memory save|delete` called through `ecosystem_command` require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`. This is a gate, not a human approval channel; keep the MCP server disabled for untrusted clients.
 - **Live inference:** OpenJarvis runs were verified with the local Ollama model. Live `fcc-claude -p` and Freebuff SDK account runs remain unverified.
 - **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
@@ -833,7 +835,7 @@ Example files in `config/`:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
-node --test tests/freebuff.test.mjs   # optional offline bridge tests with Node 18+
+node --test tests/freebuff.test.mjs tests/doit.test.mjs   # optional offline bridge and companion tests with Node 18+
 ```
 
 ### Installation and integration checks
