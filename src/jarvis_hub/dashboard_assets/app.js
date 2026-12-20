@@ -163,6 +163,10 @@ function approvalCard(approval, changed) {
     element("pre", JSON.stringify(scope.argv, null, 2)),
     element("small", "Scope digest: " + approval.scope_digest),
     element("small", "Expires " + approval.expires_at));
+  if (approval.kind === "background") details.append(
+    element("p", "Background queue priority: " + scope.priority),
+    element("p", scope.durable ? "Approved prompt and directory are stored locally until completion; queued work may recover on supervisor restart. Storage is not encrypted." : "Prompt is not persisted; unstarted work cannot recover after supervisor restart."),
+    element("p", "Background work retains state and events, not model output. It can continue when this dashboard closes."));
   if (scope.specialist) details.append(element("p", "Specialist: " + scope.specialist));
   card.append(details);
   const controls = element("div", null, "card-actions");
@@ -176,9 +180,9 @@ function approvalCard(approval, changed) {
   }
   if (approval.state === "pending") guarded("Approve exact scope", () =>
     api("/approvals/" + approval.id + "/approve", "POST", {scope_digest: approval.scope_digest}), "primary");
-  if (approval.state === "approved") guarded("Run approved task", async () => {
+  if (approval.state === "approved") guarded(approval.kind === "background" ? "Queue approved task" : "Run approved task", async () => {
     const payload = {approval_id: approval.id};
-    if (scope.session_id || selected) payload.session_id = scope.session_id || selected;
+    if (approval.kind !== "background" && (scope.session_id || selected)) payload.session_id = scope.session_id || selected;
     const task = await api("/tasks", "POST", payload);
     notice("Task submitted · " + task.state);
   }, "primary");
@@ -529,7 +533,41 @@ async function renderView() {
         await renderView();
       });
     });
-    area.append(approvalForm, element("h3", "Approval requests"));
+    area.append(approvalForm);
+    const bgForm = element("form", null, "card");
+    const bgStatus = element("p", "Checking supervisor status…");
+    const bgInput = element("input"); bgInput.placeholder = "Background task"; bgInput.required = true; bgInput.maxLength = 4096;
+    bgInput.setAttribute("aria-label", "Background task");
+    const priority = element("input"); priority.type = "number"; priority.min = 0; priority.max = 9; priority.value = 0;
+    priority.setAttribute("aria-label", "Queue priority");
+    const priorityLabel = element("label", "Queue priority (0–9) "); priorityLabel.append(priority);
+    const persist = element("input"); persist.type = "checkbox";
+    const persistLabel = element("label", " "); persistLabel.append(persist, document.createTextNode(" Persist approved task for queue recovery"));
+    const bgButton = element("button", "Request background approval", "primary"); bgButton.type = "submit"; bgButton.disabled = true;
+    bgForm.append(element("h3", "Background queue · OpenJarvis"), bgStatus,
+      element("p", "Supervisor tasks keep running if the dashboard closes. State and events are retained, not output.", "hint"),
+      bgInput, priorityLabel, persistLabel, bgButton);
+    area.append(bgForm, element("h3", "Approval requests"));
+    try {
+      const info = await api("/background/status");
+      if (view !== name || epoch !== viewGeneration) return;
+      const ready = info.supported && info.run_enabled && info.running && info.accepting;
+      bgStatus.textContent = ready ? "Supervisor accepting work" : !info.supported ? "Background supervision requires POSIX." :
+        "Start with JARVIS_HUB_ALLOW_RUN=1 jarvis-hub supervisor start and launch the dashboard with the same run flag.";
+      bgButton.disabled = !ready;
+    } catch (error) { bgStatus.textContent = error.message; }
+    bgForm.addEventListener("submit", event => {
+      event.preventDefault();
+      action(async () => {
+        bgButton.disabled = true;
+        try {
+          await api("/approvals", "POST", {kind:"background", platform:"openjarvis", task:bgInput.value.trim(),
+            priority:Number(priority.value), durable:persist.checked});
+          notice("Background approval requested. Review the scope and persistence choice.");
+          await renderView();
+        } finally { bgButton.disabled = false; }
+      });
+    });
     try {
       const approvals = await api("/approvals");
       if (view !== name || epoch !== viewGeneration) return;
@@ -551,7 +589,7 @@ async function renderView() {
         const logs = await api("/tasks/" + row.id + "/logs");
         details.replaceChildren(element("h3", "Task " + row.id),
           element("p", "State: " + result.state + " · provider: " + result.platform));
-        if (["running", "awaiting_approval", "approved"].includes(result.state)) {
+        if (["running", "awaiting_approval", "approved", "queued", "claimed", "cancellation_requested"].includes(result.state)) {
           details.append(button("Cancel task", async () => {
             await api("/tasks/" + row.id + "/cancel", "POST", {});
             notice("Cancellation requested for task " + row.id.slice(0, 8) + ".");

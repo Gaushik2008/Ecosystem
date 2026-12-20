@@ -153,6 +153,32 @@ def test_execution_and_computer_controls_browser(hub, tmp_path, monkeypatch):
         page.once("dialog",lambda dialog:dialog.accept())
         page.get_by_role("button",name="Reset emergency stop",exact=True).click()
         expect(page.get_by_role("button",name="Request operation approval")).to_be_enabled()
+        # The browser prepares a distinct background approval; the API's
+        # real-daemon test separately exercises the supervisor socket.
+        import uuid
+        from jarvis_hub import supervisor
+        monkeypatch.setenv("JARVIS_HUB_ALLOW_RUN", "1")
+        monkeypatch.setattr(supervisor, "status", lambda: {"running": True, "accepting": True})
+        queued = []
+        def queue_submission(data):
+            queued.append(data)
+            return {"id": str(uuid.uuid4()), "state": "queued", "platform": "openjarvis",
+                    "payload_persisted": data["durable"]}
+        monkeypatch.setattr(supervisor, "rpc", queue_submission)
+        page.get_by_role("button", name="Tasks & workflows", exact=True).click()
+        expect(page.get_by_text("Supervisor accepting work")).to_be_visible()
+        page.get_by_role("textbox", name="Background task", exact=True).fill("Check queued fixture")
+        page.get_by_role("spinbutton", name="Queue priority").fill("5")
+        page.get_by_role("checkbox", name="Persist approved task for queue recovery").check()
+        page.get_by_role("button", name="Request background approval").click()
+        expect(page.get_by_text("Background queue priority: 5")).to_be_visible()
+        assert not queued
+        page.get_by_role("button", name="Approve exact scope", exact=True).click()
+        assert not queued
+        page.get_by_role("button", name="Queue approved task").click()
+        expect(page.get_by_text("Task submitted · queued")).to_be_visible()
+        assert len(queued) == 1 and queued[0]["priority"] == 5 and queued[0]["durable"]
+        page.get_by_role("button", name="Computer controls", exact=True).click()
         page.set_viewport_size({"width":390,"height":844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors

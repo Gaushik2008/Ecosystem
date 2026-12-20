@@ -92,6 +92,7 @@ deterministic offline planner and works without Ollama.
 | POST | `/v1/sessions/{id}/computer-request` | `{"text":"list managed processes"}` prepares a typed computer operation for approval; never executes automatically |
 | POST | `/v1/sessions/{id}/stop` | `{"turn_id":"active-id"}` stops the active chat turn |
 | DELETE | `/v1/sessions/{id}` | Deletes an inactive session with no active linked tasks |
+| GET | `/v1/background/status` | Supervisor support, run flag, running and accepting states; no automatic startup |
 | GET | `/v1/approvals` | Recent structured approval requests (newest first) |
 | POST | `/v1/approvals` | Creates a structured task approval request (see below) |
 | GET | `/v1/approvals/{id}` | One approval, its exact scope, scope digest and state |
@@ -203,6 +204,27 @@ policy and cancellation. Task text, prompts and working directories remain out
 of the persistent task ledger. For API-submitted tasks only, bounded output and
 result metadata are retained in process memory and erased when the service
 stops. API-submitted tasks retain at most the last 128 run records.
+
+## Background tasks
+
+On POSIX, the existing supervisor must be running and the dashboard must have
+`JARVIS_HUB_ALLOW_RUN=1`. Use `POST /v1/approvals` with
+`{"kind":"background","platform":"openjarvis","task":"...","priority":0,"durable":false}`
+and optional `cwd` or `project` and `timeout`. Sensitive tasks, non-OpenJarvis
+providers, specialist or session IDs, arbitrary commands and expected artifacts
+are refused for this queue. The scope digest binds the approved task, exact
+launch argv, executable/workspace identity, timeout, priority and durable
+payload choice. Approve and submit through the existing one-time task
+endpoints; the scope is revalidated at submission and by the daemon/worker.
+
+The queue returns the supervisor's actual task ID. A lost acknowledgement
+consumes the approval: inspect task history before requesting another launch.
+No automatic replay occurs. Use the existing task list, detail and cancellation
+endpoints to monitor work independently of the dashboard. The queue persists
+metadata only unless durable payload storage was explicitly approved; durable
+queued work can recover after a supervisor restart. SQLite is not encrypted,
+and removal is not forensic erasure. Output is not retained by background
+workers. Start/stop the supervisor explicitly through its existing CLI.
 
 ## Computer operations
 

@@ -109,6 +109,44 @@ ledger, never a duplicate runner. Existing CLI/MCP stays unchanged. Reinstall
 the native launcher to also use `jarvis dashboard`; bare `jarvis` still starts
 native terminal chat.
 
+### Background work
+
+On POSIX systems, start the existing queue supervisor in a terminal:
+
+```bash
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub supervisor start
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub dashboard
+```
+
+In **Tasks & workflows**, request a background OpenJarvis task, set its queue
+priority, and review whether to persist the approved prompt and directory for
+queued-work recovery. Approve the exact scope, then queue the task. Supervised
+work can continue after the dashboard closes. State and cancellation are
+available through the shared task ledger; background model output is not
+retained. Durable payloads are stored locally in unencrypted SQLite until
+completion; do not submit secrets. This is a one-time background queue, not
+calendar scheduling or unattended recurring automation.
+
+### Live owner-machine acceptance
+
+Installed or reachable does not mean authenticated or working. To exercise
+the configured provider paths with a fresh, random response challenge:
+
+```bash
+jarvis-hub acceptance --local-chat --approve
+JARVIS_HUB_ALLOW_RUN=1 jarvis-hub acceptance --provider openjarvis --provider claude_code_fcc --provider codex --provider freebuff --approve --json
+```
+
+Run only the providers you intend to use; the command may consume quota. It
+uses a fresh temporary working directory for each provider, never a registered
+project, and reports whether the exact challenge was returned. It does not
+include raw model output or credentials in its results. Native provider logs
+may still exist outside Ecosystem. The directory is not
+a sandbox and the installed provider retains its normal privileges. Exact
+response matching is a connectivity/adapter smoke check, not independent proof
+of model identity or general AI quality. Known unsupported paths remain
+unverified rather than receiving a fabricated pass.
+
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
 avatar/voice IPC wiring, real desktop/browser environment and live provider inference are not verified in this slice.
