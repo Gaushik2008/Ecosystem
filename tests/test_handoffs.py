@@ -37,7 +37,7 @@ def test_explicit_proposal_does_not_fall_back_to_an_unrelated_desktop_action(mon
     assert main(["delegate", "--json", "implement a parser"]) == 0
     decision = json.loads(capsys.readouterr().out)
     assert decision["platform"] == "openjarvis" and decision["action"] == "launch"
-    assert decision["plan"]["argv"] == ["jarvis", "--quiet", "ask", "-y", "implement a parser"]
+    assert decision["plan"]["argv"] == ["jarvis", "--quiet", "ask", "--no-context", "--persona", "none", "--tools", "file_read,file_write,apply_patch", "implement a parser"]
     assert decision["requires_confirmation"] is True
 
 

@@ -132,7 +132,7 @@ print(json.dumps([sys.argv[1:], sys.stdin.read(), os.getcwd(),
         assert argv == [str(providers.RUNNER)]
         assert json.loads(stdin) == {"prompt": task, "cwd": str(tmp_path)}
     else:
-        assert argv == (["--quiet", "ask", "-y", "--", task] if pid == "openjarvis" else ["-p", "--", task])
+        assert argv == (["--quiet", "ask", "--no-context", "--persona", "none", "--tools", "file_read,file_write,apply_patch", "--", task] if pid == "openjarvis" else ["-p", "--", task])
         assert stdin == ""
 
 
