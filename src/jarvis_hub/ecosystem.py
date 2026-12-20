@@ -29,7 +29,7 @@ MAX_RESPONSE = 1024 * 1024
 
 COMMANDS = (
     "agents", "models", "tasks", "workflows", "projects", "history", "review",
-    "status", "doctor", "settings", "services", "logs", "research", "memory", "help",
+    "status", "doctor", "settings", "services", "logs", "research", "memory", "agency", "help",
 )
 
 # Lean toolset for the native OpenJarvis chat. All other Ecosystem tools remain
@@ -177,15 +177,14 @@ def _provider_status_detail(pid: str, status: str) -> str:
         if status == "reachable": return "Ollama engine is reachable."
     if pid == "codex":
         if status == "reachable (unverified)":
-            return "OpenAI Codex: package and key present; real inference not verified. Run one small codex task to confirm."
+            return "OpenAI Codex CLI detected; authentication and real inference are unverified. Run one small approved task to confirm."
         if status == "not detected":
-            return "OpenAI Codex: OPENAI_API_KEY not set or openai package not installed. Set OPENAI_API_KEY."
+            return "OpenAI Codex CLI not detected. Install and authenticate the Codex CLI."
     if pid == "antigravity":
         if status == "not detected":
             return "Antigravity: DAG scheduler binary not installed. Run `jarvis-hub antigravity` on experiment branch."
     if pid == "claude_website":
-        if status == "not detected":
-            return "Claude Website: network unavailable. Open https://claude.ai/chat manually."
+        return "Claude Website: manual handoff; network availability is not probed. Open https://claude.ai/chat manually."
     if pid == "web_ai":
         if status == "not detected":
             return "Web AI: no proxy/API key configured. Set WEB_AI_PROXY or ANTHROPIC_API_KEY."
@@ -893,6 +892,7 @@ def _cmd_logs(args: List[str]) -> Dict[str, Any]:
 def commands_help() -> str:
     return ("Ecosystem commands (OpenJarvis native /quit /exit /clear /model /runtime /help /history are unchanged):\n"
             "  /agents [use <id>|auto|info <id>]       list or switch agent provider\n"
+            "  /agency [list|search <query>|show <id>|prompt <id> <task>]  specialist roles (read-only)\n"
             "  /models [use <id>|auto]                 list live Ollama models or switch model\n"
             "  /tasks [list|show <id>]                 task history and execution events\n"
             "  /workflows [list|show <id>]             workflow checkpoints\n"
@@ -925,6 +925,9 @@ def run_command(text: str, *, client: str = "") -> Dict[str, Any]:
     try:
         if name == "help":
             return _result(commands_help(), structured={"commands": list(COMMANDS)})
+        if name == "agency":
+            from jarvis_hub import agency
+            return agency.slash(args)
         if name == "agents":
             return _cmd_agents(args)
         if name == "models":
@@ -1117,7 +1120,7 @@ def overview() -> str:
          f"({len(workflows)} total) | Verification: passed {verification.get('passed', 0)}, "
          f"failed {verification.get('failed', 0)} | Review evidence: {review_count}"),
         f"  Recent: {recent_text}",
-        "  Commands: /agents /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
+        "  Commands: /agents /agency /models /tasks /workflows /projects /review /status /doctor /settings /services /logs /help",
         "  Native OpenJarvis: /quit /exit /clear /model /runtime /help /history",
     ]
     return "\n".join(lines)

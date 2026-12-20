@@ -167,7 +167,7 @@ DEFAULT_PROFILES: Dict[str, PlatformProfile] = {
     "codex": PlatformProfile(
         id="codex",
         name="OpenAI Codex",
-        summary="OpenAI code generation via API",
+        summary="OpenAI Codex CLI for coding tasks",
         caps=dict(coding=1.0, refactor=1.0, desktop=0.1, voice=0.0, research=0.3,
                   private=0.0, free=0.0, long_running=0.2, quick_chat=0.5, tool_use=0.9),
         pros=[
@@ -181,7 +181,7 @@ DEFAULT_PROFILES: Dict[str, PlatformProfile] = {
             "Limited control over model behavior",
         ],
         best_for=["bug fixes", "refactors", "boilerplate", "test generation"],
-        setup_hint="Set OPENAI_API_KEY in environment or Jarvis config.",
+        setup_hint="Install and authenticate the Codex CLI; verify inference with an approved task.",
         dispatch_mode="headless",
     ),
 

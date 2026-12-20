@@ -32,7 +32,7 @@
       <form id="composer" class="composer">
         <label for="prompt" class="sr-only">Your request</label>
         <textarea id="prompt" maxlength="4096" rows="3" placeholder="Ask Jarvis or describe a goal…" required></textarea>
-        <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
+        <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="plan">Plan only</option></select></label><label>Specialist <select id="specialist"><option value="">General assistant</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
         <p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
       </form>
     </section>

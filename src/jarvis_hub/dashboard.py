@@ -281,6 +281,9 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     raise SessionError(503, "Local Ollama model discovery unavailable.") from None
                 return 200, {**info, "version": 1}
+            if path == "/v1/agency":
+                from jarvis_hub import agency
+                return 200, {"version": 1, "agents": agency.public_list()}
             if path == "/v1/providers":
                 return 200, api.providers()
             if match := re.fullmatch(r"/v1/providers/([a-z0-9_]{1,32})", path):
@@ -381,6 +384,11 @@ class Handler(BaseHTTPRequestHandler):
                 return 201, sessions.create()
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
+                if "specialist" in data:
+                    _expect(data, "text", "mode", "specialist")
+                    if not isinstance(data["specialist"], str):
+                        raise SessionError(400, "Invalid specialist identifier.")
+                    return 202, sessions.submit(match[1], data["text"], data["mode"], data["specialist"])
                 _expect(data, "text", "mode")
                 return 202, sessions.submit(match[1], data["text"], data["mode"])
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):

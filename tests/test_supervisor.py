@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import socket
 import sys
 import time
 import uuid
@@ -27,6 +28,11 @@ def eventually(read, expected):
 
 @pytest.fixture
 def client(tmp_path):
+    try:
+        with socket.socket(socket.AF_UNIX):
+            pass
+    except (OSError, AttributeError):
+        pytest.skip("Unix domain sockets unavailable on this host")
     binary = tmp_path / "jarvis"
     binary.write_text(f"""#!{sys.executable}
 import fcntl, sys, time

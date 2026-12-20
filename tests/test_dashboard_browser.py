@@ -16,8 +16,13 @@ def test_dashboard_browser_flow(hub, fake_ollama, tmp_path):
     # the model protocol fixture. The browser uses the real loopback API.
     preferences.add_project(str(tmp_path), "demo")
     with sync_playwright() as browser_api:
-        browser = browser_api.chromium.launch()
+        browser = browser_api.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
         page = browser.new_page(viewport={"width": 1440, "height": 900})
+        # This fixture renders only its local dashboard, never an external page.
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+                   else route.abort())
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(f"{hub.origin}/#token={hub.token}")
@@ -46,6 +51,12 @@ def test_dashboard_browser_flow(hub, fake_ollama, tmp_path):
         expect(page.get_by_text("hello world", exact=True)).to_be_visible()
         expect(page.get_by_text("Local model · fixture", exact=True)).to_be_visible()
         assert fake_ollama[0][-1]["messages"][-1]["content"] == "Say hello"
+        page.locator("#specialist").select_option("code-reviewer")
+        page.locator("#prompt").fill("Review the fixture code")
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Local model · fixture · code-reviewer", exact=True)).to_be_visible()
+        expect(page.locator(".reply").last).to_contain_text("hello world")
+        assert "Selected specialist: Code Reviewer" in fake_ollama[0][-1]["messages"][-1]["content"]
         # A companion can create a new session and the same dashboard sees it.
         _, companion, _ = request(hub, "/v1/sessions", "POST", {})
         request(hub, "/v1/sessions/" + companion["id"] + "/turns", "POST",

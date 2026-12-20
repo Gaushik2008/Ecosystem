@@ -156,6 +156,28 @@ def workflow(inputs: list[str], cwd: str, *, execute: bool, as_json: bool, launc
         return 1
 
 
+def run_prepared(steps, cwd, *, execute, as_json, launch):
+    """Execute trusted, prebuilt serial specialist plans through existing checkpoints.
+
+    Only internal catalog code constructs these plans; there is no public
+    arbitrary argv interface. No automatic fallback or resume is allowed.
+    """
+    if not 1 <= len(steps) <= MAX_STEPS:
+        raise ValueError("Invalid specialist workflow size.")
+    if execute and os.environ.get("JARVIS_HUB_ALLOW_RUN") != "1":
+        raise ValueError("Workflow execution requires JARVIS_HUB_ALLOW_RUN=1.")
+    order = list(range(1, len(steps) + 1))
+    if not execute:
+        return _run(steps, as_json, launch, None, order)
+    # Bind the exact stage instructions, selected provider and artifact path.
+    inputs = [json.dumps([step.task, step.proposal.platform,
+                          step.proposal.plan.expected_artifact], ensure_ascii=False)
+              for step in steps]
+    with checkpoints.execution(inputs, cwd, steps, STEP_TIMEOUT, None, False) as wid:
+        print(f"Workflow {wid}", file=sys.stderr)
+        return _run(steps, as_json, launch, wid, order)
+
+
 def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, fingerprint=None,
          parallel=False, fallback_providers=(), retry_budget=0, limits=None):
     if fingerprint and not as_json:
@@ -206,6 +228,13 @@ def _run(steps, as_json, launch, wid, order=None, *, guard=None, deadline=None, 
                 task_input = step.task + artifacts.context_for_step(conn, wid, step)
             plan = p.plan if task_input == step.task else build_plan(p.platform, task_input, p.plan.cwd)
             plan.expected_artifact = p.plan.expected_artifact
+            if task_input != step.task and not guard:
+                # Interactive approval must see the exact dependency-bearing
+                # input, not only the original plan. SDK stdin is not in argv.
+                stream = sys.stderr if as_json else sys.stdout
+                print("Verified dependency context (untrusted data):",
+                      json.dumps(task_input[len(step.task):], ensure_ascii=True),
+                      file=stream, flush=True)
             step.task_id, step.status, result = launch(
                 plan, task_input, STEP_TIMEOUT, require_output=True, before_run=before_run, **options)
         except (ValueError, OSError):

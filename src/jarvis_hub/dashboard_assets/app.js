@@ -44,6 +44,8 @@ function disconnect() {
   generation++;
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = null; sessionRows = [];
+  $("specialist").replaceChildren(element("option", "General assistant"));
+  $("specialist").firstChild.value = "";
   $("connection").textContent = "Disconnected";
   $("workspace").replaceChildren(); renderSessions(); renderTranscript(); renderContext();
   $("token").value = "";
@@ -60,6 +62,18 @@ async function connect() {
   renderSessions();
   if (selected) await choose(selected);
   await refreshOverview();
+  const catalog = await api("/agency");
+  const selector = $("specialist");
+  selector.replaceChildren();
+  const general = element("option", "General assistant");
+  general.value = "";
+  selector.append(general);
+  for (const agent of catalog.agents) {
+    const option = element("option", agent.name);
+    option.value = agent.id;
+    selector.append(option);
+  }
+  updateComposerMode();
 }
 function renderSessions() {
   const query = $("search").value.trim().toLowerCase();
@@ -129,7 +143,7 @@ function renderTranscript() {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
-      "Local model · " + (turn.model || turn.state), "message-label"));
+      "Local model · " + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : ""), "message-label"));
     if (turn.plan) {
       reply.append(element("p", "Proposed steps only. Provider availability and execution authorization have not been established."));
       for (const step of turn.plan.steps) {
@@ -206,21 +220,32 @@ async function renderView() {
     const approvalForm = element("form", null, "card");
     const platformLabel = element("label", "Platform ");
     const platformSelect = element("select");
-    for (const [value, label] of [["openjarvis", "OpenJarvis"], ["claude_code_fcc", "Claude Code (FCC)"], ["freebuff", "Freebuff"]]) {
+    for (const [value, label] of [["openjarvis", "OpenJarvis"], ["claude_code_fcc", "Claude Code (FCC)"], ["freebuff", "Freebuff"], ["codex", "Codex"]]) {
       const option = element("option", label); option.value = value; platformSelect.append(option);
     }
     platformLabel.append(platformSelect);
+    const roleLabel = element("label", "Specialist ");
+    const roleSelect = element("select");
+    roleSelect.setAttribute("aria-label", "Execution specialist");
+    roleSelect.style.maxWidth = "220px";
+    for (const option of $("specialist").options) {
+      const copy = element("option", option.textContent); copy.value = option.value; roleSelect.append(copy);
+    }
+    roleLabel.append(roleSelect);
     const taskInput = element("input"); taskInput.placeholder = "Task to approve"; taskInput.maxLength = 4096; taskInput.required = true;
     taskInput.setAttribute("aria-label", "Task to approve");
+    roleSelect.addEventListener("change", () => { taskInput.maxLength = roleSelect.value ? 3000 : 4096; });
     const requestButton = element("button", "Request approval", "primary"); requestButton.type = "submit";
     const approvalRow = element("div", null, "card-actions");
-    approvalRow.append(platformLabel, taskInput, requestButton);
+    approvalRow.append(platformLabel, roleLabel, taskInput, requestButton);
     approvalForm.append(element("h3", "Structured task approval"), approvalRow);
     approvalForm.addEventListener("submit", event => {
       event.preventDefault();
       const task = taskInput.value.trim(); if (!task) return;
       action(async () => {
-        const created = await api("/approvals", "POST", {platform: platformSelect.value, task});
+        const payload = {platform: platformSelect.value, task};
+        if (roleSelect.value) payload.specialist = roleSelect.value;
+        const created = await api("/approvals", "POST", payload);
         taskInput.value = "";
         notice("Approval requested. Review the exact scope before approving; scope " + created.scope_digest.slice(0, 12) + "…");
         await renderView();
@@ -374,23 +399,28 @@ $("composer").addEventListener("submit", event => {
   event.preventDefault();
   if (sending || active(state(current))) return;
   const text = $("prompt").value.trim(), mode = $("mode").value;
+  const specialist = mode === "chat" ? $("specialist").value : "";
   if (!text) return;
   sending = true; renderTranscript();
   action(async () => {
     try {
       if (!selected) await create();
       const id = selected, epoch = ++generation;
-      const response = await api("/sessions/" + id + "/turns","POST",{text,mode});
+      const response = await api("/sessions/" + id + "/turns","POST",specialist ? {text,mode,specialist} : {text,mode});
       if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
   });
 });
-$("mode").addEventListener("change", () => {
+function updateComposerMode() {
+  $("specialist").disabled = $("mode").value !== "chat";
+  $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
   $("mode-note").textContent = $("mode").value === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
     "Uses the selected local Ollama model. No tools or web access.";
-});
+}
+$("mode").addEventListener("change", updateComposerMode);
+$("specialist").addEventListener("change", updateComposerMode);
 $("stop").addEventListener("click", () => action(async () => {
   const id = selected, epoch = ++generation, turn = state(current);
   const response = await api("/sessions/" + id + "/stop","POST",{turn_id:turn.id});

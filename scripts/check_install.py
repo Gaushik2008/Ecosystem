@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import venv
@@ -42,7 +43,21 @@ def check(wheel: Path, home: Path):
     assert "--cwd" in execute_help and "--json" in execute_help
     assert json.loads(run(hub, "workflows", "list", "--json")) == []
     if os.name == "posix":
-        assert not json.loads(run(hub, "supervisor", "status", "--json"))["running"]
+        try:
+            with socket.socket(socket.AF_UNIX):
+                pass
+        except (OSError, AttributeError):
+            print("Unix socket supervisor smoke check unavailable on this host.")
+        else:
+            assert not json.loads(run(hub, "supervisor", "status", "--json"))["running"]
+    assert len(json.loads(run(hub, "agency", "list", "--json"))) == 15
+    assert "Code Reviewer" in run(hub, "agency", "show", "code-reviewer")
+    if os.name == "posix":
+        team = json.loads(run(hub, "agency", "team", "software", "Build a demo",
+                              "--platform", "codex", "--artifact-dir", "evidence", "--json"))
+        assert team["preview"] and len(team["steps"]) == 4
+        assert not (home / "evidence").exists()
+
     run(hub, "feedback", "record", "--platform", "openjarvis", "--outcome", "helpful", "compare tools")
     assert json.loads(run(hub, "feedback", "show"))["openjarvis"]["research"]["helpful"] == 1
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}

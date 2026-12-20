@@ -213,19 +213,13 @@ def _fcc_ready(which: Lookup) -> bool:
 
 
 def _ollama_ready(which: Lookup) -> Optional[bool]:
-    """Ollama is ready when the local engine is reachable and configured."""
+    """Probe only the configured local daemon, without redirects or proxy use."""
     try:
-        import urllib.request
-        from jarvis_hub import ecosystem
-        cfg = ecosystem._openjarvis_config()
-        if cfg.get("engine") != "ollama":
-            return False
-        host = cfg.get("host", "http://localhost:11434")
-        url = host.rstrip("/") + "/api/tags"
-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            return resp.status == 200
-    except Exception:
+        from jarvis_hub.dashboard_chat import local_ollama
+        from jarvis_hub import stack
+        endpoint, _ = local_ollama()
+        return stack.healthy(endpoint + "/api/tags", 2.0)
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
@@ -239,25 +233,16 @@ def _ollama_plan(task: str, cwd: str) -> LaunchPlan:
 
 
 def _codex_ready(which: Lookup) -> Optional[bool]:
-    """OpenAI Codex is ready when the openai package is installed and key is set."""
-    import os
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
-        return False
-    try:
-        import openai  # noqa: F401
-        return True
-    except Exception:
-        return False
+    """Detect the actual CLI used by the runner; auth and inference stay unverified."""
+    return which("codex")
 
 
 def _codex_plan(task: str, cwd: str) -> LaunchPlan:
-    model = _selected_model() or "codex-mini-latest"
     return LaunchPlan(
         "codex", "headless", argv=["codex", "exec", *_prompt(task)], cwd=cwd, verified=False,
         env_extra={k: os.environ[k] for k in ("OPENAI_API_KEY",) if k in os.environ},
-        instructions=(f"Runs OpenAI Codex via the `codex` CLI with model {model}. "
-                      "Requires OPENAI_API_KEY set in the environment."),
+        instructions=("Runs the installed Codex CLI using its own model and authentication configuration. "
+                      "CLI detection does not establish sign-in or successful inference."),
     )
 
 
@@ -276,16 +261,8 @@ def _antigravity_plan(task: str, cwd: str) -> LaunchPlan:
 
 
 def _claude_website_ready(which: Lookup) -> Optional[bool]:
-    """Claude website is reachable when the network path is available."""
-    import subprocess
-    try:
-        result = subprocess.run(
-            ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "https://claude.ai/"],
-            capture_output=True, timeout=3,
-        )
-        return result.returncode == 0 and (result.stdout or b"").startswith(b"2")
-    except Exception:
-        return False
+    """Manual browser handoff; status checks must not contact a third party."""
+    return None
 
 
 def _claude_website_plan(task: str, cwd: str) -> LaunchPlan:
