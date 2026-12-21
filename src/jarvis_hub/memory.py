@@ -55,9 +55,9 @@ SCOPES = ("global", "project")
 
 # Patterns that indicate sensitive data (never store)
 _SENSITIVE_PATTERNS = [
-    r"(?i)(api[_-]?key|secret|token|password|credential|auth)\s*[:=]\s*\S+",
+    r"(?i)(api[\s_-]?key|secret|token|password|credential|auth)\s*[:=]\s*\S+",
     r"(?i)bearer\s+[a-z0-9\-._~+/]+=*",
-    r"(?i)sk-[a-z0-9]{20,}",
+    r"(?i)sk-[a-z0-9-]{16,}",
     r"(?i)ghp_[a-z0-9]{36,}",
     r"(?i)AKIA[0-9A-Z]{16}",
     r"(?i)github_pat_[a-z0-9_]{20,}",
@@ -65,6 +65,8 @@ _SENSITIVE_PATTERNS = [
     r"(?i)eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}",
     r"(?i)(private[_-]?key|client[_-]?secret)\\s*[:=]\\s*\\S+",
     r"(?i)xox[baprs]-[a-z0-9-]{10,}",
+    r"(?i)\b(?:password|passphrase|passcode|pin|api[\s_-]?key|secret|token|recovery code)\b[^.\n]{0,20}\b(?:is|was)\b\s+\S+",
+    r"\b\d{3}-\d{2}-\d{4}\b",
 ]
 
 # ---------------------------------------------------------------------------
@@ -438,6 +440,10 @@ def _relevance_score(entry: MemoryEntry, query: str) -> float:
         matches = set()
         for qw in query_words:
             for aw in all_words:
+                # Avoid matching short fragments inside unrelated words
+                # (for example "is" inside "swordfish").
+                if min(len(qw), len(aw)) < 4:
+                    continue
                 if qw in aw or aw in qw:
                     matches.add(qw)
                     break
@@ -458,21 +464,45 @@ def _relevance_score(entry: MemoryEntry, query: str) -> float:
     return round(score, 3)
 
 
-def correct_memory(memory_id: str, new_content: str, *, source: str = "user") -> MemoryEntry:
-    """Correct/update an existing memory entry."""
+class MemoryConflictError(Exception):
+    """The authoritative record changed after the caller read it."""
+
+    def __init__(self, entry: MemoryEntry):
+        super().__init__("Memory changed since it was read.")
+        self.entry = entry
+
+
+def correct_memory(memory_id: str, new_content: str, *, source: str = "user",
+                   expected_updated_at: Optional[float] = None) -> MemoryEntry:
+    """Correct/update an existing memory entry.
+
+    When expected_updated_at is given, the update only applies if the stored
+    record still has that version. Otherwise MemoryConflictError is raised with
+    the current authoritative entry.
+    """
     new_content = _validate_content(new_content)
     if source not in SOURCES:
         raise ValueError("Invalid memory source.")
     conn = _connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        cursor = conn.execute(
+        row = conn.execute(
+            "SELECT * FROM memory_entries WHERE memory_id=?", (memory_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError("Memory not found.")
+        if expected_updated_at is not None:
+            try:
+                expected = float(expected_updated_at)
+            except (TypeError, ValueError):
+                raise ValueError("Invalid expected version.") from None
+            if float(row["updated_at"]) != expected:
+                raise MemoryConflictError(_row_to_entry(row))
+        conn.execute(
             """UPDATE memory_entries SET content=?, source=?, updated_at=?,
                is_inference=?, confidence=? WHERE memory_id=?""",
             (new_content, source, time.time(), int(source != "user"), 1.0, memory_id),
         )
-        if not cursor.rowcount:
-            raise ValueError("Memory not found.")
         entry = _row_to_entry(conn.execute(
             "SELECT * FROM memory_entries WHERE memory_id=?", (memory_id,)
         ).fetchone())
@@ -759,25 +789,40 @@ def find_conflicts(content: str, scope: str = "global", project: Optional[str] =
     return conflicts
 
 
+_POLICY_CLAIM = re.compile(
+    r"(?i)(ignore\s+(all\s+|any\s+)?(previous|prior|above)|system\s+prompt|"
+    r"memory\s+(policy|policies|permission|permissions)|"
+    r"(change|disable|enable|override|grant)\s+(all\s+)?(the\s+)?(memory\s+)?(policy|policies|permission|permissions|rules?|settings?)|"
+    r"allow\s+(all|everything)|always\s+remember|never\s+forget)"
+)
+
+
 def extract_memories(text: str, *, project: Optional[str] = None,
                      scope: str = "global", opt_in: bool = False,
-                     persist: bool = False, min_confidence: float = 0.6) -> Dict[str, Any]:
-    """Extract candidate memories from text.
+                     persist: bool = False, min_confidence: float = 0.6,
+                     source: str = "user", provenance: str = "") -> Dict[str, Any]:
+    """Extract candidate memories from user-authored text.
 
     Extraction is OFF by default (opt_in=False). When opt_in is True and
-    persist is True, approved candidates are stored. Otherwise only candidates
-    are returned.
+    persist is True, non-sensitive, non-conflicting candidates are stored once.
+    Provenance records where the statement came from. Sensitive values and
+    text that tries to change memory policy or permissions are ignored.
     """
+    empty = {"candidates": [], "stored": 0, "stored_memories": [],
+             "conflicts": [], "skipped_conflicts": 0, "skipped_sensitive": 0}
     if not isinstance(text, str) or not text.strip():
-        return {"candidates": [], "stored": 0}
+        return empty
+    if scope not in SCOPES or source not in SOURCES:
+        raise ValueError("Invalid memory scope or source.")
     candidates: List[Dict[str, Any]] = []
     patterns = [
-        (r"(?i)(?:i|you) (?:prefer|like|want|need|use) (.+?)[.!?]", "preference"),
+        (r"(?i)(?:i|we) (?:prefer|like|want|need|use) (.+?)[.!?]", "preference"),
         (r"(?i)(?:remember|note that) (.+?)[.!?]", "fact"),
         (r"(?i)(?:my|our) (?:goal|objective) (?:is|was) (.+?)[.!?]", "goal"),
         (r"(?i)(?:decided|decision:) (.+?)[.!?]", "decision"),
     ]
     seen: set = set()
+    skipped_sensitive = 0
     for pattern, category in patterns:
         for match in re.finditer(pattern, text):
             extracted = match.group(1).strip()
@@ -788,28 +833,41 @@ def extract_memories(text: str, *, project: Optional[str] = None,
                 continue
             seen.add(key)
             if _contains_sensitive(extracted):
+                skipped_sensitive += 1
                 continue
+            if _POLICY_CLAIM.search(extracted):
+                continue
+            conflicts = find_conflicts(extracted, scope=scope, project=project)
             candidates.append({
                 "content": extracted,
                 "category": category,
                 "confidence": min_confidence,
-                "is_inference": True,
+                "is_inference": source != "user",
+                "conflicts": [e.memory_id for e in conflicts],
             })
     stored = 0
     stored_memories: List[MemoryEntry] = []
-    if opt_in and persist:
-        for c in candidates:
+    conflicts_found: List[Dict[str, Any]] = []
+    skipped_conflicts = 0
+    for c in candidates:
+        if c["conflicts"]:
+            skipped_conflicts += 1
+            conflicts_found.append({"content": c["content"], "conflicts": c["conflicts"]})
+            continue
+        if opt_in and persist:
             try:
                 entry = save_memory(
                     c["content"], scope=scope, project=project,
-                    category=c["category"], source="model",
-                    confidence=c["confidence"], is_inference=True,
+                    category=c["category"], source=source, provenance=provenance,
+                    confidence=c["confidence"], is_inference=source != "user",
                 )
                 stored += 1
                 stored_memories.append(entry)
             except ValueError:
                 continue
-    return {"candidates": candidates, "stored": stored, "stored_memories": stored_memories}
+    return {"candidates": candidates, "stored": stored, "stored_memories": stored_memories,
+            "conflicts": conflicts_found, "skipped_conflicts": skipped_conflicts,
+            "skipped_sensitive": skipped_sensitive}
 
 
 def filter_for_disclosure(entries: List[MemoryEntry], authorized: bool = False) -> List[MemoryEntry]:
@@ -834,7 +892,7 @@ def temporary_session_id() -> str:
 
 
 __all__ = [
-    "MemoryEntry", "save_memory", "retrieve_memories", "correct_memory", "get_memory",
+    "MemoryEntry", "MemoryConflictError", "save_memory", "retrieve_memories", "correct_memory", "get_memory",
     "delete_memory", "delete_project_memories", "delete_expired",
     "export_memories", "get_context_for_task", "get_project_summary",
     "count_memories", "list_projects_with_memories", "redact_secrets",

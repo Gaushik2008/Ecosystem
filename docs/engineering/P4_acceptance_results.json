@@ -1,0 +1,290 @@
+{
+  "generated_at": "2026-12-20T20:09:59.756Z",
+  "node": "v22.23.5",
+  "isolated_data": {
+    "ecosystem_home": "/tmp/p4-acceptance-ixcuqc/ecosystem",
+    "doit_user_data": "/tmp/p4-acceptance-ixcuqc/doit-userdata",
+    "vault_dir": "/tmp/p4-acceptance-ixcuqc/vault"
+  },
+  "apps": {
+    "electron": "actual Electron DO.IT app (Playwright _electron)",
+    "jarvis": "actual authenticated Ecosystem dashboard server + Chromium browser",
+    "chat_provider": "deterministic local Ollama-compatible fixture (127.0.0.1)"
+  },
+  "summary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0,
+    "all_pass": true
+  },
+  "results": [
+    {
+      "id": 1,
+      "name": "Save memory through DO.IT and retrieve through Jarvis",
+      "pass": true,
+      "evidence": {
+        "saved_via": "Electron DO.IT settings Memory form (#memory-add)",
+        "retrieved_via": "Jarvis dashboard Memory view",
+        "text": "DO.IT prefers black coffee."
+      }
+    },
+    {
+      "id": 2,
+      "name": "Save memory through Jarvis and retrieve through DO.IT",
+      "pass": true,
+      "evidence": {
+        "memory_id": "ca9d383604d242c4",
+        "doit_search_online": true,
+        "doit_retrieved": "Jarvis knows the build uses SQLite.",
+        "doit_id": "ca9d383604d242c4"
+      }
+    },
+    {
+      "id": 3,
+      "name": "Correct memory and verify both interfaces reflect correction",
+      "pass": true,
+      "evidence": {
+        "correction": {
+          "ok": true,
+          "online": true,
+          "memory": {
+            "memory_id": "ca9d383604d242c4",
+            "scope": "global",
+            "project": null,
+            "category": "fact",
+            "content": "Jarvis knows the build uses PostgreSQL.",
+            "source": "user",
+            "provenance": "",
+            "tags": [],
+            "confidence": 1,
+            "created_at": 1797797383.7603378,
+            "updated_at": 1797797383.8086822,
+            "expires_at": null,
+            "is_inference": false
+          }
+        },
+        "jarvis_old_absent": true,
+        "jarvis_new_visible": true,
+        "doit_reflected": true
+      }
+    },
+    {
+      "id": 4,
+      "name": "Delete memory and verify it cannot be resurrected",
+      "pass": true,
+      "evidence": {
+        "deleted_id": "823266fd8a4663d1",
+        "delete_result": {
+          "ok": true,
+          "online": true,
+          "deleted": {
+            "deleted": true
+          }
+        },
+        "jarvis_entries_after_delete": 0,
+        "tombstone_message": "That memory was deleted earlier and will not be restored.",
+        "jarvis_entries_after_recreate": 0
+      }
+    },
+    {
+      "id": 5,
+      "name": "Disconnect Ecosystem and queue permitted offline operation",
+      "pass": true,
+      "evidence": {
+        "sync_status": {
+          "ok": true,
+          "online": false,
+          "pending": 1,
+          "lastSync": 1797797384592,
+          "tombstones": 2
+        },
+        "vault_files": [
+          "memory.key.safe"
+        ],
+        "queue_file_plaintext_leak": [],
+        "queued_text": "Offline queued memory about hiking."
+      }
+    },
+    {
+      "id": 6,
+      "name": "Reconnect and verify synchronization without duplication",
+      "pass": true,
+      "evidence": {
+        "first_sync": {
+          "ok": true,
+          "online": true,
+          "applied": 1,
+          "conflicts": 0,
+          "skippedTombstones": 0,
+          "pending": 0
+        },
+        "second_sync": {
+          "ok": true,
+          "online": true,
+          "applied": 0,
+          "conflicts": 0,
+          "skippedTombstones": 0,
+          "pending": 0
+        },
+        "jarvis_match_count": 1,
+        "status": {
+          "ok": true,
+          "online": true,
+          "pending": 0,
+          "lastSync": 1797797386301,
+          "tombstones": 2
+        }
+      }
+    },
+    {
+      "id": 7,
+      "name": "Create conflicting edits and resolve through actual interface",
+      "pass": true,
+      "evidence": {
+        "offline_local_edit": {
+          "ok": true,
+          "online": false,
+          "queued": true
+        },
+        "sync_result": {
+          "ok": false,
+          "online": true,
+          "applied": 0,
+          "conflicts": 1,
+          "skippedTombstones": 0,
+          "pending": 1
+        },
+        "conflict_count": 1,
+        "conflict_card_text": "Conflicting changeSaved version: Conflict test: backup uses cloud.Pending local change: Conflict test: backup uses disk.Source: userSaved modified: 21/12/2026, 01:39:48Local modified: 21/12/2026, 01:39:48Reason: The saved record changed after this local edit started.Sync status: ConnectedKeep saved versionAccept local versionDiscard pending editMerged versionSave merged version",
+        "merged": "Conflict test: backup uses cloud and disk.",
+        "remote_content": "Conflict test: backup uses cloud and disk.",
+        "pending_after": 0
+      }
+    },
+    {
+      "id": 8,
+      "name": "Restart both applications and verify persistence",
+      "pass": true,
+      "evidence": {
+        "doit_search_postgres": [
+          "Jarvis knows the build uses PostgreSQL."
+        ],
+        "doit_search_merged": [
+          "Conflict test: backup uses cloud and disk.",
+          "Jarvis knows the build uses PostgreSQL."
+        ],
+        "vault": {
+          "ok": true,
+          "available": true,
+          "source": "safeStorage",
+          "safeStorage": true,
+          "secretTool": false,
+          "restricted": false,
+          "queueRestricted": false
+        },
+        "temporary_toggle_after_restart": "false",
+        "jarvis_visible": [
+          "PostgreSQL",
+          "Conflict test: backup uses cloud and disk.",
+          "Offline queued memory about hiking."
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "name": "Temporary conversations leave no persistent memory",
+      "pass": true,
+      "evidence": {
+        "jarvis_temp_prompt": "I prefer temporary jasmine tea.",
+        "jarvis_memory_matches": 0,
+        "session_list_contains_temp": false,
+        "temporary_notice_visible": true,
+        "doit_temp_extraction": {
+          "ok": true,
+          "skipped": true,
+          "reason": "temporary",
+          "extracted": 0,
+          "stored": 0,
+          "candidates": [],
+          "storedMemories": [],
+          "conflicts": []
+        },
+        "doit_memory_matches": 0
+      }
+    },
+    {
+      "id": 10,
+      "name": "Opt-in automatic extraction and later recall",
+      "pass": true,
+      "evidence": {
+        "off_by_default": true,
+        "extracted_entry": {
+          "memory_id": "5ac8e5498de7f969",
+          "scope": "project",
+          "project": "demo",
+          "category": "preference",
+          "content": "demo-only remembered coffee",
+          "source": "user",
+          "provenance": "conversation:ba7a4336-199e-48f9-afa2-00e2aa75ef1c",
+          "tags": [],
+          "confidence": 0.6414,
+          "created_at": 1797797394.3797274,
+          "updated_at": 1797797394.3797274,
+          "expires_at": null,
+          "is_inference": false
+        },
+        "assistant_claim_matches": 0,
+        "recall_indicator_visible": true,
+        "recall_count_label": "2 memories recalled",
+        "reply": "Local model · fixture · 2 memories recalledYou prefer remembered coffee.",
+        "model_prompt_contained_memory": true
+      }
+    },
+    {
+      "id": 11,
+      "name": "Verify cross-project isolation",
+      "pass": true,
+      "evidence": {
+        "active_project_other": 200,
+        "doit_demo_matches": [
+          "demo-only remembered coffee"
+        ],
+        "doit_other_matches": 0,
+        "jarvis_other_matches": 0,
+        "jarvis_recall_prompt_in_other_project_contains_memory": false
+      }
+    },
+    {
+      "id": 12,
+      "name": "Verify sensitive-information disclosure restrictions",
+      "pass": true,
+      "evidence": {
+        "jarvis_notice": "Memory contains a possible credential. Remove it before saving.",
+        "jarvis_password_matches": 0,
+        "doit_ui_message": "Dashboard rejected request (HTTP 400).",
+        "doit_api_result": {
+          "ok": false,
+          "online": true,
+          "message": "Dashboard rejected request (HTTP 400)."
+        },
+        "pending_queue_after": 0,
+        "stored_matches": {
+          "swordfish": 0,
+          "api_key": 0
+        }
+      }
+    }
+  ],
+  "logs": [
+    "Dashboard started at http://127.0.0.1:35245",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":false,\"active\":\"llm-model\",\"msg\":\"\"}",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":true,\"active\":\"memory-new-content\",\"msg\":\"Memory saved.\"}",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":true,\"active\":\"memory-new-content\",\"msg\":\"Memory saved.\"}",
+    "Dashboard started at http://127.0.0.1:34047",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":true,\"active\":\"memory-new-content\",\"msg\":\"Memory saved.\"}",
+    "Dashboard started at http://127.0.0.1:41667",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":true,\"active\":\"memory-new-content\",\"msg\":\"Memory saved.\"}",
+    "Dashboard started at http://127.0.0.1:42013",
+    "openSettings state {\"hidden\":false,\"detailsOpen\":false,\"active\":\"llm-model\",\"msg\":\"\"}"
+  ]
+}
