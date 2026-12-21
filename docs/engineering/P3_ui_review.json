@@ -1,0 +1,247 @@
+{
+  "browser": "156.0.8078.47",
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "views": [
+        {
+          "view": "conversation",
+          "overflow_px": 0,
+          "visible_controls": 19
+        },
+        {
+          "view": "tasks",
+          "overflow_px": 0,
+          "visible_controls": 21
+        },
+        {
+          "view": "computer",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "agents",
+          "overflow_px": 0,
+          "visible_controls": 25
+        },
+        {
+          "view": "projects",
+          "overflow_px": 0,
+          "visible_controls": 17
+        },
+        {
+          "view": "memory",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "models",
+          "overflow_px": 0,
+          "visible_controls": 13
+        }
+      ]
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "views": [
+        {
+          "view": "conversation",
+          "overflow_px": 0,
+          "visible_controls": 19
+        },
+        {
+          "view": "tasks",
+          "overflow_px": 0,
+          "visible_controls": 21
+        },
+        {
+          "view": "computer",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "agents",
+          "overflow_px": 0,
+          "visible_controls": 25
+        },
+        {
+          "view": "projects",
+          "overflow_px": 0,
+          "visible_controls": 17
+        },
+        {
+          "view": "memory",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "models",
+          "overflow_px": 0,
+          "visible_controls": 13
+        }
+      ]
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "views": [
+        {
+          "view": "conversation",
+          "overflow_px": 0,
+          "visible_controls": 19
+        },
+        {
+          "view": "tasks",
+          "overflow_px": 0,
+          "visible_controls": 21
+        },
+        {
+          "view": "computer",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "agents",
+          "overflow_px": 0,
+          "visible_controls": 25
+        },
+        {
+          "view": "projects",
+          "overflow_px": 0,
+          "visible_controls": 17
+        },
+        {
+          "view": "memory",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "models",
+          "overflow_px": 0,
+          "visible_controls": 13
+        }
+      ]
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "views": [
+        {
+          "view": "conversation",
+          "overflow_px": 0,
+          "visible_controls": 19
+        },
+        {
+          "view": "tasks",
+          "overflow_px": 0,
+          "visible_controls": 21
+        },
+        {
+          "view": "computer",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "agents",
+          "overflow_px": 0,
+          "visible_controls": 25
+        },
+        {
+          "view": "projects",
+          "overflow_px": 0,
+          "visible_controls": 17
+        },
+        {
+          "view": "memory",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "models",
+          "overflow_px": 0,
+          "visible_controls": 13
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "views": [
+        {
+          "view": "conversation",
+          "overflow_px": 0,
+          "visible_controls": 19
+        },
+        {
+          "view": "tasks",
+          "overflow_px": 0,
+          "visible_controls": 21
+        },
+        {
+          "view": "computer",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "agents",
+          "overflow_px": 0,
+          "visible_controls": 25
+        },
+        {
+          "view": "projects",
+          "overflow_px": 0,
+          "visible_controls": 17
+        },
+        {
+          "view": "memory",
+          "overflow_px": 0,
+          "visible_controls": 13
+        },
+        {
+          "view": "models",
+          "overflow_px": 0,
+          "visible_controls": 13
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "docs/engineering/screenshots/p3/1920x1080-conversation.png",
+    "docs/engineering/screenshots/p3/1920x1080-tasks.png",
+    "docs/engineering/screenshots/p3/1920x1080-computer.png",
+    "docs/engineering/screenshots/p3/1920x1080-agents.png",
+    "docs/engineering/screenshots/p3/1920x1080-projects.png",
+    "docs/engineering/screenshots/p3/1920x1080-memory.png",
+    "docs/engineering/screenshots/p3/1920x1080-models.png",
+    "docs/engineering/screenshots/p3/1440x900-conversation.png",
+    "docs/engineering/screenshots/p3/1440x900-tasks.png",
+    "docs/engineering/screenshots/p3/1440x900-computer.png",
+    "docs/engineering/screenshots/p3/1440x900-agents.png",
+    "docs/engineering/screenshots/p3/1440x900-projects.png",
+    "docs/engineering/screenshots/p3/1440x900-memory.png",
+    "docs/engineering/screenshots/p3/1440x900-models.png",
+    "docs/engineering/screenshots/p3/1366x768-conversation.png",
+    "docs/engineering/screenshots/p3/1366x768-tasks.png",
+    "docs/engineering/screenshots/p3/1366x768-computer.png",
+    "docs/engineering/screenshots/p3/1366x768-agents.png",
+    "docs/engineering/screenshots/p3/1366x768-projects.png",
+    "docs/engineering/screenshots/p3/1366x768-memory.png",
+    "docs/engineering/screenshots/p3/1366x768-models.png",
+    "docs/engineering/screenshots/p3/768x1024-conversation.png",
+    "docs/engineering/screenshots/p3/768x1024-tasks.png",
+    "docs/engineering/screenshots/p3/768x1024-computer.png",
+    "docs/engineering/screenshots/p3/768x1024-agents.png",
+    "docs/engineering/screenshots/p3/768x1024-projects.png",
+    "docs/engineering/screenshots/p3/768x1024-memory.png",
+    "docs/engineering/screenshots/p3/768x1024-models.png",
+    "docs/engineering/screenshots/p3/390x844-conversation.png",
+    "docs/engineering/screenshots/p3/390x844-tasks.png",
+    "docs/engineering/screenshots/p3/390x844-computer.png",
+    "docs/engineering/screenshots/p3/390x844-agents.png",
+    "docs/engineering/screenshots/p3/390x844-projects.png",
+    "docs/engineering/screenshots/p3/390x844-memory.png",
+    "docs/engineering/screenshots/p3/390x844-models.png"
+  ]
+}
