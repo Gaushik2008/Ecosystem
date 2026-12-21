@@ -28,7 +28,8 @@ def settings_path() -> Path:
 
 
 def _defaults() -> Dict[str, Any]:
-    return {"version": VERSION, "provider": None, "model": None, "project": None, "projects": {}}
+    return {"version": VERSION, "provider": None, "model": None, "project": None,
+            "projects": {}, "memoryExtraction": False}
 
 
 def _valid_name(name: Any) -> bool:
@@ -36,8 +37,13 @@ def _valid_name(name: Any) -> bool:
 
 
 def _validate(data: Any) -> Dict[str, Any]:
+    legacy = set(_defaults()) - {"memoryExtraction"}
+    if isinstance(data, dict) and set(data) == legacy:
+        data = {**data, "memoryExtraction": False}
     if not isinstance(data, dict) or set(data) != set(_defaults()):
         raise ValueError("Settings file is damaged. Preserve it and run `jarvis-hub command /settings reset`.")
+    if type(data.get("memoryExtraction")) is not bool:
+        raise ValueError("Settings file has an invalid memory extraction setting.")
     if data.get("version") != VERSION:
         raise ValueError("Unsupported settings version.")
     provider = data.get("provider")
@@ -60,7 +66,8 @@ def _validate(data: Any) -> Dict[str, Any]:
     if project is not None and (not _valid_name(project) or project not in cleaned):
         raise ValueError("Settings file names an unknown active project.")
     return {"version": VERSION, "provider": provider, "model": model,
-            "project": project, "projects": cleaned}
+            "project": project, "projects": cleaned,
+            "memoryExtraction": data["memoryExtraction"]}
 
 
 def load() -> Dict[str, Any]:
@@ -208,6 +215,20 @@ def reset() -> Dict[str, Any]:
     return update(mutate)
 
 
+def memory_extraction() -> bool:
+    return load()["memoryExtraction"]
+
+
+def set_memory_extraction(enabled: Any) -> bool:
+    if type(enabled) is not bool:
+        raise ValueError("Memory extraction setting must be true or false.")
+
+    def mutate(data: Dict[str, Any]) -> None:
+        data["memoryExtraction"] = enabled
+
+    return update(mutate)["memoryExtraction"]
+
+
 def resolve_cwd(cwd: Any = None) -> str:
     if cwd is not None and cwd != "":
         if not isinstance(cwd, str) or "\0" in cwd:
@@ -224,4 +245,5 @@ __all__ = [
     "settings_path", "load", "update", "selected_provider", "set_provider",
     "selected_model", "set_model", "projects_snapshot", "add_project",
     "use_project", "remove_project", "reset", "resolve_cwd",
+    "memory_extraction", "set_memory_extraction",
 ]

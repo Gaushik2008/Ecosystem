@@ -37,6 +37,7 @@
         <div class="composer-actions"><label>Mode <select id="mode"><option value="chat">Local chat</option><option value="nebius">Nebius reasoning (paid)</option><option value="nebius_plan">Nebius plan (paid)</option><option value="plan">Plan only</option><option value="task">Execute task (approval)</option><option value="computer">Computer request (approval)</option></select></label><label>Specialist <select id="specialist"><option value="">General assistant</option></select></label><div><button id="stop" type="button" class="secondary" hidden>Stop response</button><button id="send" class="primary" type="submit">Send</button></div></div>
         <label id="task-provider-label" hidden>Execution provider <select id="task-provider"><option value="auto">Automatic (detected provider)</option><option value="openjarvis">OpenJarvis</option><option value="claude_code_fcc">Claude Code (FCC)</option><option value="freebuff">Freebuff</option><option value="codex">Codex</option></select></label>
         <label class="memory-opt"><input id="use-memory" type="checkbox"> Use saved memory for this reply</label>
+        <label class="memory-opt"><input id="temporary-conversation" type="checkbox"> Temporary conversation (not listed, no automatic memory)</label>
         <label id="cloud-consent-label" class="memory-opt" hidden><input id="allow-cloud" type="checkbox" disabled> Send this prompt to Nebius; usage may be charged.</label>
         <p id="mode-note" class="hint">Uses the selected local Ollama model. No tools or web access.</p>
       </form>
@@ -51,7 +52,7 @@
     <div class="stat-grid"><div><small>Running</small><strong id="running">—</strong></div><div><small>Awaiting approval</small><strong id="approvals">—</strong></div><div><small>Completed</small><strong id="completed">—</strong></div><div><small>Failed</small><strong id="failed">—</strong></div></div>
     <div class="panel-title"><h2>Agent availability</h2></div>
     <div id="agent-summary"></div>
-    <p class="hint">Tasks, approvals and conversations are shared with connected local clients through the authenticated API. Conversation history lives in this server process only. Explicitly saved memories persist locally.</p>
+    <p class="hint">Tasks, approvals and conversations are shared with connected local clients through the authenticated API. Conversation history lives in this server process only. Explicitly saved memories persist locally. Temporary conversations are excluded from the conversation list and from automatic memory. A model provider may still process and retain prompts under its own policy.</p>
   </aside>
 </div>
 <dialog id="auth">

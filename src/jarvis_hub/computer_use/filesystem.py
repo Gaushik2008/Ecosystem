@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import stat
-import tempfile
+import secrets
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -21,6 +21,7 @@ from jarvis_hub.computer_use.contracts import (
 from jarvis_hub.computer_use.paths import (
     check_read_allowed, check_write_allowed, ensure_directory, ensure_regular_file,
     file_sha256, read_bytes_safe, resolve_path, safe_open_read,
+    open_directory_no_symlinks, open_regular_at,
 )
 
 MAX_TEXT_READ = 262_144
@@ -46,38 +47,64 @@ def _read_canonical(path: Path, *, max_bytes: int) -> bytes:
     return data
 
 
-def _atomic_write(path: Path, data: bytes, *, mode: Optional[int] = None) -> None:
+def _atomic_write(path: Path, data: bytes, *, mode: Optional[int] = None,
+                  expected_sha: Optional[str] = None) -> None:
+    """Publish in a pinned directory; never clobber an unapproved new file.
+
+    Existing-file replacement rechecks content and inode immediately before
+    publication. POSIX rename is not a compare-and-swap: this is not protection
+    against all concurrent writers with the same OS privileges.
+    """
     check_write_allowed(path)
-    parent = path.parent
-    ensure_directory(parent, field="path", must_exist=True)
-    if os.path.realpath(parent) != str(parent):
-        raise ToolError("permission_denied", "Parent path changed; symlink access is blocked.", status=403)
-    if path.exists() or path.is_symlink():
+    with open_directory_no_symlinks(path.parent) as parent_fd:
+        tmp_name = None
         try:
-            st = os.lstat(path)
+            name = ".ecosystem-" + secrets.token_hex(16)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=parent_fd)
+            tmp_name = name
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fchmod(handle.fileno(), stat.S_IMODE(mode) if mode is not None else 0o600)
+                os.fsync(handle.fileno())
+            # Detect replacement of the approved parent path before publishing.
+            with open_directory_no_symlinks(path.parent) as current_fd:
+                pinned, current = os.fstat(parent_fd), os.fstat(current_fd)
+                if (pinned.st_dev, pinned.st_ino) != (current.st_dev, current.st_ino):
+                    raise ToolError("conflict", "Parent directory changed after approval.", status=409)
+            if expected_sha is None:
+                # Atomic no-replace publication, even if a file appears in the
+                # interval after approval or after an existence check.
+                try:
+                    os.link(tmp_name, path.name, src_dir_fd=parent_fd,
+                            dst_dir_fd=parent_fd, follow_symlinks=False)
+                except FileExistsError:
+                    raise ToolError("conflict", "Destination appeared after approval.", status=409) from None
+            else:
+                existing_fd, existing_st = open_regular_at(parent_fd, path.name)
+                with os.fdopen(existing_fd, "rb") as handle:
+                    existing = handle.read(MAX_WRITE + 1)
+                if len(existing) > MAX_WRITE or sha256_bytes(existing) != expected_sha:
+                    raise ToolError("conflict", "Destination changed after approval.", status=409)
+                current_st = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+                if (existing_st.st_dev, existing_st.st_ino, existing_st.st_size,
+                    existing_st.st_mtime_ns, existing_st.st_ctime_ns) != (
+                    current_st.st_dev, current_st.st_ino, current_st.st_size,
+                    current_st.st_mtime_ns, current_st.st_ctime_ns):
+                    raise ToolError("conflict", "Destination changed during write.", status=409)
+                os.replace(tmp_name, path.name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
+                tmp_name = None
+        except FileNotFoundError:
+            raise ToolError("conflict", "Destination changed after approval.", status=409) from None
         except OSError as exc:
-            raise ToolError("permission_denied", f"Cannot inspect destination: {exc.strerror}", status=403) from None
-        if stat.S_ISLNK(st.st_mode):
-            raise ToolError("permission_denied", "Refusing to write through a symlink.", status=403)
-        if stat.S_ISDIR(st.st_mode):
-            raise ToolError("invalid_arguments", "Destination is a directory.")
-    fd, tmp_name = tempfile.mkstemp(prefix=".ecosystem-", dir=str(parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if mode is not None:
-            os.chmod(tmp_name, stat.S_IMODE(mode))
-        else:
-            os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
-    except OSError as exc:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise ToolError("execution_failed", f"Cannot write file: {exc.strerror}", status=500) from None
+            raise ToolError("execution_failed", f"Cannot write file: {exc.strerror}", status=500) from None
+        finally:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name, dir_fd=parent_fd)
+                except OSError:
+                    pass
 
 
 def _relative_preview(root: Path, path: Path) -> str:
@@ -545,8 +572,10 @@ def _exec_create(op: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
         current = file_sha256(path)
         if current != op.arguments["expected_existing_sha256"]:
             raise ToolError("conflict", "File changed after approval; create a new approval.", status=409)
+    if not existed and op.arguments["expected_existing_sha256"] is not None:
+        raise ToolError("conflict", "Destination disappeared after approval.", status=409)
     data = op.arguments["content"].encode("utf-8")
-    _atomic_write(path, data)
+    _atomic_write(path, data, expected_sha=op.arguments["expected_existing_sha256"])
     return {"path": str(path), "bytes": len(data), "sha256": sha256_bytes(data),
             "created": not existed, "overwritten": existed, "untrusted_content": True}
 
@@ -609,7 +638,7 @@ def _exec_edit(op: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
     if text.count(op.arguments["old_text"]) != 1:
         raise ToolError("conflict", "Text no longer occurs exactly once.", status=409)
     updated = text.replace(op.arguments["old_text"], op.arguments["new_text"], 1).encode("utf-8")
-    _atomic_write(path, updated, mode=st.st_mode)
+    _atomic_write(path, updated, mode=st.st_mode, expected_sha=op.arguments["expected_sha256"])
     return {"path": str(path), "bytes": len(updated), "sha256": sha256_bytes(updated),
             "replacements": 1, "untrusted_content": True}
 

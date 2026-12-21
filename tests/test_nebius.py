@@ -346,3 +346,17 @@ def test_cli_structured_plan(fake_nebius, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["plan"]["source"] == "nebius" and result["plan"]["executable"] is False
     assert len(fake_nebius[0]) == 1
+
+
+def test_cloud_turn_never_auto_extracts_memory(hub, fake_nebius):
+    from jarvis_hub import memory
+    assert request(hub, "/v1/memory/extraction", "POST", {"enabled": True})[0] == 200
+    for temporary in (False, True):
+        _, row, _ = request(hub, "/v1/sessions", "POST", {"temporary": temporary})
+        sid = row["id"]
+        assert request(hub, f"/v1/sessions/{sid}/turns", "POST",
+                       {"text": "I prefer dark roast coffee.", "mode": "nebius",
+                        "allow_cloud": True})[0] == 202
+        turn = eventually(hub, sid, {"succeeded"})
+        assert "memory_stored" not in turn
+    assert memory.count_memories() == 0

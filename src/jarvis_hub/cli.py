@@ -149,8 +149,9 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, nebius
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent, nebius
     agency.register(sub)
+    multi_agent.register(sub)
     nebius.register(sub)
     acceptance.register(sub)
     checkpoints.register(sub)
@@ -264,6 +265,8 @@ def main(argv=None) -> int:
         return nebius.command(a)
     if a.cmd == "agency":
         return agency.command(a, _foreground)
+    if a.cmd == "multi-agent":
+        return multi_agent.command(a, _foreground)
     if a.cmd == "dashboard":
         return dashboard.command(a)
     if a.cmd == "metrics":

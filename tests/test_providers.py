@@ -132,7 +132,7 @@ print(json.dumps([sys.argv[1:], sys.stdin.read(), os.getcwd(),
         assert argv == [str(providers.RUNNER)]
         assert json.loads(stdin) == {"prompt": task, "cwd": str(tmp_path)}
     else:
-        assert argv == ["ask" if pid == "openjarvis" else "-p", "--", task]
+        assert argv == (["--quiet", "ask", "--no-context", "--persona", "none", "--tools", "file_read,file_write,apply_patch", "--", task] if pid == "openjarvis" else ["-p", "--", task])
         assert stdin == ""
 
 
@@ -180,7 +180,9 @@ def test_codex_detects_cli_not_python_sdk_and_does_not_claim_model(monkeypatch):
     assert not PROVIDERS["codex"].available(lambda _: False)
     monkeypatch.setattr(providers, "_selected_model", lambda: "qwen-local")
     plan = build_plan("codex", "Review tests")
-    assert plan.argv == ["codex", "exec", "Review tests"]
+    assert plan.argv == ["codex", "exec", "--ignore-user-config",
+                         "--config", 'approval_policy="never"',
+                         "--sandbox", "workspace-write", "--skip-git-repo-check", "Review tests"]
     assert "qwen-local" not in plan.instructions and not plan.verified
 
 
@@ -191,3 +193,28 @@ def test_freebuff_refuses_old_node_before_launch(tmp_path, monkeypatch):
     plan = build_plan("freebuff", "test", str(tmp_path))
     result = run_plan(plan)
     assert not result.ok and result.error_code == "provider_unavailable"
+
+
+def test_openjarvis_config_is_escaped_private_and_launch_scoped(tmp_path, monkeypatch):
+    import tomllib
+    from pathlib import Path
+    from jarvis_hub import dashboard_chat
+    workspace = tmp_path / 'a "quoted" workspace'
+    workspace.mkdir()
+    monkeypatch.setattr(dashboard_chat, "local_ollama", lambda: ("http://127.0.0.1:11434", "fixture"))
+    monkeypatch.setattr(providers, "_selected_model", lambda: None)
+    plan = providers._openjarvis_plan("check", str(workspace))
+    payload = plan.env_extra[providers.OPENJARVIS_CONFIG_PAYLOAD]
+    assert tomllib.loads(payload)["security"]["allowed_dirs"] == [str(workspace)]
+    with dispatch.launch_environment(plan.env_extra) as env:
+        path = Path(env["OPENJARVIS_CONFIG"])
+        assert providers.OPENJARVIS_CONFIG_PAYLOAD not in env
+        assert path.read_text() == payload
+        if os.name == "posix":
+            assert path.stat().st_mode & 0o777 == 0o600
+            assert path.parent.stat().st_mode & 0o777 == 0o700
+        with dispatch.launch_environment(plan.env_extra) as other:
+            assert other["OPENJARVIS_CONFIG"] != str(path)
+    assert not path.exists()
+    with pytest.raises(ValueError):
+        providers._isolated_openjarvis_config(str(workspace), "fixture:cloud")

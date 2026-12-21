@@ -43,7 +43,8 @@ async function api(path, method = "GET", data) {
 }
 function disconnect() {
   generation++; viewGeneration++;
-  memoryPage = 0; $("use-memory").checked = false;
+  memoryPage = 0; $("use-memory").checked = false; $("temporary-conversation").checked = false;
+  $("allow-cloud").checked = false; $("mode").value = "chat"; updateComposerMode();
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = currentWork = null; toolRunSelected = null; sessionRows = [];
   $("specialist").replaceChildren(element("option", "General assistant"));
@@ -101,17 +102,28 @@ async function refreshSessions() {
   if (!token) return;
   sessionRows = result.sessions; renderSessions();
 }
+async function discardTemporary() {
+  if (!current?.temporary) return;
+  if (active(state(current)) || sending) throw new Error("Stop and wait for the temporary request before leaving.");
+  if (!confirm("Discard this temporary conversation permanently?")) throw new Error("Temporary conversation retained.");
+  await api("/sessions/" + current.id, "DELETE");
+  generation++; current = selected = currentWork = null;
+  $("temporary-conversation").checked = false; $("allow-cloud").checked = false;
+  renderTranscript(); updateComposerMode();
+}
 async function choose(id) {
+  if (current?.temporary && current.id !== id) await discardTemporary();
   const epoch = ++generation;
-  $("use-memory").checked = false;
+  $("use-memory").checked = false; $("allow-cloud").checked = false;
   selected = id; current = currentWork = null; setView("conversation"); renderSessions(); renderTranscript();
   const result = await api("/sessions/" + id);
   if (epoch !== generation || id !== selected) return;
-  current = result; renderTranscript();
+  current = result; $("temporary-conversation").checked = Boolean(result.temporary); renderTranscript(); updateComposerMode();
   await refreshWork();
 }
-async function create() {
-  const result = await api("/sessions", "POST", {});
+async function create(temporary = false) {
+  if (current?.temporary) await discardTemporary();
+  const result = await api("/sessions", "POST", temporary ? {temporary: true} : {});
   await refreshSessions(); await choose(result.id);
   $("prompt").focus();
 }
@@ -237,12 +249,19 @@ function renderTranscript() {
       element("p", "Ask your local model a question, or create a review-only plan for an agent task."));
     transcript.append(welcome);
   }
+  if (current?.temporary) {
+    const banner = element("div", "Temporary conversation — no history, memory recall, automatic extraction, or persistent tasks. Cloud providers may still retain prompts under their own policy.", "notice temporary-notice");
+    const discard = button("Discard temporary conversation", discardTemporary);
+    discard.disabled = active(state(current)) || sending;
+    banner.append(discard); transcript.append(banner);
+  }
   for (const turn of current?.turns || []) {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
       (["nebius","nebius_plan"].includes(turn.mode) ? "Nebius · " : "Local model · ") + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
-      (turn.memory_ids ? " · " + turn.memory_ids.length + (turn.memory_ids.length === 1 ? " memory recalled" : " memories recalled") : ""), "message-label"));
+      (turn.memory_ids ? " · " + turn.memory_ids.length + (turn.memory_ids.length === 1 ? " memory recalled" : " memories recalled") : "") +
+      (turn.memory_stored ? " · " + turn.memory_stored + (turn.memory_stored === 1 ? " memory saved" : " memories saved") : ""), "message-label"));
     if (turn.plan) {
       reply.append(element("p", "Proposed steps only. Provider availability and execution authorization have not been established."));
       for (const step of turn.plan.steps) {
@@ -663,7 +682,27 @@ async function renderView() {
     await renderComputer(area, epoch);
   } else if (name === "memory") {
     area.append(element("h2", "Saved memory"),
-      element("p", "Save important facts, preferences and project decisions. Nothing from chat is saved automatically. Recall is opt-in for each local reply.", "muted"));
+      element("p", "Save important facts, preferences and project decisions. Automatic extraction is off by default and only reads your own successful chat messages. Temporary conversations are never extracted. Recall is opt-in for each local reply.", "muted"));
+    try {
+      const setting = await api("/memory/extraction");
+      if (view === name && epoch === viewGeneration && token) {
+        const card = element("article", null, "card");
+        const label = element("label", null, "memory-opt");
+        const toggle = element("input"); toggle.type = "checkbox"; toggle.id = "memory-extraction";
+        toggle.checked = Boolean(setting.enabled);
+        label.append(toggle, document.createTextNode(" Extract useful facts automatically after a successful chat reply (local regex, opt-in)"));
+        const status = element("small", setting.enabled ? "Automatic extraction is on." : "Automatic extraction is off.");
+        toggle.addEventListener("change", () => action(async () => {
+          const out = await api("/memory/extraction", "POST", {enabled: toggle.checked});
+          toggle.checked = Boolean(out.enabled);
+          status.textContent = out.enabled ? "Automatic extraction is on." : "Automatic extraction is off.";
+        }));
+        card.append(label, status);
+        area.append(card);
+      }
+    } catch (error) {
+      if (view === name && epoch === viewGeneration && token) area.append(element("p", error.message, "error"));
+    }
     const form = element("form", null, "card memory-form");
     const input = element("textarea");
     input.rows = 4; input.maxLength = 4096; input.required = true;
@@ -799,7 +838,9 @@ $("composer").addEventListener("submit", event => {
   const specialist = ["chat","task","nebius"].includes(mode) ? $("specialist").value : "";
   const platform = $("task-provider").value;
   const project = snapshot?.projects?.find(row => row.current)?.name;
-  const useMemory = mode === "chat" && $("use-memory").checked;
+  const temporary = $("temporary-conversation").checked || current?.temporary;
+  const useMemory = !temporary && mode === "chat" && $("use-memory").checked;
+  if (temporary && ["task", "computer"].includes(mode)) { notice("Temporary conversations cannot create persistent tasks. Discard this conversation or select chat."); return; }
   if (!text) return;
   const cloudMode = ["nebius","nebius_plan"].includes(mode);
   const allowCloud = cloudMode && $("allow-cloud").checked;
@@ -813,7 +854,12 @@ $("composer").addEventListener("submit", event => {
   sending = true; renderTranscript();
   action(async () => {
     try {
-      if (!selected) await create();
+      const tempRequested = $("temporary-conversation").checked;
+      if (!selected) await create(tempRequested);
+      else if (tempRequested && current && !current.temporary) {
+        current = await api("/sessions", "POST", {temporary: true});
+        selected = current.id; await refreshSessions(); renderTranscript();
+      }
       const id = selected, epoch = ++generation;
       if (mode === "computer") {
         await api("/sessions/" + id + "/computer-request", "POST", {text});
@@ -835,7 +881,7 @@ $("composer").addEventListener("submit", event => {
         if (useMemory) payload.use_memory = true;
         if (allowCloud) payload.allow_cloud = true;
         const response = await api("/sessions/" + id + "/turns","POST",payload);
-        if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; }
+        if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; $("temporary-conversation").checked = Boolean(response.temporary); }
       }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
@@ -852,7 +898,7 @@ function updateComposerMode() {
   $("allow-cloud").disabled = !cloudMode;
   $("allow-cloud").required = cloudMode;
   if (!cloudMode) $("allow-cloud").checked = false;
-  $("use-memory").disabled = $("mode").value !== "chat";
+  $("use-memory").disabled = mode !== "chat" || $("temporary-conversation").checked || Boolean(current?.temporary);
   if ($("use-memory").disabled) $("use-memory").checked = false;
   $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
   $("mode-note").textContent = mode === "computer" ?
@@ -867,7 +913,8 @@ function updateComposerMode() {
     "Only this prompt and optional specialist guidance leave your device. No saved memory, prior conversation, tools or automatic retries. Do not include private data." :
     "Local Ollama only. Recall includes relevant global and active-project memories; recalled replies are excluded from later model context.";
 }
-$("mode").addEventListener("change", updateComposerMode);
+$("mode").addEventListener("change", () => { $("allow-cloud").checked = false; updateComposerMode(); });
+$("temporary-conversation").addEventListener("change", () => { if (current?.temporary) $("temporary-conversation").checked = true; updateComposerMode(); });
 $("specialist").addEventListener("change", updateComposerMode);
 $("stop").addEventListener("click", () => action(async () => {
   const id = selected, epoch = ++generation, turn = state(current);

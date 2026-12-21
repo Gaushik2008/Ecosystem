@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from jarvis_hub.dispatch import _clean_env, build_plan
+from jarvis_hub.dispatch import launch_environment, build_plan
 from jarvis_hub.router import analyze_task
 from jarvis_hub.workspace import workspace_lock
 
@@ -30,7 +30,7 @@ def validate(request):
     plan.argv[0] = os.path.abspath(exe)
     directory = Path(cwd).stat()
     binary = Path(exe).stat()
-    fields = [plan.to_dict(), limit, directory.st_dev, directory.st_ino,
+    fields = [plan.to_dict(), plan.env_extra, limit, directory.st_dev, directory.st_ino,
               binary.st_dev, binary.st_ino, binary.st_mtime_ns, binary.st_size]
     fingerprint = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
     return plan, fingerprint
@@ -49,14 +49,15 @@ def run():
         # The directory or executable may have changed during acquisition.
         if validate(request)[1] != binding:
             return 4
-        return _run_child(plan.argv, target, request["timeout"], lock_fds)
+        with launch_environment(plan.env_extra) as child_env:
+            return _run_child(plan.argv, target, request["timeout"], lock_fds, child_env)
 
 
-def _run_child(argv, cwd, timeout, lock_fds=()):
+def _run_child(argv, cwd, timeout, lock_fds=(), child_env=None):
     if select.select([0], [], [], 0)[0]:
         return 2
     process_options = {"pass_fds": tuple(lock_fds)} if os.name == "posix" else {}
-    child = subprocess.Popen(argv, cwd=cwd, env=_clean_env({}),
+    child = subprocess.Popen(argv, cwd=cwd, env=child_env if child_env is not None else {},
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True,
                              **process_options)

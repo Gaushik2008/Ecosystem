@@ -242,3 +242,37 @@ def test_nebius_one_turn_consent_and_local_return(hub, fake_ollama, fake_nebius)
         assert len(fake_nebius[0]) == 2
         assert not errors, errors
         browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_temporary_conversation_discard_and_cloud_mode_reset(hub, fake_ollama):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+                   else route.abort())
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(hub.origin + "/#token=" + hub.token)
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        page.locator("#mode").select_option("nebius")
+        page.locator("#allow-cloud").check()
+        page.locator("#mode").select_option("nebius_plan")
+        expect(page.locator("#allow-cloud")).not_to_be_checked()
+        page.locator("#mode").select_option("chat")
+        page.locator("#temporary-conversation").check()
+        expect(page.locator("#use-memory")).to_be_disabled()
+        page.locator("#prompt").fill("Private session fixture")
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Local model · fixture", exact=True)).to_be_visible()
+        discard = page.get_by_role("button", name="Discard temporary conversation")
+        expect(discard).to_be_enabled()
+        discard.click()
+        expect(page.get_by_text("Private session fixture", exact=True)).to_have_count(0)
+        expect(page.locator("#temporary-conversation")).not_to_be_checked()
+        assert not hub.sessions.list()
+        assert not hub.sessions._sessions
+        browser.close()

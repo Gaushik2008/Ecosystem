@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import stat
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
@@ -111,23 +112,77 @@ def ensure_directory(path: Path, *, field: str = "path", must_exist: bool = True
         raise ToolError("not_found", f"{field}: directory does not exist.", status=404)
 
 
-def safe_open_read(path: Path):
-    """Open a canonical regular file without following a final symlink."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+def _descriptor_paths_supported() -> bool:
+    return (os.name == "posix" and hasattr(os, "O_NOFOLLOW")
+            and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd)
+
+
+@contextmanager
+def open_directory_no_symlinks(path: Path):
+    """Pin a canonical directory with descriptor-relative, no-follow traversal.
+
+    Directory descriptors prevent an ancestor symlink swap from redirecting
+    a subsequent relative open. Fail closed on unsupported hosts.
+    """
+    if not _descriptor_paths_supported():
+        raise ToolError("unsupported", "Secure directory traversal is not available on this host.",
+                        status=501)
+    if not path.is_absolute() or ".." in path.parts:
+        raise ToolError("invalid_arguments", "Expected an absolute canonical directory.")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = None
     try:
-        fd = os.open(path, flags)
+        fd = os.open(path.anchor, flags)
+        for part in path.parts[1:]:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+    except FileNotFoundError:
+        if fd is not None:
+            os.close(fd)
+        raise ToolError("not_found", "Directory does not exist.", status=404) from None
+    except OSError:
+        if fd is not None:
+            os.close(fd)
+        raise ToolError("permission_denied", "Directory is inaccessible or contains a symlink.",
+                        status=403) from None
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def open_regular_at(parent_fd: int, name: str):
+    """Open a regular file without following links or blocking on a FIFO."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+    try:
+        prior = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if stat.S_ISLNK(prior.st_mode):
+            raise ToolError("permission_denied", "File is a symlink.", status=403)
+        if not stat.S_ISREG(prior.st_mode):
+            raise ToolError("invalid_arguments", "Not a regular file.")
+        fd = os.open(name, flags, dir_fd=parent_fd)
     except FileNotFoundError:
         raise ToolError("not_found", "File does not exist.", status=404) from None
-    except OSError as exc:
-        raise ToolError("permission_denied", f"Cannot read file: {exc.strerror}", status=403) from None
-    st = os.fstat(fd)
-    if not stat.S_ISREG(st.st_mode):
+    except OSError:
+        raise ToolError("permission_denied", "File is inaccessible or a symlink.", status=403) from None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ToolError("invalid_arguments", "Not a regular file.")
+        if (prior.st_dev, prior.st_ino) != (st.st_dev, st.st_ino):
+            raise ToolError("conflict", "File changed during open.", status=409)
+        return fd, st
+    except BaseException:
         os.close(fd)
-        raise ToolError("invalid_arguments", "Not a regular file.")
-    if os.path.realpath(path) != str(path):
-        os.close(fd)
-        raise ToolError("permission_denied", "Resolved path changed; symlink access is blocked.", status=403)
-    return fd, st
+        raise
+
+
+def safe_open_read(path: Path):
+    """Open a canonical regular file via a pinned, no-follow parent directory."""
+    check_read_allowed(path)
+    with open_directory_no_symlinks(path.parent) as parent_fd:
+        return open_regular_at(parent_fd, path.name)
 
 
 def read_bytes_safe(path: Path, *, max_bytes: int = 1024 * 1024) -> bytes:

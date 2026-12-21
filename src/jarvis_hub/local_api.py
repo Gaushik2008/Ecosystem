@@ -318,6 +318,8 @@ class LocalApi:
             _uuid(session_id, "Invalid session identifier.")
             if not self.sessions.has(session_id):
                 raise SessionError(404, "Session not found.")
+            if self.sessions.is_temporary(session_id):
+                raise SessionError(400, "Temporary conversations cannot create persistent task records.")
         provider = PROVIDERS.get(platform)
         if (provider is None or provider.mode == "handoff" or provider.id == "review"
                 or "foreground" not in provider.capabilities):
@@ -506,6 +508,8 @@ class LocalApi:
             _uuid(session_id, "Invalid session identifier.")
             if not self.sessions.has(session_id):
                 raise SessionError(404, "Session not found.")
+            if self.sessions.is_temporary(session_id):
+                raise SessionError(400, "Temporary conversations cannot create persistent task records.")
         now = time.time()
         with self._lock:
             if self._closed:

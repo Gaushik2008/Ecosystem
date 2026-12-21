@@ -73,7 +73,7 @@ def test_plans_are_argv_lists_and_handoff_has_none():
     assert build_plan("desktop_assistant", "open gmail").argv is None
     plan = build_plan("claude_code_fcc", "x; rm -rf /")
     assert plan.argv == ["fcc-claude", "-p", "x; rm -rf /"] and not plan.verified
-    assert build_plan("openjarvis", "hi").argv == ["jarvis", "ask", "hi"]
+    assert build_plan("openjarvis", "hi").argv == ["jarvis", "--quiet", "ask", "--no-context", "--persona", "none", "--tools", "file_read,file_write,apply_patch", "hi"]
 
 
 def test_run_plan_missing_binary_and_bad_cwd(tmp_path):

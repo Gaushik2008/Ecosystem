@@ -11,11 +11,14 @@ import signal
 import shutil
 import subprocess
 import threading
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready
+from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready, OPENJARVIS_CONFIG_PAYLOAD
 from jarvis_hub.storage import LockBusy
 from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
@@ -41,6 +44,29 @@ def _clean_env(extra: Dict[str, str]) -> Dict[str, str]:
     env = {k: os.environ[k] for k in _ENV_KEYS if k in os.environ}
     env.update(extra)
     return env
+
+
+@contextmanager
+def launch_environment(extra: Dict[str, str]):
+    """Materialize a fingerprinted config only at launch, in a fresh private directory."""
+    values = dict(extra)
+    payload = values.pop(OPENJARVIS_CONFIG_PAYLOAD, None)
+    if payload is None:
+        yield _clean_env(values)
+        return
+    if not isinstance(payload, str) or not payload or len(payload.encode("utf-8")) > 16384:
+        raise ValueError("Invalid isolated OpenJarvis config.")
+    if "OPENJARVIS_CONFIG" in values:
+        raise ValueError("Conflicting isolated OpenJarvis config.")
+    with tempfile.TemporaryDirectory(prefix="ecosystem-openjarvis-") as folder:
+        path = Path(folder) / "config.toml"
+        # Exclusive creation inside a private directory prevents pre-planted
+        # symlinks. The bytes originate in the approved in-memory plan.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(payload)
+        values["OPENJARVIS_CONFIG"] = str(path)
+        yield _clean_env(values)
 
 
 def _drain(stream, limit: int, output: list[str]) -> None:
@@ -150,14 +176,15 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
             if plan.cancelled and plan.cancelled():
                 raise _Cancelled
             process_options = {"pass_fds": tuple(lock_fds)} if os.name == "posix" else {}
-            proc = subprocess.Popen(
-                [os.path.abspath(exe), *plan.argv[1:]],
-                stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-                cwd=target, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
-                **process_options,
-            )
-            out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
+            with launch_environment(plan.env_extra) as child_env:
+                proc = subprocess.Popen(
+                    [os.path.abspath(exe), *plan.argv[1:]],
+                    stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                    cwd=target, env=child_env, start_new_session=os.name == "posix",
+                    **process_options,
+                )
+                out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
             evidence = check.verify() if check and proc.returncode == 0 else None
     except VerificationError as exc:
         return RunResult(False, "", "Expected artifact verification failed.", error_code="verification_failed",

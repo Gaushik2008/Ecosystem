@@ -38,12 +38,15 @@ class Sessions:
             else:
                 self._active_tasks.discard(task_id)
 
-    def create(self):
+    def create(self, temporary=False):
+        if type(temporary) is not bool:
+            raise SessionError(400, "Temporary must be true or false.")
         with self._lock:
             if self._closed or len(self._sessions) >= MAX_SESSIONS:
                 raise SessionError(409, "Session limit reached. Delete an inactive session.")
             sid = str(uuid.uuid4())
-            self._sessions[sid] = {"id": sid, "created_at": _now(), "turns": [], "task_ids": []}
+            self._sessions[sid] = {"id": sid, "created_at": _now(), "turns": [],
+                                    "task_ids": [], "temporary": temporary}
             return copy.deepcopy(self._sessions[sid])
 
     def _get(self, sid):
@@ -51,13 +54,18 @@ class Sessions:
             raise SessionError(404, "Session not found.")
         return self._sessions[sid]
 
+    def is_temporary(self, sid):
+        with self._lock:
+            return bool(self._get(sid).get("temporary"))
+
     def list(self):
         with self._lock:
             return [{"id": row["id"], "created_at": row["created_at"],
                      "turn_count": len(row["turns"]), "task_count": len(row["task_ids"]) + len(row.get("tool_run_ids", [])),
                      "title": " ".join(row["turns"][0]["input"].split())[:80] if row["turns"] else row.get("task_title", "New conversation"),
                      "state": row["turns"][-1]["state"] if row["turns"] else "idle"}
-                    for row in reversed(list(self._sessions.values()))]
+                    for row in reversed(list(self._sessions.values()))
+                    if not row.get("temporary")]
 
     def get(self, sid):
         with self._lock:
@@ -73,6 +81,8 @@ class Sessions:
             row = self._get(sid)
             if self._closed:
                 raise SessionError(503, "Sessions are closing.")
+            if row.get("temporary"):
+                raise SessionError(400, "Temporary conversations cannot create persistent task or tool records.")
             row.setdefault("task_title", " ".join(title.split())[:80])
 
     def attach_task(self, sid, task_id, *, reserve=False):
@@ -82,6 +92,8 @@ class Sessions:
             row = self._get(sid)
             if self._closed:
                 raise SessionError(503, "Sessions are closing.")
+            if row.get("temporary"):
+                raise SessionError(400, "Temporary conversations cannot create persistent task or tool records.")
             if task_id not in row["task_ids"]:
                 row["task_ids"].append(task_id)
             if reserve:
@@ -93,6 +105,8 @@ class Sessions:
             row = self._get(sid)
             if self._closed:
                 raise SessionError(503, "Sessions are closing.")
+            if row.get("temporary"):
+                raise SessionError(400, "Temporary conversations cannot create persistent task or tool records.")
             row.setdefault("tool_run_ids", []).append(run_id)
             self._active_tasks.add(run_id)
 
@@ -145,6 +159,8 @@ class Sessions:
             except ValueError as exc:
                 raise SessionError(400, str(exc)) from None
         memory_ids = []
+        if use_memory and self.is_temporary(sid):
+            raise SessionError(400, "Memory recall is disabled in temporary conversations.")
         if use_memory:
             try:
                 project = preferences.load()["project"]
@@ -176,6 +192,16 @@ class Sessions:
             if use_memory:
                 turn["memory_ids"] = memory_ids
                 turn["memory_project"] = project
+            temporary = bool(row.get("temporary"))
+            extraction_project = None
+            if mode == "chat" and not temporary:
+                try:
+                    settings = preferences.load()
+                    # Tuple distinguishes global scope (None) from no extraction.
+                    if settings["memoryExtraction"]:
+                        extraction_project = (settings["project"],)
+                except (OSError, ValueError):
+                    pass
             if preview is not None:
                 turn["plan"] = preview
                 row["turns"].append(turn)
@@ -200,14 +226,38 @@ class Sessions:
             self._stop = stop
             self._active = sid
             try:
-                threading.Thread(target=self._run, args=(turn, context, stop, cloud, cloud_preview), daemon=True).start()
+                threading.Thread(target=self._run, args=(turn, context, stop, cloud, cloud_preview, extraction_project), daemon=True).start()
             except RuntimeError:
                 row["turns"].pop()
                 self._active = self._stop = None
                 raise SessionError(503, "Unable to start the model request.") from None
             return copy.deepcopy(row)
 
-    def _run(self, turn, context, stop, cloud=None, cloud_preview=None):
+    def _maybe_extract(self, turn, extraction_project):
+        """Called under the session lock, only for a successful, opted-in local turn."""
+        if extraction_project is None:
+            return
+        try:
+            if not preferences.memory_extraction():
+                return
+            project = extraction_project[0]
+            # A project switch or removal must not redirect a private memory.
+            if preferences.load()["project"] != project:
+                return
+            scope = "project" if project else "global"
+            result = memory.extract_memories(
+                turn.get("input", ""), scope=scope, project=project,
+                opt_in=True, persist=True, source="user",
+                provenance=f"conversation:{turn['id']}",
+            )
+            turn["memory_stored"] = int(result.get("stored", 0))
+            if result.get("skipped_conflicts"):
+                turn["memory_conflicts"] = int(result["skipped_conflicts"])
+        except Exception:
+            # Extraction failures never fail the user's completed chat turn.
+            pass
+
+    def _run(self, turn, context, stop, cloud=None, cloud_preview=None, extraction_project=None):
         def emit(piece):
             with self._lock:
                 if not stop.is_set():
@@ -243,8 +293,10 @@ class Sessions:
                     if proposed_plan is not None and not stop.is_set():
                         turn["plan"] = proposed_plan
                         turn["warning"] = warning
-                turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 turn["error"] = None if stop.is_set() else error
+                if cloud is None and not stop.is_set() and not error:
+                    self._maybe_extract(turn, extraction_project)
+                turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 self._active = self._stop = None
 
     def close(self):
