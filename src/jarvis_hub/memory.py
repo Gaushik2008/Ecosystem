@@ -62,8 +62,8 @@ _SENSITIVE_PATTERNS = [
     r"(?i)AKIA[0-9A-Z]{16}",
     r"(?i)github_pat_[a-z0-9_]{20,}",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    r"(?i)eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}",
-    r"(?i)(private[_-]?key|client[_-]?secret)\\s*[:=]\\s*\\S+",
+    r"(?i)eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}",
+    r"(?i)(private[_-]?key|client[_-]?secret)\s*[:=]\s*\S+",
     r"(?i)xox[baprs]-[a-z0-9-]{10,}",
     r"(?i)\b(?:password|passphrase|passcode|pin|api[\s_-]?key|secret|token|recovery code)\b[^.\n]{0,20}\b(?:is|was)\b\s+\S+",
     r"\b\d{3}-\d{2}-\d{4}\b",
@@ -878,7 +878,7 @@ def filter_for_disclosure(entries: List[MemoryEntry], authorized: bool = False) 
     """
     result: List[MemoryEntry] = []
     for e in entries:
-        if _contains_sensitive(e.content):
+        if _contains_sensitive(e.content) or e.source != "user" or e.is_inference:
             continue
         if e.scope == "project" and not authorized:
             continue

@@ -26,6 +26,8 @@ def test_persistent_crud_and_inventory(tmp_path):
 
 @pytest.mark.parametrize("content", [" ", "password=hunter2", "Bearer abc123",
                                     "-----BEGIN PRIVATE KEY-----", "a\0b",
+                                    "eyJabcdefghijk.abcdefghijkl.signature0123456789",
+                                    "private_key=fixtureabcd1234", "client-secret=fixtureabcd1234",
                                     "🙂" * (memory._MAX_CONTENT_BYTES // 4 + 1)])
 def test_invalid_content_not_persisted(content):
     entry = memory.save_memory("A legitimate fact.")

@@ -153,6 +153,8 @@ def main(argv=None) -> int:
     agency.register(sub)
     multi_agent.register(sub)
     nebius.register(sub)
+    evaluation_parser = sub.add_parser("evaluate", help="run 1000 offline synthetic contract cases")
+    evaluation_parser.add_argument("--json", action="store_true")
     acceptance.register(sub)
     checkpoints.register(sub)
     planner.register(sub)
@@ -263,6 +265,17 @@ def main(argv=None) -> int:
         return acceptance.command(a, _foreground)
     if a.cmd == "nebius":
         return nebius.command(a)
+    if a.cmd == "evaluate":
+        from jarvis_hub import evaluation
+        report = evaluation.run_evaluation()
+        if a.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"Offline contracts: {report['passed']}/{report['total']} passed")
+            for name, counts in report["by_category"].items():
+                print(f"  {name}: {counts['passed']} passed, {counts['failed']} failed")
+            print("Synthetic software contracts only; no live inference or physical voice tests.")
+        return 1 if report["failed"] else 0
     if a.cmd == "agency":
         return agency.command(a, _foreground)
     if a.cmd == "multi-agent":

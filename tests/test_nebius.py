@@ -86,7 +86,8 @@ def test_configuration_rejects_invalid_values(monkeypatch, name, value):
 
 
 @pytest.mark.parametrize("text", ["password=secret", "Here is a bearer abc", "test-credential-not-real",
-                                 "sk-abcdefghijklmnopqrstuvwxyz", "x" * 4097, "x\x00"])
+                                 "sk-abcdefghijklmnopqrstuvwxyz", "eyJabcdefghijk.abcdefghijkl.signature0123456789",
+                                 "private_key=fixtureabcd1234", "client-secret=fixtureabcd1234", "x" * 4097, "x\x00"])
 def test_known_secrets_and_malformed_prompts_rejected(fake_nebius, text):
     with pytest.raises(nebius.NebiusError) as exc:
         nebius.prepare(text, allow_cloud=True)

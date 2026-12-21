@@ -19,7 +19,7 @@ Status values: Not started, In progress, Implemented, Verified, Externally block
 | P5 Computer-use security | Path/symlink/protection policies | Implemented | Verified | computer_use/paths.py, filesystem.py tests | 8ca0d2b | OS sandbox for providers | — |
 | P6 Independent AI review | Real reviewer provider | Implemented | Not started | review.py, tests/test_review.py | — | Wire live provider | No verified review binary |
 | P7 Background intelligence | Scheduler, recovery | Implemented | Verified | tests/test_scheduler.py, test_supervisor.py | — | Acceptance demos | — |
-| P8 Evaluation | 1000 scenarios harness | Verified | Verified | evaluation.py, test_evaluation.py | 9174b3c | Deeper behavioral cases | — |
+| P8 Evaluation | 1,000 synthetic offline contract cases | Verified | Verified | evaluation.py, test_evaluation.py, `jarvis-hub evaluate` (1,000/1,000) | consolidation | Live provider and hardware evaluations are separate | — |
 | P1 Providers | NVIDIA NIM adapter | Not started | Not started | — | — | Implement standalone adapter | API key for live |
 | P1 Providers | FCC model alias/error handling | Not started | Not started | — | — | Fix aliases | Upstream 529 |
 | P2 Voice | Physical mic/speech acceptance | Externally blocked | Externally blocked | — | — | Owner acceptance procedure | Physical hardware |
@@ -39,8 +39,8 @@ Status values: Not started, In progress, Implemented, Verified, Externally block
 
 See [current consolidation evidence](NEBIUS_CONSOLIDATION_2026-12-21.md).
 The 14-commit owner-local Ecosystem source snapshot was reconciled with the
-Nebius branch. The latest managed-host run passed 658 Python checks, 7 Chromium
-checks, 12 Node checks and the wheel installation checks; 23 platform-dependent
+Nebius branch. The latest managed-host run passed 672 Python checks (including 7 Chromium
+checks), 12 Node checks and the wheel installation checks; 23 platform-dependent
 Python checks still require an appropriate host. No live paid inference or
 physical-device test was performed in this run. Historical DesktopAssistant
 acceptance evidence does not mean the latest companion code was republished.

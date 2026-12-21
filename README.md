@@ -44,6 +44,7 @@ Local provider execution and approval policies are unchanged.
 
 ```bash
 jarvis-hub nebius status  # always local; no key or network call required
+jarvis-hub evaluate       # 1,000 synthetic offline software contract checks
 # After configuring a key/model and enabling the adapter:
 jarvis-hub nebius plan "Implement pagination for a sample API" --approve --json
 ```
