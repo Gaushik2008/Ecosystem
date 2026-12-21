@@ -196,7 +196,10 @@ def test_freebuff_refuses_old_node_before_launch(tmp_path, monkeypatch):
 
 
 def test_openjarvis_config_is_escaped_private_and_launch_scoped(tmp_path, monkeypatch):
-    import tomllib
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib
     from pathlib import Path
     from jarvis_hub import dashboard_chat
     workspace = tmp_path / 'a "quoted" workspace'

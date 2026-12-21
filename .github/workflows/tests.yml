@@ -60,6 +60,6 @@ jobs:
       - run: python -m pip install '.[dev]' 'playwright==1.62.0'
       - run: python -m playwright install --with-deps chromium
       - run: node --check src/jarvis_hub/dashboard_assets/app.js
-      - run: python -m pytest -q tests/test_dashboard_browser.py
+      - run: python -m pytest -q tests/test_dashboard_browser.py tests/test_dashboard_responsive.py
         env:
           ECOSYSTEM_BROWSER_TEST: '1'
