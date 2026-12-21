@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import dashboard_chat, memory, planner, preferences
+from jarvis_hub import dashboard_chat, memory, nebius, planner, preferences
 
 MAX_SESSIONS = 16
 MAX_TURNS = 12
@@ -114,16 +114,29 @@ class Sessions:
             row["turns"][-1]["state"] = "stopping"
             return copy.deepcopy(row)
 
-    def submit(self, sid, text, mode, specialist=None, use_memory=False):
+    def submit(self, sid, text, mode, specialist=None, use_memory=False, allow_cloud=False):
         if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
                 or any(not c.isprintable() and c not in "\n\t" for c in text)
-                or mode not in ("chat", "plan")):
-            raise SessionError(400, "Enter 1–4096 characters and choose chat or plan.")
+                or mode not in ("chat", "plan", "nebius", "nebius_plan")):
+            raise SessionError(400, "Enter 1–4096 characters and choose chat or a plan/reasoning mode.")
         if type(use_memory) is not bool or (use_memory and mode != "chat"):
             raise SessionError(400, "Memory recall is only available for local chat.")
+        if type(allow_cloud) is not bool or (allow_cloud and mode not in ("nebius", "nebius_plan")):
+            raise SessionError(400, "Cloud consent applies only to Nebius reasoning.")
         text = text.strip()
         prompt = text
-        if specialist is not None:
+        cloud = cloud_preview = None
+        if mode in ("nebius", "nebius_plan"):
+            try:
+                if mode == "nebius_plan":
+                    if specialist is not None:
+                        raise nebius.NebiusError("Specialists are only available for reasoning.", 400)
+                    cloud, prompt, cloud_preview = nebius.prepare_plan(text, allow_cloud=allow_cloud)
+                else:
+                    cloud, prompt = nebius.prepare(text, specialist=specialist, allow_cloud=allow_cloud)
+            except nebius.NebiusError as exc:
+                raise SessionError(exc.status, str(exc)) from None
+        elif specialist is not None:
             if mode != "chat":
                 raise SessionError(400, "Specialists are only available in local chat.")
             from jarvis_hub import agency
@@ -148,8 +161,8 @@ class Sessions:
                 raise SessionError(400, str(exc)) from None
         with self._lock:
             row = self._get(sid)
-            if self._closed or self._active == sid or (mode == "chat" and self._active is not None):
-                raise SessionError(409, "A local model request is already active.")
+            if self._closed or self._active == sid or (mode in ("chat", "nebius", "nebius_plan") and self._active is not None):
+                raise SessionError(409, "A model request is already active.")
             if len(row["turns"]) >= MAX_TURNS:
                 raise SessionError(409, "Conversation limit reached. Start a new session.")
             turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
@@ -157,6 +170,9 @@ class Sessions:
                     "created_at": _now(), "output": "", "error": None, "model": None}
             if specialist is not None:
                 turn["specialist"] = specialist
+            if cloud is not None:
+                turn["provider"] = "nebius"
+                turn["model"] = cloud.model
             if use_memory:
                 turn["memory_ids"] = memory_ids
                 turn["memory_project"] = project
@@ -166,7 +182,8 @@ class Sessions:
                 return copy.deepcopy(row)
             context = []
             remaining = dashboard_chat.MAX_CONTEXT - len(prompt)
-            for old in reversed(row["turns"]):
+            # A cloud turn sends only its explicitly approved current prompt.
+            for old in reversed(row["turns"]) if cloud is None else ():
                 # Recalled facts must not leak into later turns through model
                 # output after recall is disabled or the active project changes.
                 if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old:
@@ -183,30 +200,49 @@ class Sessions:
             self._stop = stop
             self._active = sid
             try:
-                threading.Thread(target=self._run, args=(turn, context, stop), daemon=True).start()
+                threading.Thread(target=self._run, args=(turn, context, stop, cloud, cloud_preview), daemon=True).start()
             except RuntimeError:
                 row["turns"].pop()
                 self._active = self._stop = None
-                raise SessionError(503, "Unable to start the local model request.") from None
+                raise SessionError(503, "Unable to start the model request.") from None
             return copy.deepcopy(row)
 
-    def _run(self, turn, context, stop):
+    def _run(self, turn, context, stop, cloud=None, cloud_preview=None):
         def emit(piece):
             with self._lock:
                 if not stop.is_set():
                     turn["output"] += piece
 
-        model = None
+        model = cloud.model if cloud is not None else None
         error = None
+        result = proposed_plan = warning = None
         try:
-            model = dashboard_chat.stream_reply(context, emit, stop)
+            if cloud is None:
+                model = dashboard_chat.stream_reply(context, emit, stop)
+            else:
+                result = nebius.complete(cloud, context[-1]["content"], stop,
+                                         structured_plan=cloud_preview is not None)
+                if result is not None and not stop.is_set():
+                    if cloud_preview is not None:
+                        proposed_plan, warning = nebius.validated_plan(cloud, result, cloud_preview)
+                    else:
+                        emit(result["text"])
+        except nebius.NebiusError as exc:
+            error = str(exc)
         except Exception:
             # Do not reflect arbitrary upstream error strings, URLs or prompt
             # fragments to clients. The model/settings page offers diagnostics.
-            error = "Local response failed. Check the Ollama service and selected model."
+            error = ("Nebius response failed. No retry was sent; use local chat." if cloud is not None
+                     else "Local response failed. Check the Ollama service and selected model.")
         finally:
             with self._lock:
                 turn["model"] = model
+                if cloud is not None and result is not None:
+                    turn["usage"] = result["usage"]
+                    turn["truncated"] = result["truncated"]
+                    if proposed_plan is not None and not stop.is_set():
+                        turn["plan"] = proposed_plan
+                        turn["warning"] = warning
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 turn["error"] = None if stop.is_set() else error
                 self._active = self._stop = None

@@ -95,3 +95,16 @@ test("DO.IT requests and executes computer operations only with conversation-bou
     res.end("{}");
   });
 });
+
+test("DO.IT bridge requires explicit consent for each Nebius turn", async () => {
+  await mock(async client => {
+    assert.throws(() => client.submit(id,"Design an API","nebius"), /explicit/);
+    assert.throws(() => client.submit(id,"Design an API","nebius",true,true), /explicit/);
+    assert.throws(() => client.submit(id,"Design an API","chat",false,true), /explicit/);
+    await client.submit(id,"Design an API","nebius",false,true);
+  }, async (req,res) => {
+    const parts=[]; for await (const c of req) parts.push(c);
+    assert.deepEqual(JSON.parse(Buffer.concat(parts)), {text:"Design an API",mode:"nebius",allow_cloud:true});
+    res.end("{}");
+  });
+});

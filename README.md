@@ -31,6 +31,27 @@ The intended workflow is understand → plan → authorize → route → execute
 
 **Implementation status:** This is the product direction, not a claim that full computer control, a graphical dashboard, direct DO.IT integration or all listed providers are already implemented. The current verified release is described below.
 
+## Optional Nebius Token Factory reasoning
+
+Use local Ollama for everyday chat and explicit memory recall; Nebius is
+**disabled by default** and never an automatic fallback. Enable it only for
+a potentially paid reasoning or validated review-only planning turn. The
+dashboard, CLI and authenticated companion contract use per-request consent,
+bounded completion tokens and persistent daily/monthly request allowances.
+Cloud prompts do not include saved memory, prior turns or files. Nebius plans
+reuse the existing dependency validator and cannot execute any step.
+Local provider execution and approval policies are unchanged.
+
+```bash
+jarvis-hub nebius status  # always local; no key or network call required
+# After configuring a key/model and enabling the adapter:
+jarvis-hub nebius plan "Implement pagination for a sample API" --approve --json
+```
+
+See [Nebius setup, cost/privacy boundaries and demo checklist](docs/engineering/NEBIUS_TOKEN_FACTORY.md).
+The allowance is not a guaranteed dollar limit; live account inference must
+be verified before presenting the integration as working with a real model.
+
 ## Agency Agents specialists
 
 Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents), pinned to commit [`dca2ec4`](https://github.com/msitarzewski/agency-agents/tree/dca2ec4dfad654e7e0b355786aa79566ecdeb7d1). The original MIT-licensed Markdown definitions and provenance manifest are shipped with the Python package; none of the upstream installers or automation scripts are executed. Ecosystem uses short, reviewed role guidance instead of injecting raw upstream Markdown into a live model.

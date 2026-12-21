@@ -75,6 +75,7 @@ deterministic offline planner and works without Ollama.
 | GET | `/v1/providers` | Provider discovery/readiness, capabilities, selected provider; probes never claim verified inference |
 | GET | `/v1/providers/{id}` | One provider with pros/cons/best-for and readiness |
 | POST | `/v1/providers/select` | `{"provider":"openjarvis"}` or `null` for automatic; preference only |
+| GET | `/v1/nebius/status` | Optional Token Factory readiness and local UTC attempt allowance; never contacts Nebius or exposes the key |
 | GET | `/v1/models` | Local Ollama model discovery; `inference_verified:false` |
 | POST | `/v1/models/select` | `{"model":"installed-id"}` or `null` to reset; validated against local discovery |
 | GET | `/v1/projects` | Registered projects, existence, active flag and Git branch |
@@ -87,7 +88,7 @@ deterministic offline planner and works without Ollama.
 | GET | `/v1/sessions` | Shared in-memory conversation summaries |
 | POST | `/v1/sessions` | Empty JSON object creates an ephemeral conversation |
 | GET | `/v1/sessions/{id}` | Conversation turns and linked `task_ids` |
-| POST | `/v1/sessions/{id}/turns` | `{"text":"...","mode":"plan"|"chat"}`; plan is preview-only, chat is tool-free local Ollama |
+| POST | `/v1/sessions/{id}/turns` | `{"text":"...","mode":"plan"|"chat"}`; plan is preview-only, chat is tool-free local Ollama; `nebius` and `nebius_plan` require `"allow_cloud":true` |
 | GET | `/v1/sessions/{id}/work` | Conversation-bound provider and computer approvals and bounded retained execution results |
 | POST | `/v1/sessions/{id}/computer-request` | `{"text":"list managed processes"}` prepares a typed computer operation for approval; never executes automatically |
 | POST | `/v1/sessions/{id}/stop` | `{"turn_id":"active-id"}` stops the active chat turn |
@@ -117,6 +118,25 @@ deterministic offline planner and works without Ollama.
 
 Existing CLI and MCP commands remain unchanged and use the same task ledger,
 workflow store, provider contracts and workspace/approval policies.
+
+## Optional Nebius turns
+
+`POST /v1/sessions/{id}/turns` accepts
+`{"text":"Design a public REST API","mode":"nebius","allow_cloud":true}`
+or mode `nebius_plan` for a structured review-only plan. Every request must
+contain a fresh boolean consent; authenticated clients must obtain it from
+a real user interaction. An optional `specialist` applies only to reasoning.
+`use_memory:true` is rejected and no chat history or saved memory is sent.
+Private and manual goals are refused in cloud planning. The status endpoint
+never connects to the provider. Cloud mode is disabled by default; missing
+configuration is 503, invalid consent/input 400 and exhausted local
+allowance 429. Accepted turns run asynchronously using existing session states.
+A completed turn identifies the requested `model`, `provider:"nebius"` and
+optional reported `usage` (prompt and completion tokens). A validated plan
+appears in `plan`, with `source:"nebius"`, `executable:false` and approval
+required for every step; rejected suggestions use a labeled offline preview.
+Stop is cooperative and cannot guarantee that upstream billing stops.
+See [Token Factory setup and limitations](NEBIUS_TOKEN_FACTORY.md).
 
 ## Personal memory
 

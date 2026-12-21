@@ -5,6 +5,7 @@ import pytest
 
 from jarvis_hub import preferences
 from test_dashboard import fake_ollama, hub, request  # noqa: F401
+from test_nebius import fake_nebius  # noqa: F401
 
 
 @pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
@@ -181,5 +182,63 @@ def test_execution_and_computer_controls_browser(hub, tmp_path, monkeypatch):
         page.get_by_role("button", name="Computer controls", exact=True).click()
         page.set_viewport_size({"width":390,"height":844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_nebius_one_turn_consent_and_local_return(hub, fake_ollama, fake_nebius):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+                   else route.abort())
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(hub.origin + "/#token=" + hub.token)
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        expect(page.locator("#mode")).to_have_value("chat")
+        page.get_by_role("button", name="Models", exact=True).click()
+        expect(page.get_by_text("Optional cloud reasoning · fixture/model")).to_be_visible()
+        expect(page.get_by_text("5 remaining attempts", exact=False)).to_be_visible()
+        page.get_by_role("button", name="Conversation", exact=True).click()
+        page.locator("#prompt").fill("Local-only detail")
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Local model · fixture", exact=True)).to_be_visible()
+        page.locator("#mode").select_option("nebius")
+        expect(page.locator("#use-memory")).to_be_disabled()
+        page.locator("#prompt").fill("Design an API")
+        page.get_by_role("button", name="Send to Nebius", exact=True).click()
+        assert not fake_nebius[0]
+        page.locator("#allow-cloud").check()
+        page.get_by_role("button", name="Send to Nebius", exact=True).click()
+        expect(page.get_by_text("Nebius · fixture/model", exact=True)).to_be_visible()
+        expect(page.get_by_text("Reported usage: 110 input · 20 output tokens")).to_be_visible()
+        expect(page.locator("#mode")).to_have_value("chat")
+        expect(page.locator("#allow-cloud")).not_to_be_checked()
+        assert len(fake_nebius[0]) == 1
+        assert "Local-only detail" not in str(fake_nebius[0])
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator("#mode").select_option("nebius")
+        expect(page.locator("#cloud-consent-label")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Models", exact=True).click()
+        expect(page.get_by_text("4 remaining attempts", exact=False)).to_be_visible()
+        from test_nebius import plan_step, reply, suggested
+        fake_nebius[1]["body"] = reply(suggested(plan_step("compare"), plan_step("review", depends_on=["compare"])))
+        page.get_by_role("button", name="Conversation", exact=True).click()
+        page.locator("#mode").select_option("nebius_plan")
+        expect(page.locator("#specialist")).to_be_disabled()
+        page.locator("#prompt").fill("Compare databases")
+        page.locator("#allow-cloud").check()
+        page.get_by_role("button", name="Send to Nebius", exact=True).click()
+        expect(page.get_by_text("Validated dependency graph · review only")).to_be_visible()
+        expect(page.get_by_text("review · openjarvis", exact=True)).to_be_visible()
+        expect(page.locator("#mode")).to_have_value("chat")
+        assert len(fake_nebius[0]) == 2
         assert not errors, errors
         browser.close()

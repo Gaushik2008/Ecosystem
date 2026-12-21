@@ -173,10 +173,12 @@ export function createCompanion({ port, token }) {
     createSession: () => call("/sessions", "POST", {}),
     listSessions: () => call("/sessions"),
     getSession: session => call("/sessions/" + id(session)),
-    submit: (session, text, mode = "plan", useMemory = false) => {
+    submit: (session, text, mode = "plan", useMemory = false, allowCloud = false) => {
       if (typeof useMemory !== "boolean" || (useMemory && mode !== "chat")) throw new Error("Memory recall requires explicit local chat.");
-      return call("/sessions/" + id(session) + "/turns", "POST", useMemory ? {text, mode, use_memory:true} : {text, mode});
+      if (typeof allowCloud !== "boolean" || allowCloud !== (["nebius","nebius_plan"].includes(mode))) throw new Error("Nebius requires explicit per-request cloud consent.");
+      return call("/sessions/" + id(session) + "/turns", "POST", {...(useMemory ? {text, mode, use_memory:true} : {text, mode}), ...(allowCloud ? {allow_cloud:true} : {})});
     },
+    nebiusStatus: () => call("/nebius/status"),
     listMemory: (page = 0) => {
       if (!Number.isInteger(page) || page < 0 || page > 999999) throw new Error("Invalid memory page.");
       return call("/memory/page/" + page);
