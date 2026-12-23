@@ -13,6 +13,8 @@ def test_scenario_count_and_distribution():
     from collections import Counter
     counts = Counter(s.category for s in scenarios)
     assert counts["memory"] >= 200
+    assert counts["memory_operations"] >= 1080
+    assert counts["memory"] + counts["memory_operations"] >= 1280
     assert counts["conversation"] >= 150
     assert counts["coding"] >= 150
 
@@ -59,4 +61,5 @@ def test_cli_evaluation_report(capsys):
     from jarvis_hub.cli import main
     assert main(["evaluate", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["total"] == result["passed"] == 1000
+    assert result["total"] == result["passed"] == 2080
+    assert result["by_category"]["memory_operations"] == {"passed": 1080, "failed": 0}

@@ -131,16 +131,17 @@ class Sessions:
     def submit(self, sid, text, mode, specialist=None, use_memory=False, allow_cloud=False):
         if (not isinstance(text, str) or not text.strip() or len(text) > dashboard_chat.MAX_PROMPT
                 or any(not c.isprintable() and c not in "\n\t" for c in text)
-                or mode not in ("chat", "plan", "nebius", "nebius_plan")):
+                or mode not in ("chat", "plan", "nebius", "nebius_plan", "nebius_stream")):
             raise SessionError(400, "Enter 1–4096 characters and choose chat or a plan/reasoning mode.")
         if type(use_memory) is not bool or (use_memory and mode != "chat"):
             raise SessionError(400, "Memory recall is only available for local chat.")
-        if type(allow_cloud) is not bool or (allow_cloud and mode not in ("nebius", "nebius_plan")):
+        cloud_modes = ("nebius", "nebius_plan", "nebius_stream")
+        if type(allow_cloud) is not bool or (allow_cloud and mode not in cloud_modes):
             raise SessionError(400, "Cloud consent applies only to Nebius reasoning.")
         text = text.strip()
         prompt = text
         cloud = cloud_preview = None
-        if mode in ("nebius", "nebius_plan"):
+        if mode in cloud_modes:
             try:
                 if mode == "nebius_plan":
                     if specialist is not None:
@@ -177,7 +178,7 @@ class Sessions:
                 raise SessionError(400, str(exc)) from None
         with self._lock:
             row = self._get(sid)
-            if self._closed or self._active == sid or (mode in ("chat", "nebius", "nebius_plan") and self._active is not None):
+            if self._closed or self._active == sid or (mode in ("chat", "nebius", "nebius_plan", "nebius_stream") and self._active is not None):
                 raise SessionError(409, "A model request is already active.")
             if len(row["turns"]) >= MAX_TURNS:
                 raise SessionError(409, "Conversation limit reached. Start a new session.")
@@ -269,6 +270,8 @@ class Sessions:
         try:
             if cloud is None:
                 model = dashboard_chat.stream_reply(context, emit, stop)
+            elif turn.get("mode") == "nebius_stream":
+                result = nebius.stream_complete(cloud, context[-1]["content"], stop, emit)
             else:
                 result = nebius.complete(cloud, context[-1]["content"], stop,
                                          structured_plan=cloud_preview is not None)

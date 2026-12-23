@@ -149,12 +149,17 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent, nim, nebius
+    from jarvis_hub import (planner, checkpoints, supervisor, dashboard, agency, acceptance,
+                            multi_agent, nim, nebius, local_ai, operating_profile)
     agency.register(sub)
     multi_agent.register(sub)
     acceptance.register(sub)
     nim.register(sub)
     nebius.register(sub)
+    operating_profile.register(sub)
+    local_ai.register(sub)
+    costs = sub.add_parser("costs", help="show local and estimated cloud token usage")
+    costs.add_argument("--json", action="store_true", help="emit the versioned usage report")
     evaluation = sub.add_parser("evaluate", help="run synthetic offline behavioral checks")
     evaluation.add_argument("--json", action="store_true", help="report all scenario results")
     checkpoints.register(sub)
@@ -266,6 +271,29 @@ def main(argv=None) -> int:
         return nim.command(a)
     if a.cmd == "nebius":
         return nebius.command(a)
+    if a.cmd == "profile":
+        return operating_profile.command(a)
+    if a.cmd == "local":
+        return local_ai.command(a)
+    if a.cmd == "costs":
+        from jarvis_hub import usage
+        try:
+            report = {**usage.summary(), "nebius": nebius.status()}
+        except usage.UsageError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if a.json:
+            print(json.dumps(report, indent=2))
+        else:
+            today = report["today"]
+            print(f"Today: {today['local_requests']} local requests "
+                  f"({today['local_prompt_tokens']} prompt / {today['local_completion_tokens']} completion tokens)")
+            print(f"Today cloud: {today['cloud_requests']} Nebius requests, "
+                  f"estimated cost {today['cloud_estimated_cost']:.6f}"
+                  if today['cloud_cost_estimated'] else
+                  f"Today cloud: {today['cloud_requests']} Nebius requests, cost not estimated (set prices)")
+            print(report["cost_note"])
+        return 0
     if a.cmd == "evaluate":
         from jarvis_hub.evaluation import run_evaluation
         report = run_evaluation()

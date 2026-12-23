@@ -286,6 +286,22 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {**info, "version": 1}
             if path == "/v1/nebius/status":
                 return 200, {"version": 1, **nebius.status()}
+            if path == "/v1/costs":
+                from jarvis_hub import usage
+                try:
+                    summary = usage.summary()
+                except usage.UsageError:
+                    raise SessionError(503, "Local usage ledger is unavailable.") from None
+                return 200, {"version": 1, **summary, "nebius": nebius.status()}
+            if path == "/v1/profile":
+                from jarvis_hub import operating_profile
+                try:
+                    return 200, operating_profile.info()
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/local/status":
+                from jarvis_hub import local_ai
+                return 200, local_ai.status()
             if path == "/v1/agency":
                 from jarvis_hub import agency
                 return 200, {"version": 1, "agents": agency.public_list()}

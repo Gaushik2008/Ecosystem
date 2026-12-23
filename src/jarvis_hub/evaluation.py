@@ -175,6 +175,8 @@ def build_scenarios() -> List[Scenario]:
             f"Classify {dimension} intent only; no hardware acceptance.",
             lambda p=prompt, d=dimension: d in router.analyze_task(p).needs)
 
+    from jarvis_hub.memory_evaluation import build_memory_scenarios
+    build_memory_scenarios(add)
     return scenarios
 
 

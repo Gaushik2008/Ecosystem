@@ -44,14 +44,49 @@ Local provider execution and approval policies are unchanged.
 
 ```bash
 jarvis-hub nebius status  # always local; no key or network call required
-jarvis-hub evaluate       # 1,000 synthetic offline software contract checks
+jarvis-hub evaluate       # 2,080 synthetic offline software contract checks
 # After configuring a key/model and enabling the adapter:
+jarvis-hub nebius models --approve
+jarvis-hub nebius connect --approve
+jarvis-hub nebius ask "List three risks of an in-memory queue" --approve --stream
 jarvis-hub nebius plan "Implement pagination for a sample API" --approve --json
 ```
 
-See [Nebius setup, cost/privacy boundaries and demo checklist](docs/engineering/NEBIUS_TOKEN_FACTORY.md).
+See [Nebius setup, cost/privacy boundaries and demo checklist](docs/engineering/NEBIUS_TOKEN_FACTORY.md)
+and [Nebius integration guide](docs/NEBIUS_INTEGRATION.md).
 The allowance is not a guaranteed dollar limit; live account inference must
 be verified before presenting the integration as working with a real model.
+
+## Local AI, profiles and usage
+
+```bash
+jarvis-hub profile                 # hybrid (default), hackathon or local
+jarvis-hub local status --json     # hardware, Ollama state, recommendation
+jarvis-hub local warmup            # load the recommended model into memory
+jarvis-hub local unload            # release a loaded model
+jarvis-hub costs [--json]          # local tokens + estimated cloud cost
+```
+
+Operating profiles keep the cloud boundary honest: `local` refuses hosted
+inference before any request; `hackathon` allows only direct Nebius Token
+Factory hosts; `hybrid` is local first with per-request consent. Usage and
+estimated cost live in `model-usage.json`; the strict request allowance file
+`nebius-budget.json` is unchanged. Configuration variables are listed in
+[`.env.example`](.env.example).
+
+## Documentation
+
+- [Implementation audit](docs/IMPLEMENTATION_AUDIT.md)
+- [Feature matrix](docs/FEATURE_MATRIX.md)
+- [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Verification report](docs/VERIFICATION_REPORT.md)
+- [Hackathon readiness](docs/HACKATHON_READINESS.md)
+- [Nebius integration](docs/NEBIUS_INTEGRATION.md) and [Token Factory notes](docs/engineering/NEBIUS_TOKEN_FACTORY.md)
+- [Local AI guide](docs/LOCAL_AI.md)
+- [Demo script](docs/DEMO_SCRIPT.md)
+- [Judge Q&A](docs/JUDGE_QA.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Privacy](docs/PRIVACY.md) and [Security policy](SECURITY.md)
 
 ## Agency Agents specialists
 

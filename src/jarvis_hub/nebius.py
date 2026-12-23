@@ -24,6 +24,7 @@ ENDPOINT = "https://api.tokenfactory.nebius.com/v1"
 MAX_PROMPT = 6000
 MAX_PROMPT_BYTES = 24000
 MAX_RESPONSE = 512 * 1024
+MAX_LINE = 64 * 1024
 MAX_OUTPUT = 24000
 READ_TIMEOUT = 60
 TOTAL_TIMEOUT = 120
@@ -54,6 +55,12 @@ class Config:
     daily_limit: int = 5
     monthly_limit: int = 25
     max_tokens: int = 2048
+    fast_model: str = ""
+    reasoning_model: str = ""
+    timeout: int = TOTAL_TIMEOUT
+    input_price: float = 0.0
+    output_price: float = 0.0
+    price_configured: bool = False
 
 
 def _integer(env, name, default, minimum, maximum):
@@ -63,8 +70,26 @@ def _integer(env, name, default, minimum, maximum):
     return int(raw)
 
 
+def _price(env, name):
+    raw = env.get(name, "")
+    if raw == "":
+        return None
+    if not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,6})?", raw):
+        raise NebiusError("Nebius price setting is invalid. Use a non-negative number.")
+    value = float(raw)
+    if not 0 <= value <= 1000:
+        raise NebiusError("Nebius price setting is invalid. Use a non-negative number.")
+    return value
+
+
 def configuration(env=None):
     env = os.environ if env is None else env
+    from jarvis_hub import operating_profile as profiles
+    try:
+        if profiles.operating_profile(env) == "local":
+            raise NebiusError("Local profile disables hosted inference. Use local chat.")
+    except ValueError as exc:
+        raise NebiusError(str(exc)) from None
     if env.get("JARVIS_HUB_NEBIUS_ENABLED") != "1":
         raise NebiusError("Nebius is disabled. Enable it explicitly in the server environment.")
     key = env.get("NEBIUS_API_KEY", "")
@@ -73,10 +98,20 @@ def configuration(env=None):
         raise NebiusError("Nebius API key is missing or invalid.")
     if not _MODEL.fullmatch(model):
         raise NebiusError("Set a valid Nebius model ID from your Token Factory account.")
+    fast = env.get("JARVIS_HUB_NEBIUS_FAST_MODEL", "")
+    reasoning = env.get("JARVIS_HUB_NEBIUS_REASONING_MODEL", "")
+    if any(value and not _MODEL.fullmatch(value) for value in (fast, reasoning)):
+        raise NebiusError("Set valid Nebius model IDs for the fast and reasoning roles.")
+    input_price = _price(env, "JARVIS_HUB_NEBIUS_INPUT_PRICE_PER_MILLION")
+    output_price = _price(env, "JARVIS_HUB_NEBIUS_OUTPUT_PRICE_PER_MILLION")
     return Config(model, key,
                   _integer(env, "JARVIS_HUB_NEBIUS_DAILY_LIMIT", 5, 0, 1000),
                   _integer(env, "JARVIS_HUB_NEBIUS_MONTHLY_LIMIT", 25, 0, 10000),
-                  _integer(env, "JARVIS_HUB_NEBIUS_MAX_TOKENS", 2048, 128, 4096))
+                  _integer(env, "JARVIS_HUB_NEBIUS_MAX_TOKENS", 2048, 128, 4096),
+                  fast_model=fast, reasoning_model=reasoning,
+                  timeout=_integer(env, "JARVIS_HUB_NEBIUS_TIMEOUT", TOTAL_TIMEOUT, 5, 300),
+                  input_price=input_price or 0.0, output_price=output_price or 0.0,
+                  price_configured=input_price is not None or output_price is not None)
 
 
 def _budget_path():
@@ -140,16 +175,29 @@ def status():
         cfg = configuration()
         count = _read_budget(_budget_path(), _today())
         remaining = _remaining(cfg, count)
-        return {"enabled": True, "configured": True, "model": cfg.model,
+        from jarvis_hub import operating_profile as profiles, usage
+        return {"enabled": True, "configured": True, "provider": "nebius",
+                "profile": profiles.operating_profile(), "model": cfg.model,
+                "fast_model": cfg.fast_model or None,
+                "reasoning_model": cfg.reasoning_model or None,
+                "base_url": ENDPOINT,
                 "daily_limit": cfg.daily_limit, "daily_attempts": count["day_attempts"],
                 "monthly_limit": cfg.monthly_limit, "monthly_attempts": count["month_attempts"],
                 "remaining": remaining, "max_tokens": cfg.max_tokens,
+                "timeout": cfg.timeout,
+                "price_configured": cfg.price_configured,
+                "usage": usage.summary(),
                 "inference_verified": False,
                 "message": "Configured; live inference not checked." if remaining else
                            "Request allowance reached. Use local chat."}
     except NebiusError as exc:
-        return {"enabled": enabled, "configured": False, "inference_verified": False,
-                "message": str(exc)}
+        try:
+            from jarvis_hub import operating_profile as profiles
+            profile = profiles.operating_profile()
+        except ValueError:
+            profile = None
+        return {"enabled": enabled, "configured": False, "provider": "nebius",
+                "profile": profile, "inference_verified": False, "message": str(exc)}
 
 
 def prepare(text, *, specialist=None, allow_cloud=False):
@@ -205,7 +253,84 @@ def validated_plan(cfg, result, offline):
     return dict(offline, steps=steps, source="nebius", executable=False), None
 
 
-def _parse(raw):
+def _token_counts(usage):
+    if isinstance(usage, dict) and all(type(usage.get(k)) is int and 0 <= usage[k] <= 10**8
+                                       for k in ("prompt_tokens", "completion_tokens")):
+        return {k: usage[k] for k in ("prompt_tokens", "completion_tokens")}
+    return None
+
+
+def _estimated_cost(cfg, counts):
+    if not counts or not cfg.price_configured:
+        return None
+    return (counts["prompt_tokens"] / 1_000_000 * cfg.input_price
+            + counts["completion_tokens"] / 1_000_000 * cfg.output_price)
+
+
+def _record_usage(cfg, counts):
+    from jarvis_hub import usage
+    usage.record("cloud", prompt_tokens=(counts or {}).get("prompt_tokens"),
+                 completion_tokens=(counts or {}).get("completion_tokens"),
+                 estimated_cost=_estimated_cost(cfg, counts))
+
+
+def _valid_tool_calls(value, allowed_names=None):
+    if not isinstance(value, list) or not value:
+        raise ValueError
+    calls = []
+    for item in value[:16]:
+        if not isinstance(item, dict) or set(item) - {"id", "type", "function", "index"}:
+            raise ValueError
+        fn = item.get("function")
+        if not isinstance(fn, dict) or set(fn) != {"name", "arguments"}:
+            raise ValueError
+        name = fn["name"]
+        args = fn["arguments"]
+        if (not isinstance(name, str) or not _MODEL.fullmatch(name) or not isinstance(args, str)
+                or len(args) > MAX_OUTPUT or (allowed_names is not None and name not in allowed_names)):
+            raise ValueError
+        calls.append({"name": name, "arguments": args})
+    return calls
+
+
+def _validate_tools(tools, tool_choice):
+    if not isinstance(tools, list) or not 1 <= len(tools) <= 16:
+        raise NebiusError("Provide 1-16 tool definitions in OpenAI format.", 400)
+    names = set()
+    for tool in tools:
+        if (not isinstance(tool, dict) or tool.get("type") != "function"
+                or not isinstance(tool.get("function"), dict)
+                or not isinstance(tool["function"].get("name"), str)
+                or not _MODEL.fullmatch(tool["function"]["name"])
+                or "parameters" in tool["function"] and not isinstance(tool["function"]["parameters"], dict)):
+            raise NebiusError("Tool definitions must use the OpenAI function format.", 400)
+        names.add(tool["function"]["name"])
+    if tool_choice is None:
+        return names, None
+    if isinstance(tool_choice, str) and tool_choice in ("auto", "none", "required"):
+        return names, tool_choice
+    if (isinstance(tool_choice, dict) and tool_choice.get("type") == "function"
+            and isinstance(tool_choice.get("function"), dict)
+            and tool_choice["function"].get("name") in names):
+        return names, tool_choice
+    raise NebiusError("Invalid tool_choice. Use auto, none, required or a defined function.", 400)
+
+
+def _validate_response_format(response_format):
+    if response_format is None:
+        return None
+    if not isinstance(response_format, dict) or response_format.get("type") not in (
+            "text", "json_object", "json_schema"):
+        raise NebiusError("response_format must use OpenAI text, json_object or json_schema format.", 400)
+    if response_format["type"] == "json_schema":
+        schema = response_format.get("json_schema")
+        if (not isinstance(schema, dict) or not isinstance(schema.get("name"), str)
+                or not isinstance(schema.get("schema"), dict)):
+            raise NebiusError("json_schema response_format needs name and schema.", 400)
+    return response_format
+
+
+def _parse(raw, *, allow_tools=False, allowed_tools=None):
     try:
         body = json.loads(raw)
         choices = body["choices"]
@@ -213,28 +338,66 @@ def _parse(raw):
             raise ValueError
         choice = choices[0]
         msg = choice["message"]
-        content = msg["content"]
-        if (body.get("error") or msg.get("tool_calls") or msg.get("function_call")
+        content = msg.get("content")
+        calls = None
+        if allow_tools and msg.get("tool_calls"):
+            calls = _valid_tool_calls(msg["tool_calls"], allowed_tools)
+            if content is not None and not isinstance(content, str):
+                raise ValueError
+            content = content or ""
+        if (body.get("error") or msg.get("function_call")
+                or (not allow_tools and msg.get("tool_calls"))
                 or msg.get("role") != "assistant"
-                or not isinstance(content, str) or not content.strip()
+                or not isinstance(content, str) or (not content.strip() and not calls)
                 or len(content) > MAX_OUTPUT
                 or any(ord(c) < 32 and c not in "\n\r\t" for c in content)
-                or choice.get("finish_reason") not in ("stop", "length")):
+                or choice.get("finish_reason") not in (
+                    ("stop", "length", "tool_calls") if allow_tools and calls else ("stop", "length"))):
             raise ValueError
-        usage = body.get("usage")
-        counts = None
-        if isinstance(usage, dict) and all(type(usage.get(k)) is int and 0 <= usage[k] <= 10**8
-                                         for k in ("prompt_tokens", "completion_tokens")):
-            counts = {k: usage[k] for k in ("prompt_tokens", "completion_tokens")}
-        return {"text": content, "usage": counts, "truncated": choice["finish_reason"] == "length"}
+        counts = _token_counts(body.get("usage"))
+        result = {"text": content, "usage": counts,
+                  "truncated": choice["finish_reason"] == "length"}
+        if allow_tools:
+            result["tool_calls"] = calls or []
+        return result
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
         raise NebiusError("Nebius returned an incomplete or unexpected response.") from None
 
 
-def complete(cfg, prompt, stop, *, structured_plan=False):
+def _request_body(cfg, prompt, system_prompt, *, stream, response_format=None,
+                  tools=None, tool_choice=None):
+    body = {"model": cfg.model, "messages": [{"role": "system", "content": system_prompt},
+                                             {"role": "user", "content": prompt}],
+            "stream": stream, "max_tokens": cfg.max_tokens, "n": 1}
+    if stream:
+        body["stream_options"] = {"include_usage": True}
+    if response_format is not None:
+        body["response_format"] = response_format
+    if tools is not None:
+        body["tools"] = tools
+        if tool_choice is not None:
+            body["tool_choice"] = tool_choice
+    return body
+
+
+def _check_endpoint():
+    from jarvis_hub import operating_profile as profiles
+    try:
+        profiles.assert_hosted_url(ENDPOINT)
+    except ValueError as exc:
+        raise NebiusError(str(exc)) from None
+
+
+def complete(cfg, prompt, stop, *, structured_plan=False, response_format=None,
+             tools=None, tool_choice=None):
     """Exactly one bounded HTTPS POST. No retries, redirect, fallback or tool execution."""
     if stop.is_set():
         return None
+    response_format = _validate_response_format(response_format)
+    allowed_tools = None
+    if tools is not None:
+        allowed_tools, tool_choice = _validate_tools(tools, tool_choice)
+    _check_endpoint()
     reserve(cfg)
     if stop.is_set():
         return None
@@ -242,15 +405,14 @@ def complete(cfg, prompt, stop, *, structured_plan=False):
     if structured_plan:
         from jarvis_hub import planner
         system_prompt = planner._PROMPT
-    body = {"model": cfg.model, "messages": [{"role": "system", "content": system_prompt},
-                                             {"role": "user", "content": prompt}],
-            "stream": False, "max_tokens": cfg.max_tokens, "n": 1}
+    body = _request_body(cfg, prompt, system_prompt, stream=False,
+                         response_format=response_format, tools=tools, tool_choice=tool_choice)
     req = urllib.request.Request(ENDPOINT + "/chat/completions", method="POST",
                                  data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json",
                                           "Accept": "application/json",
                                           "Authorization": "Bearer " + cfg.key})
-    deadline = time.monotonic() + TOTAL_TIMEOUT
+    deadline = time.monotonic() + cfg.timeout
     try:
         with build_opener(ENDPOINT).open(req, timeout=READ_TIMEOUT) as response:
             output = bytearray()
@@ -261,9 +423,11 @@ def complete(cfg, prompt, stop, *, structured_plan=False):
                 if not chunk:
                     if time.monotonic() > deadline:
                         raise NebiusError("Nebius response exceeded the time limit; usage may have been charged.")
-                    result = _parse(output)
+                    result = _parse(output, allow_tools=tools is not None,
+                                    allowed_tools=allowed_tools)
                     if cfg.key in result["text"]:
                         raise NebiusError("Nebius response contained sensitive material.")
+                    _record_usage(cfg, result["usage"])
                     return result
                 output.extend(chunk)
                 if len(output) > MAX_RESPONSE:
@@ -282,19 +446,173 @@ def complete(cfg, prompt, stop, *, structured_plan=False):
         raise NebiusError("Nebius connection failed. No retry was sent; usage may have been charged.") from None
 
 
+def stream_complete(cfg, prompt, stop, emit, *, response_format=None):
+    """One bounded SSE request. Emits text pieces; never executes tool calls."""
+    if not callable(emit):
+        raise NebiusError("Streaming requires an output callback.", 400)
+    if stop.is_set():
+        return None
+    response_format = _validate_response_format(response_format)
+    _check_endpoint()
+    reserve(cfg)
+    if stop.is_set():
+        return None
+    body = _request_body(cfg, prompt, SYSTEM_PROMPT, stream=True,
+                         response_format=response_format)
+    req = urllib.request.Request(ENDPOINT + "/chat/completions", method="POST",
+                                 data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          "Accept": "text/event-stream",
+                                          "Authorization": "Bearer " + cfg.key})
+    deadline = time.monotonic() + cfg.timeout
+    text = []
+    total = 0
+    output = 0
+    counts = None
+    truncated = False
+    try:
+        with build_opener(ENDPOINT).open(req, timeout=READ_TIMEOUT) as response:
+            while not stop.is_set():
+                if time.monotonic() > deadline:
+                    raise NebiusError("Nebius response exceeded the time limit; usage may have been charged.")
+                line = response.readline(MAX_LINE + 1)
+                total += len(line)
+                if not line or len(line) > MAX_LINE or total > MAX_RESPONSE:
+                    raise NebiusError("Nebius returned an incomplete or oversized stream.")
+                line = line.strip()
+                if not line.startswith(b"data:"):
+                    if line.startswith(b":"):
+                        continue
+                    continue
+                data = line[5:].strip()
+                if data == b"[DONE]":
+                    break
+                if len(data) > MAX_LINE:
+                    raise NebiusError("Nebius returned an oversized stream event.")
+                try:
+                    event = json.loads(data)
+                except (ValueError, RecursionError):
+                    raise NebiusError("Nebius returned an unexpected stream event.") from None
+                if not isinstance(event, dict) or event.get("error"):
+                    raise NebiusError("Nebius returned an unexpected stream event.")
+                if event.get("usage") is not None:
+                    counts = _token_counts(event.get("usage")) or counts
+                choices = event.get("choices") or []
+                if not isinstance(choices, list) or len(choices) > 1:
+                    raise NebiusError("Nebius returned an unexpected stream event.")
+                if not choices:
+                    continue
+                choice = choices[0]
+                delta = choice.get("delta", {})
+                if not isinstance(delta, dict) or delta.get("tool_calls") or delta.get("function_call"):
+                    raise NebiusError("Nebius stream attempted an unsupported tool call.")
+                piece = delta.get("content") or ""
+                if (not isinstance(piece, str) or output + len(piece) > MAX_OUTPUT
+                        or any(ord(c) < 32 and c not in "\n\r\t" for c in piece)
+                        or cfg.key in piece):
+                    raise NebiusError("Nebius response contained unsupported or sensitive material.")
+                finish = choice.get("finish_reason")
+                if finish not in (None, "stop", "length"):
+                    raise NebiusError("Nebius stream ended unexpectedly.")
+                if finish == "length":
+                    truncated = True
+                if piece:
+                    output += len(piece)
+                    text.append(piece)
+                    if not stop.is_set():
+                        emit(piece)
+                    else:
+                        break
+        if stop.is_set() and not text:
+            return None
+        full = "".join(text)
+        if not full.strip():
+            raise NebiusError("Nebius returned an empty stream.")
+        _record_usage(cfg, counts)
+        return {"text": full, "usage": counts, "truncated": truncated, "streamed": True}
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        message = {401: "Nebius authentication failed.", 402: "Nebius billing or credit limit reached.",
+                   403: "Nebius access denied.", 429: "Nebius rate limit reached."}.get(
+                       code, "Nebius request failed.")
+        raise NebiusError(message + " No retry was sent; use local chat or check your account.") from None
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        if isinstance(exc, NebiusError):
+            raise
+        raise NebiusError("Nebius connection failed. No retry was sent; usage may have been charged.") from None
+
+
+def discover_models(cfg):
+    """List model IDs visible to this key. Never reserves request allowance."""
+    _check_endpoint()
+    req = urllib.request.Request(ENDPOINT + "/models", method="GET",
+                                 headers={"Accept": "application/json",
+                                          "Authorization": "Bearer " + cfg.key})
+    try:
+        with build_opener(ENDPOINT).open(req, timeout=READ_TIMEOUT) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+        if len(raw) > MAX_RESPONSE:
+            raise NebiusError("Nebius model list exceeded the size limit.")
+        body = json.loads(raw)
+        data = body.get("data")
+        if not isinstance(data, list):
+            raise ValueError
+        models = [{"id": item["id"], "owned_by": item.get("owned_by")}
+                  for item in data[:500]
+                  if isinstance(item, dict) and isinstance(item.get("id"), str)
+                  and _MODEL.fullmatch(item["id"])]
+        return {"provider": "nebius", "base_url": ENDPOINT, "models": models,
+                "verified_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        raise NebiusError({401: "Nebius authentication failed.",
+                           403: "Nebius access denied."}.get(
+                               code, "Nebius model discovery failed.")) from None
+    except (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, RecursionError):
+        raise NebiusError("Nebius model discovery failed. Check the endpoint and key.") from None
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        message = {401: "Nebius authentication failed.", 402: "Nebius billing or credit limit reached.",
+                   403: "Nebius access denied.", 429: "Nebius rate limit reached."}.get(
+                       code, "Nebius request failed.")
+        raise NebiusError(message + " No retry was sent; use local chat or check your account.") from None
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        if isinstance(exc, NebiusError):
+            raise
+        raise NebiusError("Nebius connection failed. No retry was sent; usage may have been charged.") from None
+
+
 def register(sub):
     parser = sub.add_parser("nebius", help="optional, consent-gated Token Factory reasoning")
     actions = parser.add_subparsers(dest="nebius_action", required=True)
     actions.add_parser("status", help="show local configuration and request allowance without a network call")
+    for action, help_text in (("models", "list model IDs from the Token Factory account (no request allowance used)"),
+                              ("connect", "check key, endpoint and model discovery with explicit consent")):
+        p = actions.add_parser(action, help=help_text)
+        p.add_argument("--approve", action="store_true",
+                       help="consent to contact Nebius Token Factory")
+        p.add_argument("--json", action="store_true", help="emit JSON")
     ask = actions.add_parser("ask", help="send one potentially paid prompt (no tools, history or memory)")
     ask.add_argument("task")
     ask.add_argument("--specialist", help="curated Agency Agents role")
     ask.add_argument("--approve", action="store_true", help="consent to external disclosure and potential charges")
     ask.add_argument("--json", action="store_true", help="include reported token usage")
+    ask.add_argument("--stream", action="store_true", help="stream text with server-sent events")
+    ask.add_argument("--role", choices=("default", "fast", "reasoning"), default="default",
+                     help="use the configured fast or reasoning model role")
     plan = actions.add_parser("plan", help="one potentially paid, validated review-only project plan")
     plan.add_argument("task")
     plan.add_argument("--approve", action="store_true", help="consent to external disclosure and potential charges")
     plan.add_argument("--json", action="store_true", help="include validated plan and reported token usage")
+
+
+def _role_model(cfg, role="default"):
+    from dataclasses import replace
+    chosen = {"fast": cfg.fast_model, "reasoning": cfg.reasoning_model}.get(role)
+    return replace(cfg, model=chosen) if chosen else cfg
 
 
 def command(args):
@@ -302,6 +620,22 @@ def command(args):
         print(json.dumps(status(), indent=2))
         return 0
     try:
+        if args.nebius_action in ("models", "connect"):
+            if not args.approve:
+                raise NebiusError("Explicit consent is required. Add --approve to contact Nebius.", 400)
+            cfg = configuration()
+            found = discover_models(cfg)
+            if args.nebius_action == "models":
+                out = found
+            else:
+                ids = [item["id"] for item in found["models"]]
+                out = {"provider": "nebius", "connected": True, "base_url": ENDPOINT,
+                       "model": cfg.model, "model_listed": cfg.model in ids,
+                       "model_count": len(ids), "inference_verified": False,
+                       "message": "Endpoint and key accepted; run a prompt to verify inference."}
+            print(json.dumps(out, indent=2) if args.json or args.nebius_action == "models"
+                  else f"Connected to {out['base_url']}. {out['model_count']} models visible.")
+            return 0
         if args.nebius_action == "plan":
             cfg, prompt, offline = prepare_plan(args.task, allow_cloud=args.approve)
             result = complete(cfg, prompt, threading.Event(), structured_plan=True)
@@ -309,6 +643,17 @@ def command(args):
             result = {"plan": preview, "usage": result["usage"], "warning": warning}
         else:
             cfg, prompt = prepare(args.task, specialist=args.specialist, allow_cloud=args.approve)
+            cfg = _role_model(cfg, getattr(args, "role", "default"))
+            if getattr(args, "stream", False) and not args.json:
+                def emit(piece):
+                    print(piece, end="", flush=True)
+                result = stream_complete(cfg, prompt, threading.Event(), emit)
+                if result is None:
+                    return 1
+                print()
+                if result["truncated"]:
+                    print("Output reached the model's completion limit.", file=sys.stderr)
+                return 0
             result = complete(cfg, prompt, threading.Event())
     except NebiusError as exc:
         print(str(exc), file=sys.stderr)

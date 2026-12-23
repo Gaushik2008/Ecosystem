@@ -44,3 +44,22 @@ Status values: Not started, In progress, Implemented, Verified, Externally block
 - NVIDIA NIM is explicitly opt-in and fixture-verified, not an implicit routing target. No live request or key was used.
 - P8 evaluation no longer uses unconditional-success assertions or writes synthetic facts into the user memory store. Its 1,000 deterministic probes cover disclosure, classification, routing, DAG validation, path protection and approval binding; desktop/voice checks cover intent only. This is not a 1,000-live-workflow benchmark.
 - The current environment cannot launch Chromium: its launcher exists but the browser executable is missing, and downloading the Playwright browser failed. The five opt-in browser tests were attempted and did not start a browser. Earlier owner-machine screenshot evidence remains historical only.
+
+## 2026-12-23 hackathon readiness pass
+
+| Area | Change | Status | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| Nebius | SSE streaming, opt-in tools/JSON format, roles, timeout, model discovery | Fixture-verified | tests/test_nebius_extended.py; 51 existing Nebius tests pass | Live inference blocked: no NEBIUS_API_KEY |
+| Nebius | Separate usage/cost ledger `model-usage.json`, `costs` CLI, `/v1/costs` | Fixture-verified | tests/test_usage.py, tests/test_nebius_extended.py | Estimates only, not billed amounts; budget schema unchanged |
+| Profiles | `hackathon` / `local` / `hybrid` operating profiles | Fixture-verified | tests/test_operating_profile.py | Default `hybrid`; local refuses cloud before any request |
+| Local AI | Hardware/Ollama status, recommendation, warm-up, unload, context size | Verified (status + one live prompt) | `jarvis-hub local status`; live `qwen3.5:4b` reply "local ready" 24.67 s, 50/217 tokens | Not a benchmark |
+| Dashboard | `nebius_stream` mode, `/v1/profile`, `/v1/local/status`, `/v1/costs` | Verified (API fixtures) | tests/test_nebius_extended.py | UI not re-screenshotted |
+| Evaluation | 1,080 new memory operation scenarios; total 2,080 | Verified | `jarvis-hub evaluate` 2080/2080; tests/test_evaluation.py | Synthetic offline only |
+| Packaging (Ecosystem) | Wheel 0.3.0 clean-venv install and CLI checks | Verified | /tmp/eco-venv run | Not published |
+| DO.IT | Linux AppImage + deb built; asar/SQLite/header check | Verified | `scripts/verify-linux-package.cjs` PASS, Electron 45.5.0, SQLite 3.54.1 | GUI not launched |
+| DO.IT | 173 Node tests (EMO states, moods, app) | Verified | Node v22.23.5 exit 0 | No browser e2e |
+| Docs | Audit, matrix, roadmap, verification, readiness, Nebius, local, demo, judge Q&A, limitations, .env.example | Done | docs/ | — |
+
+Known external blockers remain: real Nebius key for live cloud verification,
+desktop/browser for visual review, physical microphone/speakers, and a real
+idle CPU/RAM measurement.

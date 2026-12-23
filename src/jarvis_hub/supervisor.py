@@ -402,7 +402,13 @@ def control(op, workers=1):
         if os.getenv("JARVIS_HUB_ALLOW_RUN") != "1":
             raise ValueError("Set JARVIS_HUB_ALLOW_RUN=1 to start background execution.")
         _ensure_private_dirs()
-        env = _clean_env({"JARVIS_HUB_ALLOW_RUN": "1", "JARVIS_HUB_HOME": str(directory().parent)})
+        extra = {"JARVIS_HUB_ALLOW_RUN": "1", "JARVIS_HUB_HOME": str(directory().parent)}
+        # The supervisor re-validates the approved OpenJarvis plan binding, which
+        # commits to the isolated config content read from this path. Forward it
+        # so the background process computes the same binding as the API process.
+        if os.environ.get("OPENJARVIS_CONFIG"):
+            extra["OPENJARVIS_CONFIG"] = os.environ["OPENJARVIS_CONFIG"]
+        env = _clean_env(extra)
         proc = subprocess.Popen(
             _module("supervisor", str(workers)),
             env=env,

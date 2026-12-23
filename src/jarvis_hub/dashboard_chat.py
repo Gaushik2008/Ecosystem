@@ -71,10 +71,16 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event):
         raise ValueError("Selected Ollama model is not installed.")
     if stop.is_set():
         return model
+    options = {"num_predict": 2048}
+    try:
+        from jarvis_hub import local_ai
+        options["num_ctx"] = local_ai.context_size()
+    except ValueError:
+        options["num_ctx"] = 8192
     payload = {"model": model, "stream": True, "messages": [
         {"role": "system", "content": "You are a conversational assistant. You have no tools, "
          "web access or workspace access. Do not claim to execute tasks or verify external facts."},
-        *messages], "options": {"num_predict": 2048}}
+        *messages], "options": options}
     req = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     deadline = time.monotonic() + CHAT_SECONDS
@@ -104,5 +110,11 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event):
             if value.get("done") is True:
                 if not output:
                     raise ValueError("Local model returned no text.")
+                try:
+                    from jarvis_hub import usage
+                    usage.record("local", prompt_tokens=value.get("prompt_eval_count"),
+                                 completion_tokens=value.get("eval_count"))
+                except Exception:
+                    pass
                 return model
     return model

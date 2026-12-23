@@ -175,7 +175,7 @@ export function createCompanion({ port, token }) {
     getSession: session => call("/sessions/" + id(session)),
     submit: (session, text, mode = "plan", useMemory = false, allowCloud = false) => {
       if (typeof useMemory !== "boolean" || (useMemory && mode !== "chat")) throw new Error("Memory recall requires explicit local chat.");
-      if (typeof allowCloud !== "boolean" || allowCloud !== (["nebius","nebius_plan"].includes(mode))) throw new Error("Nebius requires explicit per-request cloud consent.");
+      if (typeof allowCloud !== "boolean" || allowCloud !== (["nebius","nebius_plan","nebius_stream"].includes(mode))) throw new Error("Nebius requires explicit per-request cloud consent.");
       return call("/sessions/" + id(session) + "/turns", "POST", {...(useMemory ? {text, mode, use_memory:true} : {text, mode}), ...(allowCloud ? {allow_cloud:true} : {})});
     },
     nebiusStatus: () => call("/nebius/status"),

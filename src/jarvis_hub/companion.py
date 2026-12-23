@@ -143,7 +143,7 @@ class CompanionClient:
         """Voice/typed input defaults to planning, never external execution."""
         if type(use_memory) is not bool or (use_memory and mode != "chat"):
             raise ValueError("Memory recall requires explicit local chat.")
-        if type(allow_cloud) is not bool or allow_cloud != (mode in ("nebius", "nebius_plan")):
+        if type(allow_cloud) is not bool or allow_cloud != (mode in ("nebius", "nebius_plan", "nebius_stream")):
             raise ValueError("Nebius requires explicit per-request cloud consent.")
         payload = {"text": text, "mode": mode}
         if allow_cloud:

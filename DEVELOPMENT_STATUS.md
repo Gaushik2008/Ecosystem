@@ -436,3 +436,12 @@ does not enable model review: no registered provider meets the contract, and
 provider credential/network interfaces are outside the restricted environment.
 See docs/engineering/REVIEW_SANDBOX.md. Workflow/MCP policy integration and
 durable review outcomes remain pending.
+
+## 2026-12-23 hackathon readiness pass (update)
+
+- Ecosystem: 747 passed, 10 skipped (browser tests); `jarvis-hub evaluate` 2080/2080.
+- Added operating profiles, local AI commands, usage/cost ledger, Nebius streaming/tools/models/connect, `nebius_stream` dashboard mode, 1,080 memory operation scenarios.
+- Live local model verified once: `qwen3.5:4b` reply "local ready" in 24.67 s, 50/217 tokens recorded.
+- Live Nebius still blocked: no `NEBIUS_API_KEY` set.
+- Wheel 0.3.0 built and installed in clean venv; DO.IT AppImage/deb built and `verify-linux-package.cjs` PASS; DO.IT 173 Node tests passed.
+- Docs updated: see docs/VERIFICATION_REPORT.md and docs/HACKATHON_READINESS.md.

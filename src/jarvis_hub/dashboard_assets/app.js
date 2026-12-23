@@ -259,7 +259,7 @@ function renderTranscript() {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
-      (["nebius","nebius_plan"].includes(turn.mode) ? "Nebius · " : "Local model · ") + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
+      (["nebius","nebius_plan","nebius_stream"].includes(turn.mode) ? "Nebius · " : "Local model · ") + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
       (turn.memory_ids ? " · " + turn.memory_ids.length + (turn.memory_ids.length === 1 ? " memory recalled" : " memories recalled") : "") +
       (turn.memory_stored ? " · " + turn.memory_stored + (turn.memory_stored === 1 ? " memory saved" : " memories saved") : ""), "message-label"));
     if (turn.plan) {
@@ -842,7 +842,7 @@ $("composer").addEventListener("submit", event => {
   const useMemory = !temporary && mode === "chat" && $("use-memory").checked;
   if (temporary && ["task", "computer"].includes(mode)) { notice("Temporary conversations cannot create persistent tasks. Discard this conversation or select chat."); return; }
   if (!text) return;
-  const cloudMode = ["nebius","nebius_plan"].includes(mode);
+  const cloudMode = ["nebius","nebius_plan","nebius_stream"].includes(mode);
   const allowCloud = cloudMode && $("allow-cloud").checked;
   if (cloudMode && !allowCloud) return;
   if (allowCloud) {
@@ -889,8 +889,8 @@ $("composer").addEventListener("submit", event => {
 });
 function updateComposerMode() {
   const mode = $("mode").value;
-  const cloudMode = ["nebius","nebius_plan"].includes(mode);
-  $("specialist").disabled = !["chat","task","nebius"].includes(mode);
+  const cloudMode = ["nebius","nebius_plan","nebius_stream"].includes(mode);
+  $("specialist").disabled = !["chat","task","nebius","nebius_stream"].includes(mode);
   $("task-provider-label").hidden = mode !== "task";
   $("send").textContent = ["task","computer"].includes(mode) ? "Request approval" :
     cloudMode ? "Send to Nebius" : "Send";
@@ -909,6 +909,8 @@ function updateComposerMode() {
     "Offline structured planning. No agent is launched and no files are changed." :
     mode === "nebius_plan" ?
     "Sends this goal to Nebius for a validated, review-only dependency plan. No memory, history or execution. Invalid suggestions use the offline template." :
+    mode === "nebius_stream" ?
+    "Streamed Nebius answer (paid). Only this prompt leaves your device. No saved memory, prior conversation, tools or automatic retries. Do not include private data." :
     mode === "nebius" ?
     "Only this prompt and optional specialist guidance leave your device. No saved memory, prior conversation, tools or automatic retries. Do not include private data." :
     "Local Ollama only. Recall includes relevant global and active-project memories; recalled replies are excluded from later model context.";
