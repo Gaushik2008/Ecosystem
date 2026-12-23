@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -284,6 +284,8 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     raise SessionError(503, "Local Ollama model discovery unavailable.") from None
                 return 200, {**info, "version": 1}
+            if path == "/v1/nebius/status":
+                return 200, {"version": 1, **nebius.status()}
             if path == "/v1/agency":
                 from jarvis_hub import agency
                 return 200, {"version": 1, "agents": agency.public_list()}
@@ -473,19 +475,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/memory/extract":
                 data = self._body()
                 _expect(data, "text", "scope", "project", "opt_in", "persist")
+                if type(data["opt_in"]) is not bool or type(data["persist"]) is not bool:
+                    raise SessionError(400, "Extraction consent and persistence must be booleans.")
                 result = memory.extract_memories(
                     data["text"], scope=data["scope"], project=data["project"],
-                    opt_in=bool(data["opt_in"]), persist=bool(data["persist"]))
+                    opt_in=data["opt_in"], persist=data["persist"])
                 return 200, {"version": 1, **result}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
-                allowed = {"text", "mode", "specialist", "use_memory"}
+                allowed = {"text", "mode", "specialist", "use_memory", "allow_cloud"}
                 if not isinstance(data, dict) or not {"text", "mode"} <= data.keys() or data.keys() - allowed:
                     raise SessionError(400, "Unexpected or missing JSON fields.")
                 if "specialist" in data and not isinstance(data["specialist"], str):
                     raise SessionError(400, "Invalid specialist identifier.")
                 return 202, sessions.submit(match[1], data["text"], data["mode"],
-                                            data.get("specialist"), data.get("use_memory", False))
+                                            data.get("specialist"), data.get("use_memory", False),
+                                            data.get("allow_cloud", False))
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):
                 data = self._body()
                 _expect(data, "turn_id")

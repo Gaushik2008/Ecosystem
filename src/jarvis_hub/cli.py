@@ -149,11 +149,12 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent, nim
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent, nim, nebius
     agency.register(sub)
     multi_agent.register(sub)
     acceptance.register(sub)
     nim.register(sub)
+    nebius.register(sub)
     evaluation = sub.add_parser("evaluate", help="run synthetic offline behavioral checks")
     evaluation.add_argument("--json", action="store_true", help="report all scenario results")
     checkpoints.register(sub)
@@ -263,6 +264,8 @@ def main(argv=None) -> int:
         return 2
     if a.cmd == "nim":
         return nim.command(a)
+    if a.cmd == "nebius":
+        return nebius.command(a)
     if a.cmd == "evaluate":
         from jarvis_hub.evaluation import run_evaluation
         report = run_evaluation()

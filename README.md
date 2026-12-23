@@ -31,6 +31,28 @@ The intended workflow is understand → plan → authorize → route → execute
 
 **Implementation status:** This is the product direction, not a claim that full computer control, a graphical dashboard, direct DO.IT integration or all listed providers are already implemented. The current verified release is described below.
 
+## Optional Nebius Token Factory reasoning
+
+Use local Ollama for everyday chat and explicit memory recall; Nebius is
+**disabled by default** and never an automatic fallback. Enable it only for
+a potentially paid reasoning or validated review-only planning turn. The
+dashboard, CLI and authenticated companion contract use per-request consent,
+bounded completion tokens and persistent daily/monthly request allowances.
+Cloud prompts do not include saved memory, prior turns or files; cloud turns do not trigger automatic memory extraction. Nebius plans
+reuse the existing dependency validator and cannot execute any step.
+Local provider execution and approval policies are unchanged.
+
+```bash
+jarvis-hub nebius status  # always local; no key or network call required
+jarvis-hub evaluate       # 1,000 synthetic offline software contract checks
+# After configuring a key/model and enabling the adapter:
+jarvis-hub nebius plan "Implement pagination for a sample API" --approve --json
+```
+
+See [Nebius setup, cost/privacy boundaries and demo checklist](docs/engineering/NEBIUS_TOKEN_FACTORY.md).
+The allowance is not a guaranteed dollar limit; live account inference must
+be verified before presenting the integration as working with a real model.
+
 ## Agency Agents specialists
 
 Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents), pinned to commit [`dca2ec4`](https://github.com/msitarzewski/agency-agents/tree/dca2ec4dfad654e7e0b355786aa79566ecdeb7d1). The original MIT-licensed Markdown definitions and provenance manifest are shipped with the Python package; none of the upstream installers or automation scripts are executed. Ecosystem uses short, reviewed role guidance instead of injecting raw upstream Markdown into a live model.
@@ -850,7 +872,7 @@ not measure live model accuracy, microphone quality or agent task completion.
 
 - **Multi-agent collaboration helper:** `multi-agent run` executes real specialist stages through the existing workflow engine (approvals, checkpoints, dependency-aware artifact handoffs, deterministic artifact verification, bounded retries and `--step-timeout 1-600`). It needs `--execute`, `JARVIS_HUB_ALLOW_RUN=1` and a fresh relative `--artifact-dir`. The legacy `execute_collaboration(..., launch=...)` callback remains for tests; without `execute=True` it returns `unsupported` and runs nothing.
 - **MCP configuration mutations:** `/settings set|reset`, `/projects add|use|remove`, `/agents use|auto`, `/models use|auto` and `/memory save|delete` called through `ecosystem_command` require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`. This is a gate, not a human approval channel; keep the MCP server disabled for untrusted clients.
-- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM standalone chat is implemented and fixture-tested, but live inference remains unverified; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
+- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM standalone chat is implemented and fixture-tested, but live inference remains unverified; Nebius Token Factory is implemented with consent gating and fixture-tested, but no live Nebius key was available in this environment; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
 - **Multi-agent cancellation and long stages:** cancellation, timeouts and failure propagation are implemented and tested; choose `--step-timeout` up to 600s for slow local providers.
 - **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.

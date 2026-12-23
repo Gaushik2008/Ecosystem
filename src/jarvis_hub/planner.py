@@ -221,7 +221,7 @@ def execute(goal: str, cwd: str, *, as_json: bool, launch) -> int:
 def render(preview: dict) -> str:
     lines = [f"Goal preview {preview['workflow_id']}", preview["goal"] or "[private]",
              "Each launch needs approval. Platform availability has not been checked."]
-    if preview.get("source") == "assisted":
+    if preview.get("source") in ("assisted", "nebius"):
         lines.append("Untrusted model suggestions for review only. These steps cannot be executed.")
     elif preview.get("source") == "offline":
         lines.append("Using the offline template. No assisted plan was accepted.")
@@ -229,7 +229,7 @@ def render(preview: dict) -> str:
         after = ", ".join(step["depends_on"]) or "none"
         lines.append(f"{step['id']} [{step['platform']}, {step['risk']}] {step['description']} "
                      f"(dependencies: {after})\n  Verify — {step['completion_criterion']}")
-        if preview.get("source") == "assisted":
+        if preview.get("source") in ("assisted", "nebius"):
             lines.append(f"  Deliverable — {step['expected_output']} (model estimate {step['estimated_seconds']}s)")
     return "\n".join(lines)
 

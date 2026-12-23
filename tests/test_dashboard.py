@@ -456,7 +456,6 @@ def test_memory_search_accepts_query_and_rejects_other_queries(hub):
 def test_temporary_conversation_privacy_and_auto_extraction(hub, fake_ollama, tmp_path):
     from jarvis_hub import dashboard_sessions, memory, preferences
     preferences.add_project(str(tmp_path), "demo")
-    preferences.add_project(str(tmp_path / "other"), "other", ) if False else None
     (tmp_path / "other").mkdir()
     preferences.add_project(str(tmp_path / "other"), "other")
     preferences.use_project("demo")
@@ -524,3 +523,24 @@ def test_temporary_conversation_privacy_and_auto_extraction(hub, fake_ollama, tm
     fresh = dashboard_sessions.Sessions()
     assert fresh.list() == []
     fresh.close()
+
+
+def test_temporary_rejects_persistent_records_and_can_be_discarded(hub):
+    _, row, _ = request(hub, "/v1/sessions", "POST", {"temporary": True})
+    sid = row["id"]
+    assert request(hub, f"/v1/sessions/{sid}/turns", "POST",
+                   {"text": "hello", "mode": "chat", "use_memory": True})[0] == 400
+    assert request(hub, "/v1/approvals", "POST",
+                   {"platform": "openjarvis", "task": "hello", "session_id": sid})[0] == 400
+    assert request(hub, "/v1/tools/approvals", "POST",
+                   {"tool": "system.info", "arguments": {}, "session_id": sid})[0] == 400
+    assert request(hub, f"/v1/sessions/{sid}", "DELETE")[0] in (200, 204)
+    assert request(hub, f"/v1/sessions/{sid}")[0] == 404
+
+
+def test_memory_extraction_rejects_coerced_consent(hub):
+    from jarvis_hub import memory
+    assert request(hub, "/v1/memory/extract", "POST", {
+        "text": "I prefer dark roast coffee.", "scope": "global", "project": None,
+        "opt_in": "false", "persist": True})[0] == 400
+    assert memory.count_memories() == 0

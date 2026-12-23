@@ -44,6 +44,7 @@ async function api(path, method = "GET", data) {
 function disconnect() {
   generation++; viewGeneration++;
   memoryPage = 0; $("use-memory").checked = false; $("temporary-conversation").checked = false;
+  $("allow-cloud").checked = false; $("mode").value = "chat"; updateComposerMode();
   token = ""; sessionStorage.removeItem("ecosystem-token");
   current = selected = snapshot = currentWork = null; toolRunSelected = null; sessionRows = [];
   $("specialist").replaceChildren(element("option", "General assistant"));
@@ -101,16 +102,27 @@ async function refreshSessions() {
   if (!token) return;
   sessionRows = result.sessions; renderSessions();
 }
+async function discardTemporary() {
+  if (!current?.temporary) return;
+  if (active(state(current)) || sending) throw new Error("Stop and wait for the temporary request before leaving.");
+  if (!confirm("Discard this temporary conversation permanently?")) throw new Error("Temporary conversation retained.");
+  await api("/sessions/" + current.id, "DELETE");
+  generation++; current = selected = currentWork = null;
+  $("temporary-conversation").checked = false; $("allow-cloud").checked = false;
+  renderTranscript(); updateComposerMode();
+}
 async function choose(id) {
+  if (current?.temporary && current.id !== id) await discardTemporary();
   const epoch = ++generation;
-  $("use-memory").checked = false;
+  $("use-memory").checked = false; $("allow-cloud").checked = false;
   selected = id; current = currentWork = null; setView("conversation"); renderSessions(); renderTranscript();
   const result = await api("/sessions/" + id);
   if (epoch !== generation || id !== selected) return;
-  current = result; $("temporary-conversation").checked = Boolean(result.temporary); renderTranscript();
+  current = result; $("temporary-conversation").checked = Boolean(result.temporary); renderTranscript(); updateComposerMode();
   await refreshWork();
 }
 async function create(temporary = false) {
+  if (current?.temporary) await discardTemporary();
   const result = await api("/sessions", "POST", temporary ? {temporary: true} : {});
   await refreshSessions(); await choose(result.id);
   $("prompt").focus();
@@ -238,13 +250,16 @@ function renderTranscript() {
     transcript.append(welcome);
   }
   if (current?.temporary) {
-    transcript.append(element("div", "Temporary conversation — not listed in history and not saved to memory. The model provider may still process and retain the prompt under its own policy.", "notice temporary-notice"));
+    const banner = element("div", "Temporary conversation — no history, memory recall, automatic extraction, or persistent tasks. Cloud providers may still retain prompts under their own policy.", "notice temporary-notice");
+    const discard = button("Discard temporary conversation", discardTemporary);
+    discard.disabled = active(state(current)) || sending;
+    banner.append(discard); transcript.append(banner);
   }
   for (const turn of current?.turns || []) {
     transcript.append(element("div", turn.input, "message user-message"));
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
-      "Local model · " + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
+      (["nebius","nebius_plan"].includes(turn.mode) ? "Nebius · " : "Local model · ") + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
       (turn.memory_ids ? " · " + turn.memory_ids.length + (turn.memory_ids.length === 1 ? " memory recalled" : " memories recalled") : "") +
       (turn.memory_stored ? " · " + turn.memory_stored + (turn.memory_stored === 1 ? " memory saved" : " memories saved") : ""), "message-label"));
     if (turn.plan) {
@@ -260,10 +275,15 @@ function renderTranscript() {
     } else {
       if (turn.output) renderMarkdown(reply, turn.output);
       if (active(turn)) reply.append(element("p", turn.state === "stopping" ?
-        "Stopping local response; waiting for the stream to end…" : "Generating…", "muted"));
+        "Stopping response; waiting for the request to end…" : "Generating…", "muted"));
       if (turn.error) reply.append(element("p", turn.error, "error"));
       else if (turn.state === "cancelled") reply.append(element("p", "Response stopped. Partial text may be incomplete.", "muted"));
     }
+    if (turn.usage) reply.append(element("p", "Reported usage: " + turn.usage.prompt_tokens + " input · " +
+      turn.usage.completion_tokens + " output tokens", "muted"));
+    if (turn.truncated) reply.append(element("p", "Output reached the completion limit.", "muted"));
+    if (turn.warning) reply.append(element("p", turn.warning, "muted"));
+    if (turn.plan?.source === "nebius") reply.append(element("p", "Validated dependency graph · review only", "muted"));
     transcript.append(reply);
   }
   renderSessionWork(transcript);
@@ -761,6 +781,25 @@ async function renderView() {
     pager.append(prev, element("span", "Page " + (memoryPage+1)), next);
     area.append(pager);
   } else if (name === "models") {
+    area.append(element("h2", "Nebius Token Factory"));
+    try {
+      const result = await api("/nebius/status");
+      if (view !== name || epoch !== viewGeneration) return;
+      const card = element("article", null, "card");
+      card.append(element("strong", result.configured ? "Optional cloud reasoning · " + result.model :
+        (result.enabled ? "Configuration required" : "Disabled · local chat remains available")),
+        element("p", result.message));
+      if (result.configured) {
+        card.append(element("p", "UTC daily attempts: " + result.daily_attempts + "/" + result.daily_limit +
+          " · monthly: " + result.monthly_attempts + "/" + result.monthly_limit),
+          element("p", result.remaining + " remaining attempts · " + result.max_tokens + " maximum output tokens per request"));
+      }
+      card.append(element("p", "Local limits count attempts, not dollars. Failed or cancelled requests may still cost money. No automatic cloud fallback."));
+      area.append(card);
+    } catch (error) {
+      if (view === name && epoch === viewGeneration && token) area.append(element("p", error.message, "error"));
+    }
+    if (view !== name || epoch !== viewGeneration) return;
     area.append(element("h2", "Local Ollama models"), element("p", "Select a locally reported model. Model discovery is not an inference test.", "muted"));
     try {
       const result = await api("/models");
@@ -796,11 +835,22 @@ $("composer").addEventListener("submit", event => {
   event.preventDefault();
   if (sending || active(state(current))) return;
   const text = $("prompt").value.trim(), mode = $("mode").value;
-  const specialist = ["chat","task"].includes(mode) ? $("specialist").value : "";
+  const specialist = ["chat","task","nebius"].includes(mode) ? $("specialist").value : "";
   const platform = $("task-provider").value;
   const project = snapshot?.projects?.find(row => row.current)?.name;
-  const useMemory = mode === "chat" && $("use-memory").checked;
+  const temporary = $("temporary-conversation").checked || current?.temporary;
+  const useMemory = !temporary && mode === "chat" && $("use-memory").checked;
+  if (temporary && ["task", "computer"].includes(mode)) { notice("Temporary conversations cannot create persistent tasks. Discard this conversation or select chat."); return; }
   if (!text) return;
+  const cloudMode = ["nebius","nebius_plan"].includes(mode);
+  const allowCloud = cloudMode && $("allow-cloud").checked;
+  if (cloudMode && !allowCloud) return;
+  if (allowCloud) {
+    // Paid mode is a one-turn selection. Never leave it armed after submitting.
+    $("allow-cloud").checked = false;
+    $("mode").value = "chat";
+    updateComposerMode();
+  }
   sending = true; renderTranscript();
   action(async () => {
     try {
@@ -829,6 +879,7 @@ $("composer").addEventListener("submit", event => {
       } else {
         const payload = specialist ? {text,mode,specialist} : {text,mode};
         if (useMemory) payload.use_memory = true;
+        if (allowCloud) payload.allow_cloud = true;
         const response = await api("/sessions/" + id + "/turns","POST",payload);
         if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; $("temporary-conversation").checked = Boolean(response.temporary); }
       }
@@ -838,10 +889,16 @@ $("composer").addEventListener("submit", event => {
 });
 function updateComposerMode() {
   const mode = $("mode").value;
-  $("specialist").disabled = !["chat","task"].includes(mode);
+  const cloudMode = ["nebius","nebius_plan"].includes(mode);
+  $("specialist").disabled = !["chat","task","nebius"].includes(mode);
   $("task-provider-label").hidden = mode !== "task";
-  $("send").textContent = ["task","computer"].includes(mode) ? "Request approval" : "Send";
-  $("use-memory").disabled = $("mode").value !== "chat";
+  $("send").textContent = ["task","computer"].includes(mode) ? "Request approval" :
+    cloudMode ? "Send to Nebius" : "Send";
+  $("cloud-consent-label").hidden = !cloudMode;
+  $("allow-cloud").disabled = !cloudMode;
+  $("allow-cloud").required = cloudMode;
+  if (!cloudMode) $("allow-cloud").checked = false;
+  $("use-memory").disabled = mode !== "chat" || $("temporary-conversation").checked || Boolean(current?.temporary);
   if ($("use-memory").disabled) $("use-memory").checked = false;
   $("prompt").maxLength = !$("specialist").disabled && $("specialist").value ? 3000 : 4096;
   $("mode-note").textContent = mode === "computer" ?
@@ -850,9 +907,14 @@ function updateComposerMode() {
     "Request a scoped execution plan. Nothing runs until you review, approve and run it. Memory is never included." :
     mode === "plan" ?
     "Offline structured planning. No agent is launched and no files are changed." :
+    mode === "nebius_plan" ?
+    "Sends this goal to Nebius for a validated, review-only dependency plan. No memory, history or execution. Invalid suggestions use the offline template." :
+    mode === "nebius" ?
+    "Only this prompt and optional specialist guidance leave your device. No saved memory, prior conversation, tools or automatic retries. Do not include private data." :
     "Local Ollama only. Recall includes relevant global and active-project memories; recalled replies are excluded from later model context.";
 }
-$("mode").addEventListener("change", updateComposerMode);
+$("mode").addEventListener("change", () => { $("allow-cloud").checked = false; updateComposerMode(); });
+$("temporary-conversation").addEventListener("change", () => { if (current?.temporary) $("temporary-conversation").checked = true; updateComposerMode(); });
 $("specialist").addEventListener("change", updateComposerMode);
 $("stop").addEventListener("click", () => action(async () => {
   const id = selected, epoch = ++generation, turn = state(current);
