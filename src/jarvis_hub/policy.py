@@ -152,7 +152,7 @@ def scope(policy, steps, timeout):
             if (candidate.mode != provider.mode or not candidate.argv or candidate.stdin is not None):
                 raise ValueError("Unsupported provider execution plan.")
             # Include env_extra in fingerprint for BOTH primary and fallback providers
-            env_hash = hashlib.sha256(json.dumps(candidate.env_extra, sort_keys=True).encode()).hexdigest()
+            env_hash = candidate.private_binding()
             binary = shutil.which(candidate.argv[0])
             if not binary or not os.path.isabs(binary):
                 if pid == proposal.platform:

@@ -19,8 +19,9 @@ Status values: Not started, In progress, Implemented, Verified, Externally block
 | P5 Computer-use security | Path/symlink/protection policies | Implemented | Verified | computer_use/paths.py, filesystem.py tests | 8ca0d2b | OS sandbox for providers | — |
 | P6 Independent AI review | Real reviewer provider | Implemented | Not started | review.py, tests/test_review.py | — | Wire live provider | No verified review binary |
 | P7 Background intelligence | Scheduler, recovery | Implemented | Verified | tests/test_scheduler.py, test_supervisor.py | — | Acceptance demos | — |
-| P8 Evaluation | 1000 scenarios harness | Verified | Verified | evaluation.py, test_evaluation.py | 9174b3c | Deeper behavioral cases | — |
-| P1 Providers | NVIDIA NIM adapter | Not started | Not started | — | — | Implement standalone adapter | API key for live |
+| P8 Evaluation | 1000 synthetic behavioral probes | Implemented | Offline fixture verified | evaluation.py, test_evaluation.py | See current Git history | Independent live workflows and hardware acceptance | Provider/hardware access |
+| P1 Providers | NVIDIA NIM adapter | Implemented | Verified against local fixtures | `jarvis-hub nim status/chat/acceptance`; `tests/test_nim.py` | See current Git history | Live inference, optional routing/streaming | API key for live |
+| P0 Security | Foreground and supervised OpenJarvis config isolation | Implemented | Verified against real fixture processes | `tests/test_provider_isolation.py`; private config materialized at launch | See current Git history | OS sandbox, real OpenJarvis rerun | Provider installation |
 | P1 Providers | FCC model alias/error handling | Not started | Not started | — | — | Fix aliases | Upstream 529 |
 | P2 Voice | Physical mic/speech acceptance | Externally blocked | Externally blocked | — | — | Owner acceptance procedure | Physical hardware |
 | P9 Release | Full pipeline with Node 22 + Chromium | Implemented | Implemented | Ecosystem 627 passed (ECOSYSTEM_BROWSER_TEST=1, Chromium 156); DO.IT 438 passed (Node v22.23.5) | 10539f5, 91e022a, 5cf93d5 | Final release checks after Sprint 2 | — |
@@ -32,5 +33,14 @@ Status values: Not started, In progress, Implemented, Verified, Externally block
 - Real-app acceptance (isolated DBs, real Ecosystem dashboard + real Electron + local Ollama-compatible fixture): 12/12 passed; evidence in `docs/engineering/P4_acceptance_results.json`; script at `DesktopAssistant/scripts/p4-full-acceptance.mjs`.
 - P3 is implemented, verified and committed in Ecosystem: black/charcoal/grey ChatGPT-like theme, 35 screenshots (5 sizes × 7 views) in `docs/engineering/screenshots/p3/`, review data in `docs/engineering/P3_ui_review.json` (0 px horizontal overflow), and `tests/test_dashboard_responsive.py` covers layout, phone controls, pager, deny, routing reset, model reset, audit trail and conversation delete.
 - P3 fixes: connection status no longer wraps; phone layout keeps the composer in view with internal scrolling.
-- Next in order: P5 is already verified (no open acceptance item); P6 blocks on a verified reviewer binary. Next actionable item is P1 NVIDIA NIM standalone adapter (unit-tested with a fake upstream; live call stays externally blocked until an API key exists).
+- Next in order: P5 is already verified (no open acceptance item); P6 blocks on a verified reviewer binary. The P1 standalone NVIDIA NIM adapter is now implemented and fixture-tested; live calls remain blocked until an API key exists. Next actionable work includes live acceptance or deeper P8 behavior checks.
 - Known external blockers: live provider keys (P1), physical mic/speakers (P2), verified reviewer binary for P6.
+
+## 2026-12-23 recovered checkpoint
+
+- Development resumed from archived main `49046bd`, not the older remote main. Earlier Electron results and screenshots are retained historical evidence, not a fresh execution on this machine.
+- Foreground and supervised OpenJarvis now use one private, unique configuration per execution, created after workspace acquisition. The approved config content and workspace are bound to the plan; planning does not create or overwrite temporary configuration. A normally terminated or cancelled run cleans its config; a forcibly killed process may leave a private temporary directory. OpenJarvis tool-level restrictions are not OS sandboxing.
+- Optional Omega plans now carry the config fingerprint and are revalidated at execution, with a fixture test; real Omega inference remains unverified.
+- NVIDIA NIM is explicitly opt-in and fixture-verified, not an implicit routing target. No live request or key was used.
+- P8 evaluation no longer uses unconditional-success assertions or writes synthetic facts into the user memory store. Its 1,000 deterministic probes cover disclosure, classification, routing, DAG validation, path protection and approval binding; desktop/voice checks cover intent only. This is not a 1,000-live-workflow benchmark.
+- The current environment cannot launch Chromium: its launcher exists but the browser executable is missing, and downloading the Playwright browser failed. The five opt-in browser tests were attempted and did not start a browser. Earlier owner-machine screenshot evidence remains historical only.

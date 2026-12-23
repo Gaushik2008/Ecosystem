@@ -61,7 +61,7 @@ def _foreground(plan: LaunchPlan, task: str, timeout: int, *, yes=False, require
                 fallback_providers=(), retry_budget=0, task_id=None, started=None):
     def parameters():
         return (plan.platform_id, plan.argv, plan.cwd, task,
-                [plan.mode, plan.stdin, plan.env_extra, timeout, plan.expected_artifact])
+                [plan.mode, plan.stdin, plan.private_binding(), timeout, plan.expected_artifact])
 
     with tasks.foreground(*parameters(), task_id=task_id) as (task_id, digest):
         tasks.transition(task_id, "awaiting_approval")
@@ -149,10 +149,13 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent
+    from jarvis_hub import planner, checkpoints, supervisor, dashboard, agency, acceptance, multi_agent, nim
     agency.register(sub)
     multi_agent.register(sub)
     acceptance.register(sub)
+    nim.register(sub)
+    evaluation = sub.add_parser("evaluate", help="run synthetic offline behavioral checks")
+    evaluation.add_argument("--json", action="store_true", help="report all scenario results")
     checkpoints.register(sub)
     planner.register(sub)
     dashboard.register(sub)
@@ -258,6 +261,19 @@ def main(argv=None) -> int:
     if hasattr(a, "task") and not a.task.strip():
         print("Provide a non-empty task.", file=sys.stderr)
         return 2
+    if a.cmd == "nim":
+        return nim.command(a)
+    if a.cmd == "evaluate":
+        from jarvis_hub.evaluation import run_evaluation
+        report = run_evaluation()
+        if a.json:
+            print(json.dumps(report, ensure_ascii=True))
+        else:
+            print(f"{report['passed']}/{report['total']} offline behavioral checks passed.")
+            for category, counts in report["by_category"].items():
+                print(f"  {category}: {counts['passed']} passed, {counts['failed']} failed")
+            print(report["scope"])
+        return 0 if report["failed"] == 0 else 1
     if a.cmd == "acceptance":
         return acceptance.command(a, _foreground)
     if a.cmd == "agency":

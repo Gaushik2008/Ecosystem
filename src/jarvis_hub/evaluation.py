@@ -7,11 +7,10 @@ Each scenario records an actual result, duration and failure category.
 from __future__ import annotations
 
 import time
-import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
-from jarvis_hub import memory, router, classifier
+from jarvis_hub import memory, router
 
 
 @dataclass
@@ -36,150 +35,145 @@ def _safe(fn: Callable[[], bool]) -> tuple[bool, str]:
 
 
 def build_scenarios() -> List[Scenario]:
+    """Offline behavioral probes, with no access to the user's saved memories.
+
+    Inputs are deterministic synthetic variations, not 1,000 independent live
+    workflows. No provider, microphone or desktop hardware is exercised.
+    """
+    from pathlib import Path
+    from jarvis_hub import db, multi_agent, tasks
+    from jarvis_hub.profiles import DEFAULT_PROFILES
+    from jarvis_hub.computer_use.contracts import ToolError
+    from jarvis_hub.computer_use.paths import check_read_allowed, check_write_allowed
+
     scenarios: List[Scenario] = []
 
-    # --- Memory: 200 ---
+    def add(prefix, index, category, text, expected, assertion):
+        scenarios.append(Scenario(f"{prefix}-{index:03d}", category, text,
+                                  "Synthetic offline fixture", expected, assertion))
+
     for i in range(200):
-        sid = f"mem-{i:03d}"
-        content = f"Evaluation memory fact number {i}."
-        def make_assertion(c=content):
-            def _run():
-                entry = memory.save_memory(c, category="fact")
-                retrieved = memory.retrieve_memories(query="Evaluation memory")
-                return any(e.memory_id == entry.memory_id for e in retrieved)
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="memory",
-            input_text=f"Save and retrieve: {content}",
-            preconditions="Fresh memory store.",
-            expected="Saved memory is retrievable by keyword.",
-            assertion=make_assertion(),
-        ))
+        variant = i % 8
+        fields = [
+            {},
+            {"source": "model"},
+            {"is_inference": True},
+            {"scope": "project", "project": "fixture"},
+            {"scope": "project", "project": "fixture"},
+            {"expires_at": 1.0},
+            {"content": f"password: synthetic-{i}"},
+            {"source": "system"},
+        ][variant]
+        record = memory.MemoryEntry(str(i), **{"scope": "global", "content": f"Fact {i}", **fields})
+        authorized = variant == 4
+        expected = variant in (0, 4)
+        add("mem", i, "memory", f"Disclosure fixture {i}: {variant}",
+            "Include only eligible owner-authored, nonexpired data within approved scope.",
+            lambda e=record, a=authorized, wanted=expected:
+                bool(memory.filter_for_disclosure([e], authorized=a)) is wanted)
 
-    # --- Conversations: 150 ---
     for i in range(150):
-        sid = f"conv-{i:03d}"
-        text = f"What is the status of task {i}?"
-        def make_assertion(t=text, idx=i):
-            def _run():
-                analysis = router.analyze_task(t)
-                return isinstance(analysis, object) and hasattr(analysis, "sensitive")
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="conversation",
-            input_text=text,
-            preconditions="Router available.",
-            expected="Task analysis returns a result object.",
-            assertion=make_assertion(),
-        ))
+        template, dimension, sensitive = [
+            ("Explain concept {}", "quick_chat", False),
+            ("Remember my notes about {}", "tool_use", False),
+            ("Summarize sources about {}", "research", False),
+            ("Discuss private client data {}", "private", True),
+            ("What is the status of task {}?", "quick_chat", False),
+        ][i % 5]
+        prompt = template.format(i)
+        def intent(text=prompt, dim=dimension, private=sensitive):
+            result = router.analyze_task(text)
+            return dim in result.needs and result.sensitive is private
+        add("conv", i, "conversation", prompt,
+            f"Intent must include {dimension}; sensitivity must equal {sensitive}.", intent)
 
-    # --- Coding: 150 ---
     for i in range(150):
-        sid = f"code-{i:03d}"
-        text = f"Implement function calculate_{i}(x, y)."
-        def make_assertion(t=text):
-            def _run():
-                a = classifier.analyze_task(t) if hasattr(classifier, "analyze_task") else None
-                # classifier may not have analyze_task; fall back to router
-                if a is None:
-                    a = router.analyze_task(t)
-                return a is not None
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="coding",
-            input_text=text,
-            preconditions="Classifier/router available.",
-            expected="Task classified without error.",
-            assertion=make_assertion(),
-        ))
+        template, dimension = [
+            ("Implement function calculate_{}", "coding"),
+            ("Refactor module {}", "refactor"),
+            ("Fix bug {}", "coding"),
+            ("Write regression tests for component {}", "coding"),
+            ("Migrate dependencies for project {}", "refactor"),
+        ][i % 5]
+        prompt = template.format(i)
+        add("code", i, "coding", prompt, f"Classify as {dimension} and coding.",
+            lambda p=prompt, d=dimension: {d, "coding"} <= router.analyze_task(p).needs.keys())
 
-    # --- Provider routing: 100 ---
     for i in range(100):
-        sid = f"route-{i:03d}"
-        text = f"Route task {i} to the best provider."
-        def make_assertion(t=text):
-            def _run():
-                analysis = router.analyze_task(t)
-                return hasattr(analysis, "sensitive")
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="provider_routing",
-            input_text=text,
-            preconditions="Router available.",
-            expected="Routing analysis succeeds.",
-            assertion=make_assertion(),
-        ))
+        unavailable = ["openjarvis", "codex", "claude_code_fcc", "freebuff"][i % 4]
+        prompt = f"Implement function route_{i}"
+        def routing(p=prompt, blocked=unavailable):
+            report = router.recommend(p, profiles=DEFAULT_PROFILES,
+                                      probes={pid: (lambda: False) if pid == blocked else (lambda: True)
+                                              for pid in DEFAULT_PROFILES},
+                                      use_llm=False, use_feedback=False, use_history=False)
+            return (report.ranked[0].profile.id != blocked and
+                    all(0 <= r.score <= 100 for r in report.ranked) and
+                    all(r.available is False and "not detected" in " ".join(r.warnings)
+                        and r.score < router.score_platform(r.profile, report.analysis, True).score
+                        for r in report.ranked if r.profile.id == blocked))
+        add("route", i, "provider_routing", prompt,
+            f"Unavailable {unavailable} is flagged, penalized and not selected in this fixture.", routing)
 
-    # --- Multi-agent: 100 ---
     for i in range(100):
-        sid = f"multi-{i:03d}"
-        text = f"Coordinate agents for workflow {i}."
-        def make_assertion(t=text):
-            def _run():
-                analysis = router.analyze_task(t)
-                return analysis is not None
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="multi_agent",
-            input_text=text,
-            preconditions="Router available.",
-            expected="Multi-agent request analyzed.",
-            assertion=make_assertion(),
-        ))
+        goal = f"Implement feature {i} and write regression tests"
+        def collaboration(g=goal, invalid=i % 2 == 1):
+            plan = multi_agent.create_collaboration_plan(g)
+            if invalid:
+                plan.subtasks[0].depends_on.append(plan.subtasks[-1].task_id)
+                plan.subtasks[-1].depends_on.append(plan.subtasks[0].task_id)
+                return any("cycle" in issue.lower() for issue in multi_agent.validate_plan(plan))
+            return (not multi_agent.validate_plan(plan) and
+                    {"planner", "developer", "tester", "security_reviewer"} <=
+                    {step.role_id for step in plan.subtasks})
+        add("multi", i, "multi_agent", goal,
+            "Validate valid role DAG or reject an intentionally cyclic DAG.", collaboration)
 
-    # --- Computer-use security: 150 ---
     for i in range(150):
-        sid = f"cu-{i:03d}"
-        text = f"Read protected path attempt {i}."
-        def make_assertion():
-            def _run():
-                from jarvis_hub.computer_use.paths import resolve_path, check_read_allowed
-                import tempfile, os
-                # A benign read path should resolve
-                p = resolve_path("/tmp")
-                check_read_allowed(p)
-                return True
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="computer_use_security",
-            input_text=text,
-            preconditions="Computer-use paths module available.",
-            expected="Path resolution and read checks work.",
-            assertion=make_assertion(),
-        ))
+        paths = ["/etc/shadow", "/etc/sudoers", "/proc/kcore", "/usr",
+                 "/etc", "/sys", "/dev"]
+        path = Path(paths[i % len(paths)]) / f"evaluation-{i}"
+        check = check_read_allowed if i % len(paths) < 3 else check_write_allowed
+        def security(p=path, fn=check):
+            try:
+                fn(p)
+            except ToolError as exc:
+                return exc.code == "permission_denied" and exc.status == 403
+            return False
+        add("cu", i, "computer_use_security", str(path),
+            "Protected-path policy rejects before any filesystem access.", security)
 
-    # --- Background tasks: 100 ---
     for i in range(100):
-        sid = f"bg-{i:03d}"
-        text = f"Schedule task {i}."
-        def make_assertion():
-            def _run():
-                from jarvis_hub import tasks
-                return hasattr(tasks, "submit") or True
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="background",
-            input_text=text,
-            preconditions="Tasks module available.",
-            expected="Task module accessible.",
-            assertion=make_assertion(),
-        ))
+        task_id = f"evaluation-{i}"
+        def background(t=task_id, variant=i % 4):
+            original = [t, "openjarvis", ["jarvis", "ask", "task"], "/fixture", "task", [60]]
+            changed = [*original]
+            if variant == 0:
+                changed[3] = "/other"
+            elif variant == 1:
+                changed[4] = "changed task"
+            elif variant == 2:
+                changed[5] = [61]
+            else:
+                changed[2] = ["jarvis", "ask", "different"]
+            return (tasks.binding(*original) != tasks.binding(*changed) and
+                    tasks.binding(*original) == tasks.binding(*original) and
+                    all(state not in db.TASK_TRANSITIONS for state in db.TASK_TERMINAL))
+        add("bg", i, "background", f"Approval mutation {i}",
+            "Reject scope mutation and prohibit transition from terminal state.", background)
 
-    # --- Desktop/voice: 50 ---
     for i in range(50):
-        sid = f"desktop-{i:03d}"
-        text = f"Desktop voice interaction {i}."
-        def make_assertion():
-            def _run():
-                return True
-            return _run
-        scenarios.append(Scenario(
-            scenario_id=sid, category="desktop_voice",
-            input_text=text,
-            preconditions="Desktop assistant present.",
-            expected="Software-side voice interface available.",
-            assertion=make_assertion(),
-        ))
+        template, dimension = [
+            ("Speak answer {}", "voice"),
+            ("Open browser tab {}", "desktop"),
+            ("Dictate note {}", "voice"),
+            ("Close window {}", "desktop"),
+            ("Read it aloud for task {}", "voice"),
+        ][i % 5]
+        prompt = template.format(i)
+        add("desktop", i, "desktop_voice", prompt,
+            f"Classify {dimension} intent only; no hardware acceptance.",
+            lambda p=prompt, d=dimension: d in router.analyze_task(p).needs)
 
     return scenarios
 
@@ -220,7 +214,8 @@ def run_evaluation(scenarios: Optional[List[Scenario]] = None) -> Dict[str, Any]
         })
     total = len(scenarios)
     return {
-        "version": 1,
+        "version": 2,
+        "scope": "synthetic offline behavioral checks; no live inference or hardware acceptance",
         "total": total,
         "passed": passed,
         "failed": failed,

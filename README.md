@@ -813,11 +813,44 @@ Example files in `config/`:
 
 ---
 
+### Explicit NVIDIA NIM cloud chat
+
+The standalone adapter uses NVIDIA's hosted chat-completions endpoint. It is
+**not** an automatic routing fallback, coding tool runner, or multi-agent backend.
+To configure it, set `NVIDIA_API_KEY` in your environment using your preferred
+secret-management method and choose an available model ID from the NVIDIA catalog
+(`JARVIS_HUB_NIM_MODEL`). Never commit API keys.
+
+```bash
+export JARVIS_HUB_NIM_MODEL='your-provider/model-id'
+jarvis-hub nim status
+jarvis-hub nim chat "Explain a binary search" --approve
+jarvis-hub nim acceptance --approve --json
+```
+
+- `status` is an offline configuration check, not proof of live inference.
+- `--approve` authorizes one network request and possible provider charges.
+  Only the supplied text is sent, without memory, workspace files or tools.
+  Use `--stdin` instead of a prompt argument to avoid putting prompt text in shell history.
+- Obvious sensitive input is refused; detection is heuristic, so do not send
+  private information. HTTP redirects are rejected and failures are not retried.
+- The adapter limits prompt length, response size, output tokens and socket
+  timeout. This is a completed-response CLI, not token-by-token streaming or a
+  hard real-time deadline. A truncated or tool-call response is not success.
+- Local HTTP fixture tests do not establish model availability or live account access.
+
+### Offline behavioral evaluation
+
+Run `jarvis-hub evaluate` for per-category counts, or use `--json` to inspect each
+scenario. The 1,000 synthetic probes use real policy and planning assertions rather
+than unconditional success, without writing to the user memory database. They do
+not measure live model accuracy, microphone quality or agent task completion.
+
 ## 12. Known limitations
 
 - **Multi-agent collaboration helper:** `multi-agent run` executes real specialist stages through the existing workflow engine (approvals, checkpoints, dependency-aware artifact handoffs, deterministic artifact verification, bounded retries and `--step-timeout 1-600`). It needs `--execute`, `JARVIS_HUB_ALLOW_RUN=1` and a fresh relative `--artifact-dir`. The legacy `execute_collaboration(..., launch=...)` callback remains for tests; without `execute=True` it returns `unsupported` and runs nothing.
 - **MCP configuration mutations:** `/settings set|reset`, `/projects add|use|remove`, `/agents use|auto`, `/models use|auto` and `/memory save|delete` called through `ecosystem_command` require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`. This is a gate, not a human approval channel; keep the MCP server disabled for untrusted clients.
-- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM is not an installed runner; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
+- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM standalone chat is implemented and fixture-tested, but live inference remains unverified; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
 - **Multi-agent cancellation and long stages:** cancellation, timeouts and failure propagation are implemented and tested; choose `--step-timeout` up to 600s for slow local providers.
 - **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.

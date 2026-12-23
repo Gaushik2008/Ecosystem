@@ -368,7 +368,7 @@ class LocalApi:
         canonical = {
             **scope,
             "stdin": plan.stdin,
-            "env": sorted([list(item) for item in plan.env_extra.items()]),
+            "private_configuration": plan.private_binding(),
             "version": 1,
         }
         digest = hashlib.sha256(

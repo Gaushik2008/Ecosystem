@@ -86,7 +86,8 @@ def test_run_plan_missing_binary_and_bad_cwd(tmp_path):
 
 
 def test_run_plan_executes_and_captures_output(tmp_path):
-    plan = build_plan("openjarvis", "hi")
+    # Isolated providers must be planned for the same workspace they execute in.
+    plan = build_plan("openjarvis", "hi", str(tmp_path))
     plan.argv = ["python3", "-c", "print('hello')"]
     res = run_plan(plan, cwd=str(tmp_path))
     assert res.ok and res.output.strip() == "hello"
