@@ -199,8 +199,6 @@ else if(q.includes('help'))say('Try: task, agent, project, hack or intern follow
 else say('I do not know that command yet. Say help for the list.')}
 $('#f').onsubmit=e=>{e.preventDefault();run($('#in').value);$('#in').value=''};
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>run(b.textContent));
-/* parallax tilt */
-if(!calm)document.querySelectorAll('.col .p').forEach(p=>{p.onpointermove=e=>{const r=p.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;p.style.transform=`rotateY(${x*9}deg) rotateX(${-y*9}deg) translateZ(8px)`};p.onpointerleave=()=>p.style.transform=''});
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='/'){e.preventDefault();$('#in').focus()}const k=Object.keys(TABS)[e.key-1];if(k)go(k)});
 /* scene */
 let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});

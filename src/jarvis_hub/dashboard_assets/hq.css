@@ -229,3 +229,5 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 
 .col .p:nth-child(2){animation-delay:.12s}.col .p:nth-child(3){animation-delay:.24s}#timer{font-size:18px;color:var(--c)}
 .back{color:var(--c);margin-left:auto;text-decoration:none}
+
+.app .col .p,.app .col .p:hover{transform:none;translate:none;border-color:#1c222d;box-shadow:none}
