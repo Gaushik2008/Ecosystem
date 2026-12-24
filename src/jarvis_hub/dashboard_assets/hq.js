@@ -131,40 +131,37 @@ detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=
 const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say(`Loaded ${G.ext.nodes.length} of ${G.ext.total} nodes.`)}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
 const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
-const bar=line(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}),btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()));bar.classList.add('gbar');
+const bar=line(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}),btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()),btn('Hide panel',()=>g.classList.add('solo')));bar.classList.add('gbar');
 side.append(bar,file,search,detail);
 if(G.src==='work')Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name])=>{const a=items.filter(i=>i.k===k),pc=a.length?Math.round(a.reduce((s,i)=>s+(closed(i)?1:i.st/(ST[k].length-1)),0)/a.length*100):0,tr=el('div',null,'track'),f=el('i');f.style.width=pc+'%';tr.append(f);side.append(line(el('span',name),el('small',pc+'%')),tr)});
 if(G.src==='sample')side.append(el('small',`Sample data: ${N.length} nodes, ${E.length} links. None of it is your own.`));
 side.append(el('small','Drag to rotate. Scroll or pinch to fly in and through. Shift-drag to slide.'),el('small',G.src==='sample'?'Switch to My work to see your own entries.':G.src==='work'?'The ring on a node shows its progress. Red means overdue. Add #tags to names to connect items.':'Made by Graphify: run /graphify . in your project, then import graphify-out/graph.json.'));
 const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph');g.append(wrap,side);bd.replaceChildren(g);pick(map.get(G.sel));
-let alpha=1,drag=null,hover=null;
-const extent=()=>Math.max(120,...N.map(n=>Math.hypot(n.s.x,n.s.y,n.s.z)));
-const home=()=>{const w=cv.clientWidth||800,h=cv.clientHeight||500,f=Math.min(w,h)*1.1,span=a=>{const v=N.map(n=>n.s[a]);return[Math.min(...v),Math.max(...v)]},X=span('x'),Y=span('y');return{yaw:0,pitch:-.08,dist:Math.max(200,(X[1]-X[0])/2*f/(w/2-50),(Y[1]-Y[0])/2*f/(h/2-50))*1.08,x:(X[0]+X[1])/2,y:(Y[0]+Y[1])/2,z:0}};
+const RS=300,shell=N.slice(1);
+shell.forEach((n,i)=>{const y=1-2*(i+.5)/shell.length,q=Math.sqrt(1-y*y),a=i*2.39996;Object.assign(n.s,{x:Math.cos(a)*q*RS,y:y*RS,z:Math.sin(a)*q*RS})});Object.assign(N[0].s,{x:0,y:0,z:0});
+const web=[],seen=new Set();shell.forEach((a,i)=>shell.map((b,j)=>[j,Math.hypot(a.s.x-b.s.x,a.s.y-b.s.y,a.s.z-b.s.z)]).filter(p=>p[0]!==i).sort((p,q)=>p[1]-q[1]).slice(0,6).forEach(([j])=>{const k=Math.min(i,j)+'-'+Math.max(i,j);if(!seen.has(k)){seen.add(k);web.push([a,shell[j]])}}));
+let hover=null;
+const extent=()=>RS;
+const home=()=>({yaw:G.cam?G.cam.yaw:0,pitch:-.18,dist:RS*2.7,x:0,y:0,z:0});
 function fitView(){goal=home();spin=!calm}
-function flyTo(n){spin=false;goal={...G.cam,x:n.s.x,y:n.s.y,z:n.s.z,dist:200}}
+function flyTo(n){spin=false;const{x,y,z}=n.s;goal={yaw:Math.atan2(-x,-z),pitch:Math.atan2(-y,Math.hypot(x,z)),dist:RS*2.3,x:0,y:0,z:0}}
 let goal=null,spin=!calm&&!G.cam;
-function step(){const C=110,cells=new Map(),key=n=>[Math.floor(n.s.x/C),Math.floor(n.s.y/C),Math.floor(n.s.z/C)];
-for(const n of N){const k=key(n).join();(cells.get(k)||cells.set(k,[]).get(k)).push(n)}
-const rep=(N.length<60?3200:1100)*alpha,AX=['x','y','z'],V=['vx','vy','vz'];
-for(const n of N){const[cx,cy,cz]=key(n);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let l=-1;l<2;l++)for(const m of cells.get((cx+i)+','+(cy+j)+','+(cz+l))||[]){if(m===n)continue;const dx=n.s.x-m.s.x||.1,dy=n.s.y-m.s.y||.1,dz=n.s.z-m.s.z||.1,d2=Math.max(80,dx*dx+dy*dy+dz*dz),f=rep/d2/Math.sqrt(d2);n.s.vx+=dx*f;n.s.vy+=dy*f;n.s.vz+=dz*f}
-for(let a=0;a<3;a++)n.s[V[a]]-=n.s[AX[a]]*[.0007,.009,.008][a]*alpha}
-for(const[a,b]of E){const dx=b.s.x-a.s.x,dy=b.s.y-a.s.y,dz=b.s.z-a.s.z,d=Math.hypot(dx,dy,dz)||1,f=(d-(N.length<60?130:70))/d*.02*alpha/Math.sqrt(Math.min(a.nb.length,b.nb.length));a.s.vx+=dx*f;a.s.vy+=dy*f;a.s.vz+=dz*f;b.s.vx-=dx*f;b.s.vy-=dy*f;b.s.vz-=dz*f}
-for(const n of N)for(let a=0;a<3;a++)n.s[AX[a]]+=n.s[V[a]]*=.82;alpha=Math.max(.01,alpha*.985)}
-for(let i=0;i<(calm?200:N.length<400?120:40);i++)step();
 if(!G.cam)G.cam=home();
 const NEAR=12;
 function view(p){const c=G.cam,x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,cy=Math.cos(c.yaw),sy=Math.sin(c.yaw),cp=Math.cos(c.pitch),sp=Math.sin(c.pitch),X=x*cy-z*sy,Z=x*sy+z*cy;return[X,y*cp-Z*sp,y*sp+Z*cp+c.dist]}
 let W=0,H=0;const F=()=>Math.min(W,H)*1.1,proj=v=>[W/2+v[0]*F()/v[2],H/2+v[1]*F()/v[2]];
-function draw(ms){if(run!==G.run||tab!=='graph'||!cv.isConnected)return;if(!calm&&alpha>.011)step();const[x,w,h]=fit(cv);W=w;H=h;
-const c=G.cam;if(goal){let far=0;for(const k in goal){const d=goal[k]-c[k];c[k]+=calm?d:d*.12;far+=Math.abs(d)}if(far<1)goal=null}else if(spin){const k=c.dist;c.yaw=Math.sin(ms/4000)*.14;Object.assign(c,home(),{yaw:c.yaw,dist:k+(home().dist-k)*.05})}
-const depth=extent()*1.6;for(const n of N){n.v=view(n.s);n.on=n.v[2]>NEAR;if(n.on){[n.X,n.Y]=proj(n.v);n.R=Math.min(40,n.r*F()/n.v[2]*.9);n.fade=Math.max(.3,Math.min(1,1.05-(n.v[2]-Math.max(0,c.dist))/depth*.8))*Math.min(1,(n.v[2]-NEAR)/60)}}
+function draw(ms){if(run!==G.run||tab!=='graph'||!cv.isConnected)return;const[x,w,h]=fit(cv);W=w;H=h;
+const c=G.cam;if(goal){let far=0;for(const k in goal){const d=goal[k]-c[k];c[k]+=calm?d:d*.12;far+=Math.abs(d)}if(far<1)goal=null}else if(spin)c.yaw+=.0025;
+const depth=extent()*1.6;for(const n of N){n.v=view(n.s);n.on=n.v[2]>NEAR;if(n.on){[n.X,n.Y]=proj(n.v);n.R=Math.min(40,n.r*F()/n.v[2]*1.2);n.fade=Math.max(.3,Math.min(1,1.05-(n.v[2]-Math.max(0,c.dist))/depth*.8))*Math.min(1,(n.v[2]-NEAR)/60)}}
 const focus=hover||map.get(G.sel),near=focus&&new Set([focus,...focus.nb.map(a=>a[0])]);
-x.lineWidth=1;for(const[a,b]of E){if(!a.on&&!b.on)continue;let A=a.v,B=b.v;if(!a.on||!b.on){const[o,i]=a.on?[b.v,a.v]:[a.v,b.v],t=(NEAR-o[2])/(i[2]-o[2]),cut=[0,1,2].map(q=>o[q]+(i[q]-o[q])*t);A=a.on?a.v:cut;B=b.on?b.v:cut}
-const p=proj(A),q=proj(B),on=focus&&(a===focus||b===focus);x.globalAlpha=focus?(on?.9:.04):.3*Math.min(a.on?a.fade:.3,b.on?b.fade:.3)+.03;x.strokeStyle=on?'#8fd0ff':a.c;x.beginPath();x.moveTo(...p);x.lineTo(...q);x.stroke();if(on&&!calm){const t=ms/1200%1;x.fillStyle='#fff';x.fillRect(p[0]+(q[0]-p[0])*t-1.5,p[1]+(q[1]-p[1])*t-1.5,3,3)}}
+x.lineWidth=1;const glow=x.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.min(w,h)*.52);glow.addColorStop(0,'rgba(31,140,255,.03)');glow.addColorStop(.8,'rgba(31,168,255,.14)');glow.addColorStop(1,'rgba(31,168,255,0)');x.globalAlpha=1;x.fillStyle=glow;x.fillRect(0,0,w,h);
+x.strokeStyle='#3fbfff';for(const[a,b]of web){if(!a.on||!b.on)continue;x.globalAlpha=(focus?.35:.65)*Math.min(a.fade,b.fade)**2;x.beginPath();x.moveTo(a.X,a.Y);x.lineTo(b.X,b.Y);x.stroke()}
+for(const[a,b]of E){if(!a.on&&!b.on)continue;let A=a.v,B=b.v;if(!a.on||!b.on){const[o,i]=a.on?[b.v,a.v]:[a.v,b.v],t=(NEAR-o[2])/(i[2]-o[2]),cut=[0,1,2].map(q=>o[q]+(i[q]-o[q])*t);A=a.on?a.v:cut;B=b.on?b.v:cut}
+const p=proj(A),q=proj(B),on=focus&&(a===focus||b===focus);x.globalAlpha=focus?(on?.9:0):.05;x.strokeStyle=on?'#8fd0ff':a.c;x.beginPath();x.moveTo(...p);x.lineTo(...q);x.stroke();if(on&&!calm){const t=ms/1200%1;x.fillStyle='#fff';x.fillRect(p[0]+(q[0]-p[0])*t-1.5,p[1]+(q[1]-p[1])*t-1.5,3,3)}}
 const order=N.filter(n=>n.on&&n.X>-60&&n.X<w+60&&n.Y>-60&&n.Y<h+60).sort((a,b)=>b.v[2]-a.v[2]);
 for(const n of order){const{X,Y,R:r}=n;x.globalAlpha=n.fade*(near&&!near.has(n)?.18:1);x.fillStyle=n.late?'#ff5c7a':n.c;x.beginPath();x.arc(X,Y,r,0,TAU);x.fill();
 if(n.p!=null){x.lineWidth=2;x.strokeStyle='rgba(255,255,255,.18)';x.beginPath();x.arc(X,Y,r+4,0,TAU);x.stroke();x.strokeStyle='#fff';x.beginPath();x.arc(X,Y,r+4,-TAU/4,-TAU/4+TAU*n.p);x.stroke();x.lineWidth=1}
-if(n===focus||near?.has(n)&&near.size<25||G.src==='work'&&(N.length<40||r>7)||r>13||n.hub){x.fillStyle='#dcecff';x.font="12px 'Manrope',sans-serif";x.textAlign='center';x.fillText(n.label.length>28?n.label.slice(0,27)+'…':n.label,X,Y+r+15)}}
+if(n===focus||near?.has(n)&&near.size<25||G.src==='work'&&(N.length<40||r>7)||r>13||n.hub&&n.v[2]<c.dist){x.fillStyle='#dcecff';x.font="12px 'Manrope',sans-serif";x.textAlign='center';x.fillText(n.label.length>28?n.label.slice(0,27)+'…':n.label,X,Y+r+15)}}
 requestAnimationFrame(draw)}
 const at=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null;for(const n of N)if(n.on&&Math.hypot(n.X-mx,n.Y-my)<n.R+8&&(!best||n.v[2]<best.v[2]))best=n;return best};
 const fly=d=>{spin=false;goal=null;const e=extent();G.cam.dist=Math.max(-e*1.5,Math.min(e*6,G.cam.dist-d))};
@@ -177,7 +174,7 @@ if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)f
 cv.onpointerup=e=>{if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
 cv.onwheel=e=>{e.preventDefault();fly(-Math.sign(e.deltaY)*speed())};
 cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed())}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
-const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom);
+const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom);const show=btn('Show panel',()=>g.classList.remove('solo'));show.className='show';wrap.append(show);
 requestAnimationFrame(draw)}
 function go(k){tab=k;render()}
 addEventListener('storage',e=>{if(e.key===KEY){try{const a=JSON.parse(e.newValue);if(valid(a)){items=a;render()}}catch{}}});

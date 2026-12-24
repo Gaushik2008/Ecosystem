@@ -231,3 +231,13 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 .back{color:var(--c);margin-left:auto;text-decoration:none}
 
 .app .col .p,.app .col .p:hover{transform:none;translate:none;border-color:#1c222d;box-shadow:none}
+
+.app .board .graph{display:block;position:relative;height:100%;min-height:520px}
+.app .graph .gwrap{position:absolute;inset:0;height:auto;min-height:0}
+.app .graph .gside{position:absolute;top:12px;right:12px;width:280px;max-height:calc(100% - 76px);z-index:1;background:rgba(9,13,22,.9)}
+.app .graph.solo .gside{display:none}
+.app .graph .show{display:none;position:absolute;left:12px;bottom:12px}.app .graph.solo .show{display:block}
+@media(max-width:920px){
+ .app .board .graph{height:auto;min-height:0}.app .graph .gwrap{position:relative;height:70vh}
+ .app .graph .gside{position:static;width:auto;max-height:none;margin-top:12px}.app .graph.solo .gside{display:none}
+}
