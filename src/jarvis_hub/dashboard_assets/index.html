@@ -6,12 +6,13 @@
 <title>Jarvis | Ecosystem</title>
 <link rel="stylesheet" href="/style.css">
 <script defer src="/app.js"></script>
+<script defer src="/hud.js"></script>
 </head>
 <body>
 <div id="app" class="shell">
-  <aside class="sidebar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">J</span><div><strong>Jarvis</strong><small>Ecosystem</small></div></div>
-    <button id="new-session" class="primary">+ New conversation</button>
+  <header class="hud"><strong>JARVIS</strong>
+  <div class="status"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="disconnect" class="quiet">Disconnect</button></div>
+  </header>
     <nav aria-label="Main navigation">
       <button data-view="conversation" aria-current="page">Conversation</button>
       <button data-view="tasks">Tasks &amp; workflows</button>
@@ -20,9 +21,11 @@
       <button data-view="projects">Projects</button>
       <button data-view="memory">Memory</button>
       <button data-view="models">Models</button>
+      <a href="/hq">Tracker</a>
     </nav>
+  <aside class="sidebar">
+    <button id="new-session" class="primary">+ New conversation</button>
     <div class="history"><h2>Conversations</h2><input id="search" type="search" placeholder="Find a conversation" aria-label="Filter conversation titles or IDs"><div id="sessions"></div></div>
-    <div class="sidebar-bottom"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="disconnect" class="quiet">Disconnect</button></div>
   </aside>
   <main class="main">
     <header class="topbar"><div><small>Personal workspace</small><h1 id="view-title">Conversation</h1></div><button id="refresh" class="secondary">Refresh</button></header>

@@ -1,0 +1,248 @@
+const $=s=>document.querySelector(s),R=Math.random,TAU=Math.PI*2,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const col=()=>getComputedStyle(document.body).getPropertyValue('--c').trim(),col2=()=>getComputedStyle(document.body).getPropertyValue('--c2').trim();
+function fit(c){const d=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=w*d;c.height=h*d}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return[x,w,h]}
+['radar','wave'].forEach(i=>{const c=$('#'+i);c.style.height=c.getAttribute('height')+'px'});
+function log(m){const p=document.createElement('p'),b=document.createElement('b');b.textContent=new Date().toTimeString().slice(0,8)+' ';p.append(b,m);$('#log').append(p);$('#log').scrollTop=1e6;while($('#log').children.length>40)$('#log').firstChild.remove()}
+let typing,energy=0;
+function say(t){clearInterval(typing);let i=0;$('#say').textContent='';energy=1;typing=setInterval(()=>{$('#say').textContent=t.slice(0,++i);energy=Math.max(energy,.6);if(i>=t.length)clearInterval(typing)},22)}
+const TABS={hq:'Home',dash:'Dashboard',graph:'Graph',planner:'Planner',agent:'Agents',project:'Projects',hack:'Hackathons',intern:'Internships'};
+const ST={planner:['To do','Done'],agent:['Idea','Building','Testing','Live'],project:['Idea','Building','Paused','Shipped'],hack:['Watching','Registered','Building','Submitted','Finished'],intern:['Wishlist','Applied','Test','Interview','Offer','Closed']};
+const KEY='halcyon-hq-v1';let tab='hq',items=[];
+const uid=()=>Date.now().toString(36)+R().toString(36).slice(2,6);
+const item=(k,t,d='',st=0)=>({id:uid(),k,t,d,st});
+function seed(){return[item('agent','ResearchAgent'),item('project','BriefReady'),item('project','AdaptiveLearn AI'),item('project','CampaignIQ'),item('project','Orbit 27'),item('project','M.I.L.O'),item('hack','Titan Watch Face Design Challenge 2026'),item('planner','Set real statuses and deadlines in JARVIS')]}
+function valid(a){return Array.isArray(a)&&a.every(i=>i&&ST[i.k]&&typeof i.t==='string'&&typeof i.id==='string'&&typeof i.d==='string'&&Number.isInteger(i.st)&&ST[i.k][i.st])}
+try{const a=JSON.parse(localStorage.getItem(KEY));items=valid(a)?a:seed();items.forEach(i=>i.t=i.t.replace('in HALCYON','in JARVIS'))}catch{items=seed()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch{say('I could not save here. Use copy backup.')}}
+const iso=(d=new Date())=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const days=d=>Math.round((Date.parse(d)-Date.parse(iso()))/864e5);
+const closed=i=>(i.k==='planner'&&i.st===1)||(i.k==='agent'&&i.st===3)||(i.k==='project'&&i.st===3)||(i.k==='hack'&&i.st>=3)||(i.k==='intern'&&i.st>=4);
+const upcoming=()=>items.filter(i=>i.d&&!closed(i)).sort((a,b)=>a.d.localeCompare(b.d));
+const when=d=>{const n=days(d);return n<0?`${-n}d late`:n===0?'today':n===1?'tomorrow':`in ${n}d`};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(t,f)=>{const b=el('button',t);b.type='button';b.onclick=f;return b};
+function vitals(){const by=k=>items.filter(i=>i.k===k),pl=by('planner').filter(i=>!i.d||i.d<=iso());
+const m=[['Tasks done',pl.filter(closed).length,pl.length],['Builds shipped',[...by('agent'),...by('project')].filter(closed).length,by('agent').length+by('project').length],['Hacks submitted',by('hack').filter(closed).length,by('hack').length],['Applied',by('intern').filter(i=>i.st>0).length,by('intern').length]];
+$('#meters').replaceChildren(...m.map(([n,a,b])=>{const d=el('div',null,'m'),h=el('div'),tr=el('div',null,'track'),f=el('i');h.append(el('span',n),el('span',a+'/'+b));f.style.width=(b?a/b*100:0)+'%';tr.append(f);d.append(h,tr);return d}));
+const u=upcoming();$('#due').replaceChildren(...(u.length?u.slice(0,5).map(i=>{const p=el('p');p.append(el('span',i.t),el('small',when(i.d)));return p}):[el('p','Add a date to any entry and it shows up here.')]));
+$('#contacts').textContent=u.filter(i=>days(i.d)<=30).length+' due or overdue'}
+function add(k,t,d){items.push(item(k,t,d));save();log('added '+t);render()}
+function row(i){const r=el('div',null,'row'+(closed(i)?' done':'')),name=el('span',i.t);
+const info=el('small',(tab==='planner'&&i.k!=='planner'?TABS[i.k]+' · ':''),i.d&&!closed(i)&&days(i.d)<0?'late':'');if(i.d)info.textContent+=when(i.d);
+const sel=el('select');sel.setAttribute('aria-label','Status of '+i.t);ST[i.k].forEach((v,n)=>sel.add(new Option(v,n)));sel.value=i.st;sel.onchange=()=>{i.st=+sel.value;save();render();energy=1;waves.push(0)};
+const date=el('input');date.type='date';date.value=i.d;date.setAttribute('aria-label','Date for '+i.t);date.onchange=()=>{i.d=date.value;save();render()};
+const del=btn('✕',()=>{const at=items.indexOf(i);items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='UNDO DELETE: '+i.t;clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}});del.setAttribute('aria-label','Delete '+i.t);
+if(i.k==='planner'){const c=check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),()=>{i.st=i.st?0:1;save();render()});r.classList.add('task');r.append(c)}
+r.append(name,info,date,sel,del);return r}
+function render(){vitals();
+$('#nav').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const q=items.filter(i=>!closed(i)&&(k==='planner'?i.d&&days(i.d)<=0:i.k===k)).length,b=btn(v,()=>go(k));if(q)b.append(el('em',q));b.setAttribute('aria-current',k===tab);return b}));
+const hq=tab==='hq';$('.app').classList.toggle('wide',!hq);$('.app').dataset.tab=tab;$('.core').hidden=!hq;const bd=$('#board');bd.hidden=hq;if(hq)return;
+if(tab==='dash'){renderDash(bd);return}
+if(tab==='graph'){renderGraph(bd);return}
+const f=el('form',null,'add'),n=el('input'),d=el('input'),go_=el('button','Add');n.type='text';n.required=true;n.placeholder=tab==='planner'?'New task':'New entry';n.setAttribute('aria-label','Name');d.type='date';d.setAttribute('aria-label','Date');if(tab==='planner')d.value=iso();go_.type='submit';f.append(n,d,go_);
+f.onsubmit=e=>{e.preventDefault();if(n.value.trim()){add(tab,n.value.trim(),d.value);$('#board .add input[type=text]').focus()}};
+bd.replaceChildren(el('h2',TABS[tab]),f);
+const list=(title,a)=>{if(!a.length)return;bd.append(el('h2',title),...a.map(row))};
+const by=(a,b)=>closed(a)-closed(b)||(a.d||'9999').localeCompare(b.d||'9999');
+if(tab==='planner'){const t=iso(),all=items.slice().sort(by);
+list('OVERDUE',all.filter(i=>i.d&&i.d<t&&!closed(i)));list('TODAY',all.filter(i=>i.d===t));list('NEXT 7 DAYS',all.filter(i=>i.d&&days(i.d)>0&&days(i.d)<=7));list('LATER',all.filter(i=>i.d&&days(i.d)>7));list('NO DATE',all.filter(i=>!i.d&&i.k==='planner'))}
+else{const a=items.filter(i=>i.k===tab).sort(by);a.length?bd.append(...a.map(row)):bd.append(el('p','Nothing here yet. Add your first entry.'))}
+if(tab==='planner'){const tools=el('div',null,'tools'),box=el('textarea');box.hidden=true;box.setAttribute('aria-label','Backup text');
+tools.append(btn('Copy backup',()=>{box.hidden=false;box.value=JSON.stringify({items,dash:D});box.select();navigator.clipboard?.writeText(box.value).then(()=>say('Backup copied.'),()=>say('Copy the selected text.'))}),
+btn('Restore',()=>{if(box.hidden||!box.value.trim()){box.hidden=false;box.value='';say('Paste your backup, then press restore again.');return}try{const j=JSON.parse(box.value),a=Array.isArray(j)?j:j.items;if(!valid(a)||(j.dash&&!dvalid(j.dash)))throw 0;items=a;if(j.dash){D=j.dash;localStorage.setItem(DKEY,JSON.stringify(D))}save();render();say('Backup restored.')}catch{say('That is not a valid backup.')}}));
+bd.append(tools,box)}}
+const DKEY='jarvis-dash-v1';
+const blank=()=>({top:{},water:{},sleep:{},focus:{},mood:{},energy:{},line:{},pages:{},book:'',goal:'',wheel:[5,5,5,5,5,5],habits:['Code for 1 hour','Solve a DSA problem','Move for 30 minutes','Plan tomorrow'].map(n=>({n,days:{}}))});
+const obj=o=>o&&typeof o==='object'&&!Array.isArray(o);
+function dvalid(d){return obj(d)&&['top','water','sleep','focus','mood','energy','line','pages'].every(k=>obj(d[k]))&&Object.values(d.top).every(a=>Array.isArray(a)&&a.every(x=>obj(x)&&typeof x.t==='string'))&&typeof d.book==='string'&&typeof d.goal==='string'&&Array.isArray(d.wheel)&&d.wheel.length===6&&d.wheel.every(n=>n>=1&&n<=10)&&Array.isArray(d.habits)&&d.habits.every(h=>obj(h)&&typeof h.n==='string'&&obj(h.days))}
+let D=blank();try{const d=JSON.parse(localStorage.getItem(DKEY));if(dvalid(d))D=d}catch{}
+function dsave(){try{localStorage.setItem(DKEY,JSON.stringify(D))}catch{say('I could not save here. Use copy backup.')}render()}
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const streak=h=>{let n=h.days[ago(0)]?0:1,c=0;while(h.days[ago(n)]){c++;n++}return c};
+const WD=['sun','mon','tue','wed','thu','fri','sat'];
+function parseLine(line){let t=line.trim(),d=iso();const m=t.match(/(?:^|\s)(today|tomorrow|sun|mon|tue|wed|thu|fri|sat|\d{4}-\d\d-\d\d)(?=\s|$)/i);
+if(m){const w=m[1].toLowerCase(),x=new Date();if(w==='tomorrow'){x.setDate(x.getDate()+1);d=iso(x)}else if(WD.includes(w)){x.setDate(x.getDate()+(WD.indexOf(w)-x.getDay()+7)%7);d=iso(x)}else if(w!=='today')d=w;t=(t.slice(0,m.index)+t.slice(m.index+m[0].length)).trim()}
+return[t||line.trim(),d]}
+function card(title,cls,...kids){const c=el('div',null,'card '+(cls||''));c.append(el('h2',title),...kids);return c}
+function field(value,ph,done,type='text'){const i=el('input');i.type=type;i.value=value;i.placeholder=ph;i.setAttribute('aria-label',ph);i.onchange=()=>done(i.value);return i}
+function line(...kids){const d=el('div',null,'ln');d.append(...kids);return d}
+function check(on,label,f){const b=btn(on?'✓':'',f);b.className='ck';b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',label);return b}
+function bars(map,max,unit){const w=el('div',null,'bars');for(let n=6;n>=0;n--){const k=ago(n),v=+map[k]||0,c=el('div'),f=el('i');f.style.height=Math.min(100,v/max*100)+'%';c.title=k+': '+v+unit;c.append(f,el('small',WD[new Date(k+'T12:00').getDay()][0].toUpperCase()));w.append(c)}return w}
+function stepper(map,step,max,unit,goal){const t=iso(),v=+map[t]||0,set=n=>{map[t]=Math.max(0,Math.min(max,n));energy=1;dsave()};
+return line(el('b',v+unit,'big'),el('small','/ '+goal+unit),btn('−',()=>set(v-step)),btn('+',()=>set(v+step)))}
+function wheel(){const names=['BODY','MIND','SKILLS','CAREER','PEOPLE','FUN'],c=el('canvas');c.className='w';c.style.height='190px';
+const draw=()=>{if(!c.clientWidth)return;const[x,w,h]=fit(c),r=h/2-22,pt=(i,k)=>[w/2+Math.cos(i*TAU/6-TAU/4)*r*k,h/2+Math.sin(i*TAU/6-TAU/4)*r*k],poly=k=>{x.beginPath();names.forEach((_,i)=>x[i?'lineTo':'moveTo'](...pt(i,k(i))));x.closePath()};
+x.strokeStyle=col();x.globalAlpha=.25;[.33,.66,1].forEach(k=>{poly(()=>k);x.stroke()});x.globalAlpha=.35;x.fillStyle=col();poly(i=>D.wheel[i]/10);x.fill();x.globalAlpha=1;x.stroke();x.fillStyle='#cfe8ff';x.font="10px 'JetBrains Mono',monospace";x.textAlign='center';x.textBaseline='middle';names.forEach((n,i)=>x.fillText(n,...pt(i,1.2)))};
+requestAnimationFrame(draw);
+return[c,...names.map((n,i)=>{const s=field(D.wheel[i],n+' score',v=>{D.wheel[i]=+v;dsave()},'range');s.min=1;s.max=10;s.value=D.wheel[i];s.oninput=()=>{D.wheel[i]=+s.value;draw()};return line(el('small',n),s)})]}
+function renderDash(bd){const top=bd.scrollTop,t=iso(),now=new Date(),tasks=items.filter(i=>i.k==='planner'&&(i.d===t||(i.d&&i.d<t&&!i.st))),tp=D.top[t]||[];
+const total=tasks.length+D.habits.length,done=tasks.filter(i=>i.st).length+D.habits.filter(h=>h.days[t]).length,pct=total?Math.round(done/total*100):0;
+const ring=el('div',null,'ring');ring.style.setProperty('--v',pct);ring.append(el('b',pct+'%'));
+const h=now.getHours(),hero=card(now.toLocaleDateString('en-IN',{weekday:'long'}).toUpperCase(),'wide hero',line((()=>{const d=el('div');d.append(el('div',now.toLocaleDateString('en-IN',{day:'numeric',month:'short'}).toUpperCase(),'date'),el('div',(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Gaushik.'),el('small',`${done} of ${total} done today · ${days('2027-01-01')>0?days('2027-01-01')+' days to 2027':'2027 is on'}`));return d})(),ring));
+const dump=el('textarea');dump.placeholder='One thought per line\nrevise DSA tomorrow\ncall team fri 7pm';dump.setAttribute('aria-label','Brain dump');dump.value=window.jdraft||'';dump.oninput=()=>window.jdraft=dump.value;
+const sort=btn('Sort into planner',()=>{const l=dump.value.split('\n').filter(x=>x.trim());if(!l.length)return;l.forEach(x=>{const[n,d]=parseLine(x);items.push(item('planner',n,d))});window.jdraft='';save();render();say(`Sorted ${l.length} into your planner.`)});
+const top3=card('TOP 3','',...[0,1,2].map(n=>{const e=tp[n]||{t:'',done:false},put=o=>{const a=[0,1,2].map(i=>tp[i]||{t:'',done:false});a[n]={...e,...o};D.top[t]=a;dsave()};return line(check(e.done,'Priority '+(n+1)+' done',()=>put({done:!e.done})),field(e.t,'Priority '+(n+1),v=>put({t:v})))}));
+const plan=card("TODAY'S PLAN",'',...(tasks.length?tasks.map(i=>line(check(!!i.st,i.t,()=>{i.st=i.st?0:1;save();render()}),el('span',i.t,i.st?'off':''),el('small',i.d<t?'late':''))):[el('p','Clear. Add a thought above.')]),field('','Add to today',v=>{if(v.trim()){const[n,d]=parseLine(v);add('planner',n,d)}}));
+const water=el('div',null,'tank'),fill=el('i');fill.style.height=Math.min(100,(+D.water[t]||0)/8*100)+'%';water.append(fill);
+const habits=card('HABITS','',...D.habits.map((hb,n)=>line(check(!!hb.days[t],hb.n,()=>{hb.days[t]?delete hb.days[t]:hb.days[t]=1;energy=1;dsave()}),el('span',hb.n),el('small',streak(hb)+'d streak'),btn('✕',()=>{if(confirmDel===n){D.habits.splice(n,1);confirmDel=-1;dsave()}else{confirmDel=n;say('Tap the cross again to remove that habit.')}}))),field('','New habit',v=>{if(v.trim()){D.habits.push({n:v.trim(),days:{}});dsave()}}));
+const scale=(map,label,names)=>line(el('small',label),...names.map((n,i)=>{const b=btn(n,()=>{map[t]=i+1;dsave()});b.setAttribute('aria-pressed',map[t]===i+1);return b}));
+const week=el('div',null,'week');for(let n=0;n<7;n++){const x=new Date();x.setDate(x.getDate()+n);const k=iso(x),c=el('div');c.append(el('b',WD[x.getDay()].toUpperCase()+' '+x.getDate()),...items.filter(i=>i.d===k&&!closed(i)).map(i=>el('p',i.t)));week.append(c)}
+const heat=el('div',null,'heat');for(let n=111;n>=0;n--){const k=ago(n),v=D.habits.filter(a=>a.days[k]).length,c=el('i');c.style.opacity=v?.3+.7*v/Math.max(1,D.habits.length):.08;c.title=k+': '+v+' habits';heat.append(c)}
+const notes=Object.keys(D.line).sort().reverse().filter(k=>k!==t&&D.line[k]).slice(0,3);
+const g=el('div',null,'dash');g.append(hero,card('CLEAR YOUR HEAD','wide',dump,sort),plan,top3,
+card('WATER','',water,stepper(D.water,1,20,'',8)),card('SLEEP','',stepper(D.sleep,.5,16,'h',8),bars(D.sleep,10,'h')),card('FOCUS','',stepper(D.focus,15,720,'m',120),bars(D.focus,180,'m'),btn('Start 25 min',()=>run('timer 25'))),
+habits,card('READING','',field(D.book,'Book title',v=>{D.book=v;dsave()}),stepper(D.pages,5,999,'',20)),card('CHECK-IN','',scale(D.mood,'Mood',['1','2','3','4','5']),scale(D.energy,'Energy',['1','2','3','4','5'])),
+card('ONE LINE A DAY','',field(D.line[t]||'','What is worth remembering today?',v=>{D.line[t]=v;dsave()}),...notes.map(k=>el('p',k.slice(5)+'  '+D.line[k]))),
+card('2027 GOAL','',field(D.goal,'The one thing for 2027',v=>{D.goal=v;dsave()}),el('div',D.goal||'Not set yet','goal')),card('LIFE BALANCE','',...wheel()),
+card('THE WEEK','full',week),card('CONSISTENCY · 16 WEEKS','full',heat));
+bd.replaceChildren(g);bd.scrollTop=top}
+let confirmDel=-1;
+const G={src:'sample',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0};
+const PAL=['#6f9fd8','#8b93c9','#6db0b4','#b9a37a','#b58a9c','#8fa98a','#9aa7b8','#c2906f'];
+function workGraph(){const nodes=[{id:'me',label:'Gaushik',r:13,c:'#fff',info:'You'}],links=[],tags={};
+Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name],n)=>{const a=items.filter(i=>i.k===k),done=a.filter(closed).length;nodes.push({id:k,label:name,r:9,c:PAL[n],info:`${done} of ${a.length} complete`});links.push(['me',k,'area']);
+a.forEach(i=>{const p=i.st/(ST[k].length-1);nodes.push({id:i.id,label:i.t,r:6,c:PAL[n],p,info:ST[k][i.st]+(i.d?' · '+when(i.d):''),late:i.d&&!closed(i)&&days(i.d)<0});links.push([k,i.id,'contains']);
+(i.t.match(/#[\w-]+/g)||[]).forEach(t=>{const id=t.toLowerCase();if(!tags[id]){tags[id]=1;nodes.push({id,label:t,r:5,c:'#8fa6c8',info:'Tag'})}links.push([i.id,id,'tagged'])})})});
+return{nodes,links}}
+function sampleGraph(){const groups={
+'Agents':['Research agent','Planner agent','Review agent','Scraper agent','Summariser','Router','Evaluator','Memory store','Tool registry','Prompt library','Retriever','Citation checker','Scheduler','Notifier','Guardrails','Trace logger','Embedding job','Reranker','Intent parser','Report writer','Task queue','Retry policy','Context builder','Cost tracker'],
+'Projects':['Brief analyser','Risk scoring','Exam prep app','Campaign board','Year planner','Workspace editor','Auth flow','Dashboard UI','REST API','Database schema','Live updates','Deploy pipeline','Landing page','Settings page','Search index','File upload','Billing mock','Test suite','Error tracking','Theme system','Onboarding','Export to PDF','Offline cache','Rate limiter'],
+'Skills':['Python','Java','C','TypeScript','React','FastAPI','PostgreSQL','Supabase','Git','Linux','Vercel','Docker','SQL','Data structures','Algorithms','System design','OOP','Networking','Operating systems','CSS','Node.js','REST','Testing','Security basics'],
+'Hackathons':['Idea pitch','Problem statement','Team sync','Prototype','Demo video','Slide deck','Judging notes','Round 1','Round 2','Final demo','Mentor feedback','Submission','Architecture sketch','User interviews','MVP scope','Bug bash','README','Live demo link','Timeline','Retrospective','Sponsor API','Design mockups','Load check','Certificate'],
+'Internships':['Resume v1','Resume v2','Cover letter','Portfolio site','LinkedIn profile','GitHub cleanup','Referral ask','Company A','Company B','Company C','Company D','Company E','Online test','Technical round','HR round','Mock interview','Follow-up email','Offer review','Application sheet','Aptitude prep','DSA sheet','Behavioural answers','Project walkthrough','Contact list'],
+'Planner':['Morning study','Deep work block','DSA practice','Bootcamp class','College lab','Assignment','Internal exam','Semester plan','Weekly review','Reading','Exercise','Sleep target','Monthly goals','Code review','Refactor day','Docs day','Open source PR','Blog draft','Course module','Revision','Backup data','Inbox zero','Plan tomorrow','Rest day']};
+const names=Object.keys(groups),nodes=[{id:'core',label:'My work',r:10,c:'#e6ebf2',info:'Sample data'}],links=[],ids=[];
+names.forEach((g,gi)=>{const hub='s'+gi;nodes.push({id:hub,label:g,r:8,c:PAL[gi],info:'Sample area',hub:1});links.push(['core',hub,'area']);ids[gi]=[];
+groups[g].forEach((t,i)=>{const id=hub+'-'+i;ids[gi].push(id);nodes.push({id,label:t,r:3.5+(i<4?2:0),c:PAL[gi],info:g+' · sample'});links.push([i<4?hub:hub+'-'+(i%4),id,'contains'])})});
+for(let k=0;k<70;k++){const a=(k*5)%6,b=(a+1+k%4)%6;links.push([ids[a][(k*7)%24],ids[b][(k*11+3)%24],'related'])}
+return{nodes,links}}
+function readGraphify(j){const raw=j&&j.nodes,es=j&&(j.links||j.edges);if(!Array.isArray(raw)||!Array.isArray(es))throw 0;
+const deg=new Map(),end=v=>String(v&&typeof v==='object'?v.id:v);es.forEach(e=>[e.source,e.target].forEach(v=>deg.set(end(v),(deg.get(end(v))||0)+1)));
+const keep=raw.slice().sort((a,b)=>(deg.get(String(b.id))||0)-(deg.get(String(a.id))||0)).slice(0,1200),ids=new Set(keep.map(n=>String(n.id)));
+return{total:raw.length,nodes:keep.map(n=>{const d=deg.get(String(n.id))||0,cm=Number.isInteger(n.community)?n.community:0;return{id:String(n.id),label:String(n.label||n.id),r:Math.min(11,2.5+Math.sqrt(d)),c:PAL[Math.abs(cm)%PAL.length],info:[n.community_name||'Community '+cm,n.source_file,d+' links'].filter(Boolean).join(' · ')}}),
+links:es.map(e=>[end(e.source),end(e.target),String(e.relation||'')]).filter(e=>ids.has(e[0])&&ids.has(e[1]))}}
+function renderGraph(bd){const data=G.src==='ext'&&G.ext?G.ext:G.src==='sample'?sampleGraph():workGraph(),run=++G.run;
+const map=new Map(data.nodes.map((n,i)=>{const key=G.src+n.id;let p=G.pos.get(key);if(!p){const a=i*2.39996,r=14*Math.sqrt(i);const h=1-2*(i+.5)/data.nodes.length,q=Math.sqrt(1-h*h),R0=30*Math.cbrt(data.nodes.length);p={x:-h*R0*2.6,y:Math.cos(a)*q*R0*.6,z:Math.sin(a)*q*R0*.6,vx:0,vy:0,vz:0};G.pos.set(key,p)}return[n.id,Object.assign(n,{s:p,nb:[]})]}));
+const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([B,rel]);B.nb.push([A,rel]);return[A,B]}),N=data.nodes;
+const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Use the search box to find one.`);
+const side=el('div',null,'card gside'),detail=el('div');
+const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();if(!n){detail.append(el('small','Tap a node to see its details and connections.'));return}
+detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
+const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;
+const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say(`Loaded ${G.ext.nodes.length} of ${G.ext.total} nodes.`)}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
+const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
+const bar=line(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}),btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()));bar.classList.add('gbar');
+side.append(bar,file,search,detail);
+if(G.src==='work')Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name])=>{const a=items.filter(i=>i.k===k),pc=a.length?Math.round(a.reduce((s,i)=>s+(closed(i)?1:i.st/(ST[k].length-1)),0)/a.length*100):0,tr=el('div',null,'track'),f=el('i');f.style.width=pc+'%';tr.append(f);side.append(line(el('span',name),el('small',pc+'%')),tr)});
+if(G.src==='sample')side.append(el('small',`Sample data: ${N.length} nodes, ${E.length} links. None of it is your own.`));
+side.append(el('small','Drag to rotate. Scroll or pinch to fly in and through. Shift-drag to slide.'),el('small',G.src==='sample'?'Switch to My work to see your own entries.':G.src==='work'?'The ring on a node shows its progress. Red means overdue. Add #tags to names to connect items.':'Made by Graphify: run /graphify . in your project, then import graphify-out/graph.json.'));
+const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph');g.append(wrap,side);bd.replaceChildren(g);pick(map.get(G.sel));
+let alpha=1,drag=null,hover=null;
+const extent=()=>Math.max(120,...N.map(n=>Math.hypot(n.s.x,n.s.y,n.s.z)));
+const home=()=>{const w=cv.clientWidth||800,h=cv.clientHeight||500,f=Math.min(w,h)*1.1,span=a=>{const v=N.map(n=>n.s[a]);return[Math.min(...v),Math.max(...v)]},X=span('x'),Y=span('y');return{yaw:0,pitch:-.08,dist:Math.max(200,(X[1]-X[0])/2*f/(w/2-50),(Y[1]-Y[0])/2*f/(h/2-50))*1.08,x:(X[0]+X[1])/2,y:(Y[0]+Y[1])/2,z:0}};
+function fitView(){goal=home();spin=!calm}
+function flyTo(n){spin=false;goal={...G.cam,x:n.s.x,y:n.s.y,z:n.s.z,dist:200}}
+let goal=null,spin=!calm&&!G.cam;
+function step(){const C=110,cells=new Map(),key=n=>[Math.floor(n.s.x/C),Math.floor(n.s.y/C),Math.floor(n.s.z/C)];
+for(const n of N){const k=key(n).join();(cells.get(k)||cells.set(k,[]).get(k)).push(n)}
+const rep=(N.length<60?3200:1100)*alpha,AX=['x','y','z'],V=['vx','vy','vz'];
+for(const n of N){const[cx,cy,cz]=key(n);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let l=-1;l<2;l++)for(const m of cells.get((cx+i)+','+(cy+j)+','+(cz+l))||[]){if(m===n)continue;const dx=n.s.x-m.s.x||.1,dy=n.s.y-m.s.y||.1,dz=n.s.z-m.s.z||.1,d2=Math.max(80,dx*dx+dy*dy+dz*dz),f=rep/d2/Math.sqrt(d2);n.s.vx+=dx*f;n.s.vy+=dy*f;n.s.vz+=dz*f}
+for(let a=0;a<3;a++)n.s[V[a]]-=n.s[AX[a]]*[.0007,.009,.008][a]*alpha}
+for(const[a,b]of E){const dx=b.s.x-a.s.x,dy=b.s.y-a.s.y,dz=b.s.z-a.s.z,d=Math.hypot(dx,dy,dz)||1,f=(d-(N.length<60?130:70))/d*.02*alpha/Math.sqrt(Math.min(a.nb.length,b.nb.length));a.s.vx+=dx*f;a.s.vy+=dy*f;a.s.vz+=dz*f;b.s.vx-=dx*f;b.s.vy-=dy*f;b.s.vz-=dz*f}
+for(const n of N)for(let a=0;a<3;a++)n.s[AX[a]]+=n.s[V[a]]*=.82;alpha=Math.max(.01,alpha*.985)}
+for(let i=0;i<(calm?200:N.length<400?120:40);i++)step();
+if(!G.cam)G.cam=home();
+const NEAR=12;
+function view(p){const c=G.cam,x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,cy=Math.cos(c.yaw),sy=Math.sin(c.yaw),cp=Math.cos(c.pitch),sp=Math.sin(c.pitch),X=x*cy-z*sy,Z=x*sy+z*cy;return[X,y*cp-Z*sp,y*sp+Z*cp+c.dist]}
+let W=0,H=0;const F=()=>Math.min(W,H)*1.1,proj=v=>[W/2+v[0]*F()/v[2],H/2+v[1]*F()/v[2]];
+function draw(ms){if(run!==G.run||tab!=='graph'||!cv.isConnected)return;if(!calm&&alpha>.011)step();const[x,w,h]=fit(cv);W=w;H=h;
+const c=G.cam;if(goal){let far=0;for(const k in goal){const d=goal[k]-c[k];c[k]+=calm?d:d*.12;far+=Math.abs(d)}if(far<1)goal=null}else if(spin){const k=c.dist;c.yaw=Math.sin(ms/4000)*.14;Object.assign(c,home(),{yaw:c.yaw,dist:k+(home().dist-k)*.05})}
+const depth=extent()*1.6;for(const n of N){n.v=view(n.s);n.on=n.v[2]>NEAR;if(n.on){[n.X,n.Y]=proj(n.v);n.R=Math.min(40,n.r*F()/n.v[2]*.9);n.fade=Math.max(.3,Math.min(1,1.05-(n.v[2]-Math.max(0,c.dist))/depth*.8))*Math.min(1,(n.v[2]-NEAR)/60)}}
+const focus=hover||map.get(G.sel),near=focus&&new Set([focus,...focus.nb.map(a=>a[0])]);
+x.lineWidth=1;for(const[a,b]of E){if(!a.on&&!b.on)continue;let A=a.v,B=b.v;if(!a.on||!b.on){const[o,i]=a.on?[b.v,a.v]:[a.v,b.v],t=(NEAR-o[2])/(i[2]-o[2]),cut=[0,1,2].map(q=>o[q]+(i[q]-o[q])*t);A=a.on?a.v:cut;B=b.on?b.v:cut}
+const p=proj(A),q=proj(B),on=focus&&(a===focus||b===focus);x.globalAlpha=focus?(on?.9:.04):.3*Math.min(a.on?a.fade:.3,b.on?b.fade:.3)+.03;x.strokeStyle=on?'#8fd0ff':a.c;x.beginPath();x.moveTo(...p);x.lineTo(...q);x.stroke();if(on&&!calm){const t=ms/1200%1;x.fillStyle='#fff';x.fillRect(p[0]+(q[0]-p[0])*t-1.5,p[1]+(q[1]-p[1])*t-1.5,3,3)}}
+const order=N.filter(n=>n.on&&n.X>-60&&n.X<w+60&&n.Y>-60&&n.Y<h+60).sort((a,b)=>b.v[2]-a.v[2]);
+for(const n of order){const{X,Y,R:r}=n;x.globalAlpha=n.fade*(near&&!near.has(n)?.18:1);x.fillStyle=n.late?'#ff5c7a':n.c;x.beginPath();x.arc(X,Y,r,0,TAU);x.fill();
+if(n.p!=null){x.lineWidth=2;x.strokeStyle='rgba(255,255,255,.18)';x.beginPath();x.arc(X,Y,r+4,0,TAU);x.stroke();x.strokeStyle='#fff';x.beginPath();x.arc(X,Y,r+4,-TAU/4,-TAU/4+TAU*n.p);x.stroke();x.lineWidth=1}
+if(n===focus||near?.has(n)&&near.size<25||G.src==='work'&&(N.length<40||r>7)||r>13||n.hub){x.fillStyle='#dcecff';x.font="12px 'Manrope',sans-serif";x.textAlign='center';x.fillText(n.label.length>28?n.label.slice(0,27)+'…':n.label,X,Y+r+15)}}
+requestAnimationFrame(draw)}
+const at=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;let best=null;for(const n of N)if(n.on&&Math.hypot(n.X-mx,n.Y-my)<n.R+8&&(!best||n.v[2]<best.v[2]))best=n;return best};
+const fly=d=>{spin=false;goal=null;const e=extent();G.cam.dist=Math.max(-e*1.5,Math.min(e*6,G.cam.dist-d))};
+const speed=()=>Math.max(14,extent()*.09);
+function slide(dx,dy){const c=G.cam,k=Math.max(120,Math.abs(c.dist))/F(),cy=Math.cos(c.yaw),sy=Math.sin(c.yaw),cp=Math.cos(c.pitch),sp=Math.sin(c.pitch),X=-dx*k,Y=-dy*k;c.x+=X*cy-Y*sp*sy;c.y+=Y*cp;c.z+=-X*sy-Y*sp*cy}
+const P=new Map();let moved=0,gap=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);cv.focus({preventScroll:true});P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size===1)moved=0;gap=0;spin=false;goal=null};
+cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o){hover=at(e)||null;cv.style.cursor=hover?'pointer':'grab';return}const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)fly((d-gap)*extent()/120);gap=d;slide(dx/2,dy/2)}else if(e.shiftKey||e.buttons&6)slide(dx,dy);else{G.cam.yaw+=dx*.007;G.cam.pitch=Math.max(-1.5,Math.min(1.5,G.cam.pitch+dy*.007))}};
+cv.onpointerup=e=>{if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
+cv.onwheel=e=>{e.preventDefault();fly(-Math.sign(e.deltaY)*speed())};
+cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed())}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
+const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom);
+requestAnimationFrame(draw)}
+function go(k){tab=k;render()}
+addEventListener('storage',e=>{if(e.key===KEY){try{const a=JSON.parse(e.newValue);if(valid(a)){items=a;render()}}catch{}}});
+let end=0;
+function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;say('Timer complete. Take a breath.');log('timer finished');glitch()}}}
+setInterval(tick,500);tick();let today=iso();setInterval(()=>{if(today!==iso()){today=iso();render()}},6e4);
+function glitch(){document.body.classList.remove('glitch');void document.body.offsetWidth;document.body.classList.add('glitch')}
+function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;glitch()}
+function run(raw){const q=raw.trim().toLowerCase();if(!q)return;log('> '+raw.trim());let m;
+if(m=q.match(/^timer\s*(\d+)?/)){const n=Math.min(999,+(m[1]||5));end=Date.now()+n*6e4;tick();say(`Timer set for ${n} minutes.`)}
+else if(m=raw.trim().match(/^(task|agent|project|hack(?:athon)?|intern(?:ship)?)\s+(.+)/i)){const w=m[1].toLowerCase(),k=w==='task'?'planner':w.startsWith('hack')?'hack':w.startsWith('intern')?'intern':w;let t=m[2],d='';const x=t.match(/\s+(today|tomorrow|\d{4}-\d\d-\d\d)$/i);if(x){const v=x[1].toLowerCase();d=v==='today'?iso():v==='tomorrow'?iso(new Date(Date.now()+864e5)):v;t=t.slice(0,x.index)}add(k,t,d);say('Added to '+TABS[k].toLowerCase()+'.')}
+else if(q==='today'||q==='plan'){go('planner');const n=upcoming().filter(i=>days(i.d)<=0).length;say(`${n} item${n===1?'':'s'} due today or overdue.`)}
+else if(Object.values(TABS).some(v=>v.toLowerCase()===q)){const k=Object.keys(TABS).find(k=>TABS[k].toLowerCase()===q);go(k);say(TABS[k]+' open.')}
+else if(q.includes('focus')){mode('focus','Focus');say('Focus mode engaged. Distractions dimmed.')}
+else if(q.includes('normal')||q.includes('reset')){mode('','Standby');end=0;$('#timer').textContent='';say('All systems back to standby.')}
+else if(q.includes('time'))say('It is '+new Date().toLocaleTimeString()+'.');
+else if(/^(hi|hello|hey)\b/.test(q))say('Hello. Jarvis online and listening.');
+else if(q.includes('help'))say('Try: task, agent, project, hack or intern followed by a name. Add today, tomorrow or a date. Also: today, projects, focus, timer 25, reset. Keys 1 to 8 switch tabs.');
+else say('I do not know that command yet. Say help for the list.')}
+$('#f').onsubmit=e=>{e.preventDefault();run($('#in').value);$('#in').value=''};
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>run(b.textContent));
+/* parallax tilt */
+if(!calm)document.querySelectorAll('.col .p').forEach(p=>{p.onpointermove=e=>{const r=p.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;p.style.transform=`rotateY(${x*9}deg) rotateX(${-y*9}deg) translateZ(8px)`};p.onpointerleave=()=>p.style.transform=''});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='/'){e.preventDefault();$('#in').focus()}const k=Object.keys(TABS)[e.key-1];if(k)go(k)});
+/* scene */
+let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+const pts=Array.from({length:620},(_,i)=>{const y=1-2*(i+.5)/620,r=Math.sqrt(1-y*y),a=i*2.39996;return[Math.cos(a)*r,y,Math.sin(a)*r]});
+const stars=Array.from({length:90},()=>[R(),R(),R()]),waves=[];
+$('#orb').onclick=()=>{waves.push(0);energy=1;say('Core pulse acknowledged.')};
+function frame(ms){const t=calm?0:ms/1000,c=col(),c2=col2();let[x,w,h]=fit($('#bg'));
+if(tab==='hq'){[x,w,h]=fit($('#orb'));const S=Math.min(w,h-60)*.3,cx=w/2,cy=h/2-22;energy*=.97;
+const g=x.createRadialGradient(cx,cy,0,cx,cy,S*(1+energy*.3));g.addColorStop(0,c);g.addColorStop(1,'transparent');x.globalAlpha=.16+energy*.2;x.fillStyle=g;x.fillRect(0,0,w,h);
+const ay=t*.35+mx*1.6,ax=.35+my;
+pts.forEach(([px,py,pz],i)=>{const n=1+Math.sin(py*7+t*3+i*.05)*(.025+energy*.13);
+const X=px*Math.cos(ay)+pz*Math.sin(ay),Z=pz*Math.cos(ay)-px*Math.sin(ay),Y=py*Math.cos(ax)-Z*Math.sin(ax),D=py*Math.sin(ax)+Z*Math.cos(ax),k=2.8/(2.8-D);
+x.globalAlpha=.18+(D+1)*.38;x.fillStyle=i%9?c:c2;const s=(D+1.4)*.9;x.fillRect(cx+X*S*n*k,cy+Y*S*n*k,s,s)});
+x.lineCap='butt';[[1.28,.5,[60,18],2,c],[1.42,-.3,[3,9],6,c2],[1.58,.18,[140,60,8,60],1,c]].forEach(([r,v,dash,lw,cl])=>{x.save();x.translate(cx,cy);x.rotate(t*v*(1+energy));x.setLineDash(dash);x.lineWidth=lw;x.strokeStyle=cl;x.globalAlpha=.6;x.beginPath();x.arc(0,0,S*r,0,TAU);x.stroke();x.restore()});
+x.setLineDash([]);x.lineWidth=1;
+for(let i=0;i<3;i++){const tilt=i*TAU/3+t*.15;x.strokeStyle=c2;x.globalAlpha=.35;x.beginPath();x.ellipse(cx,cy,S*1.5,S*.42,tilt,0,TAU);x.stroke();
+const a=t*(1.1+i*.3)+i*2,ex=Math.cos(a)*S*1.5,ey=Math.sin(a)*S*.42;x.fillStyle=c;x.globalAlpha=1;x.shadowColor=c;x.shadowBlur=14;x.beginPath();x.arc(cx+ex*Math.cos(tilt)-ey*Math.sin(tilt),cy+ex*Math.sin(tilt)+ey*Math.cos(tilt),3.5,0,TAU);x.fill();x.shadowBlur=0}
+for(let i=waves.length;i--;){const v=waves[i]+=.018;x.strokeStyle=c;x.globalAlpha=Math.max(0,1-v);x.beginPath();x.arc(cx,cy,S*(1+v*1.3),0,TAU);x.stroke();if(v>1)waves.splice(i,1)}
+x.save();x.textAlign='center';x.textBaseline='middle';const fs=Math.max(18,S*.27)*(1+energy*.08);x.font='700 '+fs+"px 'Chakra Petch',sans-serif";if('letterSpacing' in x)x.letterSpacing=fs*.18+'px';const tx=cx+fs*.09,bg=x.createRadialGradient(cx,cy,0,cx,cy,S*.9);bg.addColorStop(0,'rgba(3,7,18,.85)');bg.addColorStop(1,'rgba(3,7,18,0)');x.globalAlpha=1;x.fillStyle=bg;x.beginPath();x.arc(cx,cy,S*.9,0,TAU);x.fill();x.shadowColor=c;x.shadowBlur=18+energy*24;x.fillStyle='#eaf8ff';x.fillText('JARVIS',tx,cy);x.restore();
+}
+[x,w,h]=fit($('#radar'));const rx=w/2,ry=h/2,rr=Math.max(0,Math.min(w,h)/2-4),sw=(t*1.4)%TAU;x.strokeStyle=c;x.globalAlpha=.3;
+[.33,.66,1].forEach(k=>{x.beginPath();x.arc(rx,ry,rr*k,0,TAU);x.stroke()});x.beginPath();x.moveTo(rx-rr,ry);x.lineTo(rx+rr,ry);x.moveTo(rx,ry-rr);x.lineTo(rx,ry+rr);x.stroke();
+x.fillStyle=c;for(let i=0;i<24;i++){x.globalAlpha=(1-i/24)*.22;x.beginPath();x.moveTo(rx,ry);x.arc(rx,ry,rr,sw-(i+1)*.05,sw-i*.05);x.fill()}
+upcoming().filter(i=>days(i.d)<=30).forEach((i,n)=>{const a=n*2.39996,r=.15+Math.max(0,days(i.d))/30*.8;x.globalAlpha=Math.max(.08,1-((sw-a+TAU)%TAU)/3);x.beginPath();x.arc(rx+Math.cos(a)*rr*r,ry+Math.sin(a)*rr*r,3,0,TAU);x.fill()});
+[x,w,h]=fit($('#wave'));x.fillStyle=c;x.globalAlpha=.8;for(let i=0;i<36;i++){const v=2+Math.abs(Math.sin(t*5+i*.7)*Math.sin(t*2+i*.23))*(8+energy*h*.8);x.fillRect(i*w/36,(h-v)/2,w/36-2,Math.min(v,h))}
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+render();
+let seen=false;try{seen=!!sessionStorage.getItem('jv-booted');sessionStorage.setItem('jv-booted','1')}catch{}
+if(seen)$('#boot').style.display='none';
+const lines=['> calibrating optics','> linking neural mesh','> loading voice matrix','> charging core','> all systems nominal'];let step=0;
+const bt=setInterval(()=>{if(step<lines.length){const d=document.createElement('div');d.textContent=lines[step];$('#bootlog').append(d);$('#bar i').style.width=(++step)*20+'%'}else{clearInterval(bt);$('#boot').classList.add('done');$('.app').classList.add('go');log('core online');say('Good to see you, Gaushik. Jarvis is online.');setTimeout(()=>$('#boot').remove(),900)}},calm||seen?20:160);
+
+
+(()=>{const nav=$('#nav'),bd=$('#board');let last='',box=null,ringV=0;
+function place(el,b){el.style.width=b[2]+'px';el.style.height=b[3]+'px';el.style.transform=`translate(${b[0]}px,${b[1]}px)`}
+function decorate(){const cur=nav.querySelector('[aria-current=true]');if(cur){let p=$('#pill');if(!p){p=document.createElement('i');p.id='pill';if(box)place(p,box);nav.prepend(p);p.offsetWidth}box=[cur.offsetLeft,cur.offsetTop,cur.offsetWidth,cur.offsetHeight];place(p,box)}
+const fresh=tab!==last;if(fresh){last=tab;ringV=0;bd.classList.add('enter');clearTimeout(bd.t);bd.t=setTimeout(()=>bd.classList.remove('enter'),1600);bd.querySelectorAll('.card,.row,.add,h2').forEach((e,i)=>e.style.setProperty('--i',Math.min(i,12)));if(cur&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=cur.offsetLeft-60}
+const r=bd.querySelector('.ring');if(r){const to=+r.style.getPropertyValue('--v');r.style.setProperty('--v',ringV);r.offsetWidth;r.style.setProperty('--v',to);ringV=to}}
+const base=render;render=function(){base();decorate()};render();
+document.fonts?.ready.then(()=>{box=null;$('#pill')?.remove();decorate()});addEventListener('resize',decorate);
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b||calm)return;
+if(b.classList.contains('ck')&&b.getAttribute('aria-pressed')==='false'){for(let i=0;i<14;i++){const s=document.createElement('i'),a=i/14*TAU,d=30+R()*30;s.className='spark';s.style.cssText=`left:${e.clientX}px;top:${e.clientY}px;background:${['#27b4ff','#6c7bff','#fff'][i%3]}`;document.body.append(s);s.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(0)`,opacity:0}],{duration:650,easing:'cubic-bezier(.1,.8,.3,1)'}).onfinish=()=>s.remove()}return}
+const r=b.getBoundingClientRect(),w=document.createElement('i');w.className='rip';w.style.left=e.clientX-r.left+'px';w.style.top=e.clientY-r.top+'px';b.append(w);w.animate([{transform:'scale(0)',opacity:.45},{transform:'scale(18)',opacity:0}],{duration:600}).onfinish=()=>w.remove()},true);
+})();

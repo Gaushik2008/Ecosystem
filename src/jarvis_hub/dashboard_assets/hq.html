@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis | Tracker</title>
+<link rel="stylesheet" href="/hq.css">
+<script defer src="/hq.js"></script>
+</head>
+<body>
+
+<div id="boot"><h2>JARVIS</h2><div id="bar"><i></i></div><div id="bootlog"></div></div>
+<canvas id="bg"></canvas><div id="fx"></div>
+
+<button id="undo" hidden></button>
+<main class="app">
+<header><h1>JARVIS</h1><span class="tag">Mode: <b id="mode">Standby</b></span><span class="tag" id="stamp"></span><a class="back" href="/">Assistant</a></header>
+<nav id="nav" aria-label="Sections"></nav>
+<aside class="col l">
+<section class="p"><h2>MISSION VITALS</h2><div id="meters"></div></section>
+<section class="p"><h2>NEXT DEADLINES</h2><div id="due"></div></section>
+<section class="p"><h2>LOCAL TIME</h2><div class="num" id="clock">--:--:--</div><div class="tag" id="date"></div><div class="num" id="timer"></div></section>
+</aside>
+
+<div class="core"><canvas id="orb" aria-label="Animated assistant core, tap to pulse"></canvas><div id="say" aria-live="polite"></div></div>
+<section class="p board" id="board" hidden></section>
+<aside class="col r">
+<section class="p"><h2>DEADLINE RADAR · 30 DAYS</h2><canvas class="w" id="radar" height="190"></canvas><div class="tag" id="contacts"></div></section>
+<section class="p"><h2>CORE SIGNAL</h2><canvas class="w" id="wave" height="56"></canvas></section>
+<section class="p"><h2>ACTIVITY LOG</h2><div id="log"></div></section>
+</aside>
+
+<div class="cmd"><div class="chips"><button>Today</button><button>Focus</button><button>Timer 25</button><button>Help</button></div>
+<form id="f"><input id="in" autocomplete="off" placeholder="Ask Jarvis… try “task revise DSA today”" aria-label="Command"><button type="submit">Send</button></form></div>
+</main>
+
+<div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+</body>
+</html>

@@ -44,7 +44,11 @@ ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 TERMINAL_TASKS = set(db.TASK_TERMINAL) | {"succeeded", "failed", "cancelled", "interrupted"}
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-          "/style.css": ("style.css", "text/css; charset=utf-8")}
+          "/style.css": ("style.css", "text/css; charset=utf-8"),
+          "/hud.js": ("hud.js", "text/javascript; charset=utf-8"),
+          "/hq": ("hq.html", "text/html; charset=utf-8"),
+          "/hq.js": ("hq.js", "text/javascript; charset=utf-8"),
+          "/hq.css": ("hq.css", "text/css; charset=utf-8")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
        "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")
