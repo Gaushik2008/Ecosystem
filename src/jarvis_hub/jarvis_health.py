@@ -33,6 +33,16 @@ def snapshot(path=None):
             "disk": {"total_bytes": disk.total, "free_bytes": disk.free,
                      "used_percent": round(100 * disk.used / disk.total, 1) if disk.total else None}}
 
+def pressure(report=None, min_free_mb=1024, max_load_per_cpu=2.0):
+    """Why new agent work should wait, or None. Unavailable metrics never block."""
+    report = report or snapshot()
+    memory, load, cpus = report.get("memory"), report.get("load_average"), report.get("cpu_count")
+    if memory and memory["available_bytes"] < min_free_mb * 2**20:
+        return f"Waiting for memory: less than {min_free_mb} MB is free."
+    if load and cpus and load[0] > max_load_per_cpu * cpus:
+        return "Waiting for the processor: the system is overloaded."
+    return None
+
 def alerts(report, threshold=90):
     if not 0 < threshold <= 100:
         raise ValueError("threshold must be in (0, 100]")

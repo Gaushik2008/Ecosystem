@@ -396,9 +396,9 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, voice_local.status()
             if path == "/v1/hq/workflows":
                 return 200, {"version": 1, "workflows": self.server.workflows.list()}
-            if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")", path):
+            if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")(/trace)?", path):
                 try:
-                    return 200, self.server.workflows.get(match[1])
+                    return 200, self.server.workflows.trace(match[1]) if match[2] else self.server.workflows.get(match[1])
                 except hq_workflows.WorkflowError as exc:
                     raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/hq/briefing":

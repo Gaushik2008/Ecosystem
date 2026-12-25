@@ -86,6 +86,8 @@ estimated cost live in `model-usage.json`; the strict request allowance file
 - [Demo script](docs/DEMO_SCRIPT.md)
 - [Judge Q&A](docs/JUDGE_QA.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [NOCA audit and lightweight integration](docs/NOCA_INTEGRATION.md)
+- Guides: [workflows](docs/guides/WORKFLOWS.md), [voice](docs/guides/VOICE.md), [DO.IT and EMO](docs/guides/DESKTOP_ASSISTANT.md)
 - [Privacy](docs/PRIVACY.md) and [Security policy](SECURITY.md)
 
 ## Agency Agents specialists
@@ -1030,6 +1032,7 @@ This repo: **MIT**.
 | Free Claude Code | AGPL-3.0 |
 | DesktopAssistant | MIT |
 | Freebuff | Apache-2.0 |
+| NVIDIA NOCA | Apache-2.0 (design ideas only; no code included, see [the audit](docs/NOCA_INTEGRATION.md)) |
 
 jarvis-hub runs FCC only as a **separate local process** and contains none of its code, so AGPL obligations do not attach to this repo. Keep it that way: do not copy FCC code in.
 

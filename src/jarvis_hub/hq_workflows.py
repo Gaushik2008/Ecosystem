@@ -15,11 +15,11 @@ import time
 import uuid
 from typing import Optional
 
-from jarvis_hub import db, ecosystem, hq_store, planner
+from jarvis_hub import assessor, db, ecosystem, hq_store, jarvis_health, planner
 from jarvis_hub.providers import PROVIDERS
 
 STEP_TIMEOUT = 600
-MAX_PARALLEL = 2
+MAX_PARALLEL = 1  # laptop limit: one agent (one AI inference) at a time, in one workflow at a time
 TERMINAL_TASK = {"succeeded", "failed", "cancelled", "timed_out", "interrupted", "denied", "unavailable"}
 ACTIVE = {"running", "paused", "awaiting_approval"}
 
@@ -74,6 +74,14 @@ class Runner:
 
     def get(self, wid: str) -> dict:
         return self._load(wid)
+
+    def trace(self, wid: str) -> dict:
+        """The workflow's recorded events in order, with its assessment."""
+        wf = self._load(wid)
+        with db.connect() as conn:
+            events = db.get_entity_events(conn, "workflow", wid)
+        return {"version": 1, "workflow_id": wid, "state": wf["state"], "events": events,
+                "assessment": (wf.get("report") or {}).get("assessment")}
 
     def _recover(self) -> None:
         for wf in self.list():
@@ -203,14 +211,18 @@ class Runner:
             if self.closed.is_set():
                 return  # never schedule after shutdown
             try:
-                active = [wf for wf in self.list() if wf["state"] in ("running", "awaiting_approval")]
+                everything = sorted(self.list(), key=lambda wf: (wf["created_at"], wf["id"]))
+                active = [wf for wf in everything if wf["state"] in ("running", "awaiting_approval")]
+                # One workflow runs agents at a time: the one already running a step, else the oldest.
+                owner = next((wf for wf in everything if any(s["state"] == "running" for s in wf["steps"])), None) \
+                    or next((wf for wf in active if wf["state"] == "running"), None)
                 for wf in active:
-                    self._schedule(wf["id"])
+                    self._schedule(wf["id"], owner is None or wf["id"] == owner["id"])
                 idle_wait = 1.0 if active else 30.0
             except Exception:  # noqa: BLE001 - a failed pass is retried on the next wake
                 idle_wait = 1.0
 
-    def _schedule(self, wid: str) -> None:
+    def _schedule(self, wid: str, may_start: bool = True) -> None:
         with self.lock:
             wf = self._load(wid)
             if wf["state"] not in ("running", "awaiting_approval"):
@@ -225,16 +237,22 @@ class Runner:
             running = sum(1 for s in wf["steps"] if s["state"] == "running")
             busy = {s["cwd"] for s in wf["steps"] if s["state"] == "running"}
             waiting = False
+            pressure = (jarvis_health.pressure() or (self.api.sessions.busy() and "Waiting for the active chat reply to finish.")
+                        or None) if may_start else None
             for s in wf["steps"]:
                 if s["state"] != "pending" or not set(s["depends_on"]) <= done:
                     continue
                 if not s.get("approved"):
                     s["state"], changed, waiting = "awaiting_approval", s["id"], True
                     continue
-                if running >= MAX_PARALLEL or s["cwd"] in busy:
+                if not may_start or running >= MAX_PARALLEL or s["cwd"] in busy:
                     continue  # the workspace lock allows one agent per directory, so share-a-directory steps queue
+                if pressure:  # resource-aware: start nothing new while the laptop is short of memory or overloaded
+                    if s["note"] != pressure:
+                        s["note"], changed = pressure, s["id"]
+                    continue
                 busy.add(s["cwd"])
-                s.update(state="running", attempts=s["attempts"] + 1)
+                s.update(state="running", attempts=s["attempts"] + 1, note="")
                 running += 1
                 self._save(wf, "step_started", s["id"])
                 worker = threading.Thread(target=self._run_step, args=(wid, dict(s)), daemon=True)
@@ -242,13 +260,19 @@ class Runner:
                 worker.start()
             states = {s["state"] for s in wf["steps"]}
             if states <= {"succeeded"}:
-                wf["state"], changed = "succeeded", changed or "done"
+                # The executor's word is not enough: an independent check of the recorded evidence decides.
+                verdicts = {r["step"]: r for r in assessor.assess(wf, self.api.task_detail)["requirements"]}
+                for s in wf["steps"]:
+                    if verdicts[s["id"]]["verdict"] != "satisfied":
+                        s.update(state="failed", note="Assessment: " + verdicts[s["id"]]["reason"])
+                wf["state"] = "succeeded" if all(s["state"] == "succeeded" for s in wf["steps"]) else "failed"
+                changed = changed or "done"
             elif not states & {"pending", "running", "awaiting_approval"}:
                 wf["state"], changed = "failed", changed or "done"
             elif waiting or ("awaiting_approval" in states and "running" not in states):
                 wf["state"] = "awaiting_approval"
             if wf["state"] in ("succeeded", "failed"):
-                wf["report"] = self._report(wf)
+                wf["report"] = {**self._report(wf), "assessment": assessor.assess(wf, self.api.task_detail)}
             if changed:
                 self._save(wf, "finished" if wf["state"] in ("succeeded", "failed") else "step_state",
                            None if changed == "done" else changed)

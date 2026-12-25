@@ -33,7 +33,7 @@ against real components; test doubles are named where used. **Partial** = gaps l
 | 11 | Documentation | Verified | `CHANGELOG.md`, `docs/guides/*`, `MEMORY_BENCHMARK.md`, `PERFORMANCE.md`, screenshots in `docs/screenshots/` | — | README architecture diagram not redrawn |
 | 12 | Testing | Verified | `tests/` | Counts above | — |
 
-One full-suite run failed once under heavy machine load and could not be reproduced in four later runs or in CI; the failing test was not captured.
+One full-suite run failed once under heavy machine load and could not be reproduced in four later runs or in CI; the failing test was not captured. A second attempt on 2026-12-25 ran the suite five more times, four of them two at a time at load average about 15: all passed, so the cause is still unknown.
 
 Not claimed: physical-microphone verification, live Nebius inference, published
 DesktopAssistant changes, full macOS support, or a 10/10 rating.

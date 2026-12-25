@@ -31,6 +31,11 @@ class Sessions:
         self._closed = False
         self._active_tasks = set()
 
+    def busy(self):
+        """Whether a model reply is being generated right now."""
+        with self._lock:
+            return self._active is not None
+
     def mark_task(self, task_id, active):
         with self._lock:
             if active:

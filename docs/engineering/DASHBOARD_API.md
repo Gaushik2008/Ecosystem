@@ -114,6 +114,7 @@ deterministic offline planner and works without Ollama.
 | GET | `/v1/tasks/{id}/artifacts` | Metadata for a verified artifact retained by an API-submitted task |
 | GET | `/v1/tasks/{id}/artifacts/content` | Verified artifact bytes |
 | GET | `/v1/tasks/{id}/events` | SSE progress stream for one task |
+| GET | `/v1/hq/workflows/{id}/trace` | Command Centre workflow: ordered runtime events and the independent assessment |
 | GET | `/v1/workflows` | Existing workflow checkpoint metadata |
 | GET | `/v1/workflows/{id}` | One workflow with steps and runtime events |
 | GET | `/v1/workflows/{id}/logs` | Workflow metadata and runtime events |

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-25 — Lightweight NOCA integration
+
+### Added
+
+- Independent, deterministic workflow assessor (`assessor.py`): a Command Centre
+  workflow succeeds only when every step's completion criterion is supported by its
+  recorded task evidence. The verdict is in the report and in the workflow panel.
+- Resource-aware scheduling: workflow steps wait while memory is short, the system is
+  overloaded or a chat reply is active, and show why.
+- `GET /v1/hq/workflows/{id}/trace`.
+- [NOCA audit](docs/NOCA_INTEGRATION.md): what was reused, added and rejected.
+
+### Changed
+
+- One agent step at a time, in one workflow at a time (was two parallel steps).
+
 ## 2026-12-25 — JARVIS Command Centre completion
 
 ### Added

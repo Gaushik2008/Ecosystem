@@ -97,12 +97,87 @@ def test_plan_runs_with_dependencies_parallelism_and_write_checkpoints(agent, ru
     assert starts[second] >= ends[first]
     done = approve_writes(runner, wf["id"])
     assert done["state"] == "succeeded" and done["report"]["state"] == "succeeded"
+    assessment = done["report"]["assessment"]
+    assert assessment["verdict"] == "satisfied" and len(assessment["requirements"]) == 5
+    assert all(r["evidence"]["task_id"] and r["evidence"]["output_sha256"] for r in assessment["requirements"])
+    trace = runner.trace(wf["id"])
+    assert trace["assessment"] == assessment and trace["events"][-1]["category"] == "finished"
     order = [c["step"] for c in calls(agent) if "start" in c]
     assert order.index("Implement") > max(order.index("Review code"), order.index("Compare"))
     assert order.index("Write and run") > order.index("Implement") and order.index("Document") > order.index("Implement")
     assert all(s["output"].startswith("done: ") and s["task_id"] for s in done["steps"])
     events = [e for e in hq_store.activity()["events"] if e["entity_type"] == "workflow"]
     assert events[-1]["category"] == "finished" and events[-1]["state"] == "succeeded"
+
+
+def test_assessor_judges_recorded_evidence_not_the_executor():
+    from jarvis_hub import assessor
+    wf = {"steps": [{"id": n, "task": n, "criterion": "c", "state": "succeeded", "task_id": n} for n in "abcd"]}
+    ledger = {"a": {"state": "succeeded", "exit_code": 0, "output": "ok"},
+              "b": {"state": "succeeded", "exit_code": 0, "output": " "},
+              "c": {"state": "interrupted", "output": "half"}}
+    result = assessor.assess(wf, ledger.get)
+    assert [r["verdict"] for r in result["requirements"]] == ["satisfied", "unmet", "unknown", "unknown"]
+    assert result["verdict"] == "unmet" and result["requirements"][3]["evidence"] is None
+    assert assessor.assess({"steps": wf["steps"][:1]}, ledger.get)["verdict"] == "satisfied"
+    assert assessor.assess({"steps": wf["steps"][2:]}, ledger.get)["verdict"] == "unknown"
+
+
+def test_workflow_fails_when_the_evidence_does_not_support_it(agent, runner, monkeypatch):
+    real = hq_workflows.assessor.assess
+    hidden = []
+    monkeypatch.setattr(hq_workflows.assessor, "assess", lambda wf, detail: real(
+        wf, lambda tid: None if tid in hidden else detail(tid)))
+    wf = runner.create(GOAL)
+    runner.approve(wf["id"], wf["plan_digest"])
+    wait(runner, wf["id"], lambda w: w["steps"][0]["state"] == "succeeded")
+    hidden.append(runner.get(wf["id"])["steps"][0]["task_id"])  # the ledger lost this step's record
+    done = approve_writes(runner, wf["id"])
+    assert done["state"] == "failed" and done["report"]["assessment"]["verdict"] == "unknown"
+    assert done["steps"][0]["state"] == "failed" and done["steps"][0]["note"].startswith("Assessment:")
+    hidden.clear()
+    runner.retry(wf["id"], "inspect")  # the unsupported step can be run again
+    assert approve_writes(runner, wf["id"])["state"] == "succeeded"
+
+
+def test_one_workflow_at_a_time_and_nothing_starts_under_resource_pressure(agent, runner, monkeypatch):
+    from jarvis_hub import jarvis_health
+    monkeypatch.setattr(jarvis_health, "pressure", lambda *a, **k: "Waiting for memory: less than 1024 MB is free.")
+    first, second = runner.create(GOAL), runner.create(GOAL)
+    runner.approve(first["id"], first["plan_digest"])
+    waiting = wait(runner, first["id"], lambda w: w["steps"][0]["note"].startswith("Waiting for memory"))
+    time.sleep(0.4)
+    assert not calls(agent) and waiting["state"] == "running"  # visible reason, nothing ran
+    runner.approve(second["id"], second["plan_digest"])
+    monkeypatch.setattr(jarvis_health, "pressure", lambda *a, **k: None)
+    monkeypatch.setattr(runner.api.sessions, "busy", lambda: True)  # a chat reply is being generated
+    runner.wake.set()
+    wait(runner, first["id"], lambda w: "chat reply" in w["steps"][0]["note"] or "chat reply" in runner.get(second["id"])["steps"][0]["note"])
+    assert not calls(agent)
+    monkeypatch.setattr(runner.api.sessions, "busy", lambda: False)
+    runner.wake.set()
+    running = lambda w: any(s["state"] == "running" for s in w["steps"])
+    deadline = time.monotonic() + 30
+    while not (running(runner.get(first["id"])) or running(runner.get(second["id"]))):
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    with runner.lock:  # a consistent look at both: whichever started, the other one queues
+        idle = [w for w in (runner.get(first["id"]), runner.get(second["id"])) if not running(w)]
+    assert len(idle) == 1 and all(s["state"] == "pending" for s in idle[0]["steps"])
+    wait(runner, first["id"], lambda w: w["state"] == "awaiting_approval")
+    wait(runner, second["id"], lambda w: w["state"] == "awaiting_approval")  # then the other gets its turn
+    assert len([c for c in calls(agent) if "start" in c]) == 4
+
+
+def test_pressure_thresholds():
+    import importlib
+    from jarvis_hub import jarvis_health
+    pressure = importlib.reload(jarvis_health).pressure  # the real function, not the test default
+    ok = {"memory": {"available_bytes": 4 * 2**30}, "load_average": [3.0], "cpu_count": 8}
+    assert pressure(ok) is None
+    assert "memory" in pressure({**ok, "memory": {"available_bytes": 500 * 2**20}})
+    assert "processor" in pressure({**ok, "load_average": [20.0]})
+    assert pressure({"memory": None, "load_average": None, "cpu_count": None}) is None  # unknown never blocks
 
 
 def test_failure_blocks_dependents_then_retry_recovers(agent, runner):

@@ -393,6 +393,7 @@ const ctl=[];if(wf.state==='planned')ctl.push(btn('Approve plan',()=>wfAction('/
 if(wf.state==='running'||wf.state==='awaiting_approval')ctl.push(btn('Pause',()=>wfAction('/pause')));if(wf.state==='paused')ctl.push(btn('Resume',()=>wfAction('/resume')));
 if(['planned','running','awaiting_approval','paused'].includes(wf.state))ctl.push(btn('Cancel workflow',()=>wfAction('/cancel')));
 const note=wf.state==='planned'?[el('small','Approving the plan runs only the read/review steps at these exact scopes. Each step that writes files asks again.')]:[];
+const av=wf.report&&wf.report.assessment;if(av)note.push(el('small','Independent check: '+av.verdict+' · '+av.requirements.filter(r=>r.verdict==='satisfied').length+' of '+av.requirements.length+' steps supported by recorded evidence'));
 panel('Workflow · '+wf.state,kv('Goal',wf.goal),...note,...rows,...ctl);core(WF_CORE[wf.state]);if(['succeeded','failed','cancelled'].includes(wf.state))setTimeout(()=>core(),4000)}
 async function refreshWorkflow(id,state){if(id!==currentWf)return;try{const wf=(await api('/hq/workflows/'+id)).body;showWorkflow(wf);
 if(state==='succeeded')say('Workflow finished. All steps verified.');else if(state==='failed')say('Workflow stopped: a step failed.');else if(state==='awaiting_approval')say('A step that writes files needs your approval.')}catch{}}

@@ -367,7 +367,9 @@ def test_command_centre_runs_a_multi_step_workflow(hub, tmp_path, monkeypatch):
             page.get_by_role("button", name="Approve step " + step).click(timeout=20000)
         expect(page.locator("#ans h2")).to_have_text("Workflow · succeeded", timeout=20000)
         expect(page.locator("#log")).to_contain_text("workflow · finished")
+        expect(page.locator("#ans")).to_contain_text("satisfied · 5 of 5 steps supported by recorded evidence")
         assert len([c for c in twf.calls(ag) if "start" in c]) == 5
+        page.wait_for_timeout(600)  # the 0.4 s state-change glitch animation shifts the app by a few pixels
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert not page.errors
         browser.close()

@@ -16,6 +16,8 @@ def isolated_settings(monkeypatch, tmp_path):
 
     monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "isolated-openjarvis.toml"))
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis"))
+    # Workflows wait while the machine is short of memory or overloaded; tests must not depend on that.
+    monkeypatch.setattr("jarvis_hub.jarvis_health.pressure", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)
