@@ -25,6 +25,10 @@ from run to run; ranges are from repeated runs.
 | Dashboard RAM after speaking | 34.5 MB |
 | `GET /v1/hq` latency while speech is synthesised, median | 5.2 ms |
 | Speech interruption (Escape to silence, browser test limit) | under 0.5 s |
+| After the voice polish (2026-12-26): dashboard idle RAM / CPU | 32.6 MB / 0.03 % |
+| After the voice polish: local speech, short sentence | 1.5–1.6 s |
+| After the voice polish: local speech, 210 characters | 2.7 s |
+| After the voice polish: a cached phrase | 6 ms |
 
 The idle CPU change came from the workflow runner. It polled every second; it now runs
 when an action or finished step wakes it, and otherwise checks every 30 s, or every

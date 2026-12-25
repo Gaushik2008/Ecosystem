@@ -45,3 +45,14 @@ accepted and still order steps by dependency, but agent programs now start one a
 - A second chat request while one is active is still refused ("A model request is
   already active") instead of queued.
 - Nebius requests are hosted, optional and outside the slot.
+
+## DO.IT's own local chat
+
+DO.IT can answer private questions with its own local model, outside the dashboard. It now
+takes the same slot first: `POST /v1/inference/lease` `{label?, wait?}` holds the slot for an
+outside client until `DELETE /v1/inference/lease/{id}`. If the slot stays busy for `wait`
+seconds (60 by default) DO.IT says JARVIS is busy instead of starting a second inference.
+A lease ends by itself after 180 seconds or when the dashboard stops, so a crashed client
+cannot block others. shortcut: a DO.IT reply that takes longer than 180 seconds loses the
+slot before it ends; add renewal if replies that long become normal. With the dashboard not
+running there is nothing to coordinate with and DO.IT works as before.

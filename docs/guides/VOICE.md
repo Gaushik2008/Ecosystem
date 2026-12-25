@@ -37,7 +37,7 @@ actually in use:
 
 | Label | Voice | Needs | Leaves this computer |
 | --- | --- | --- | --- |
-| Exact Amelia | ElevenLabs voice-library voice | A paid ElevenLabs plan, `ELEVENLABS_API_KEY`, `JARVIS_HUB_ELEVENLABS_VOICE_ID`, and "Allow cloud speech" ticked | The text of each spoken reply. Never microphone audio |
+| Exact Amelia | ElevenLabs voice-library voice | A paid ElevenLabs plan, your API key and the voice ID (System tab or environment), a passed connection test, and "Allow cloud speech" ticked | The text of each spoken reply, up to your daily limit. Never microphone audio |
 | Local alternative | Piper `en_GB-cori-medium` (British English, female) | `scripts/setup_local_tts.sh` (about 320 MB of disk) | Nothing |
 | Offline fallback | The browser's own speech synthesis | Nothing | Nothing with local system voices |
 | Unavailable | — | Shown when the chosen voice cannot run and the fallback is "None" | — |
@@ -52,16 +52,36 @@ allow voice-library voices through the API on the free plan. The local voice is 
 different person's voice and is never labelled Amelia. No voice was cloned from the
 recording, and the recording is not played back as a reply.
 
-Set up Amelia (optional, paid):
+Speech is **on by default** on a new installation, with the local voice if it is installed
+and the browser voice otherwise. A mute you saved earlier is kept. Cloud speech, the wake
+word and continuous listening stay off until you turn them on. Nothing is spoken on page
+load; JARVIS speaks replies to what you asked, reminders and workflow results, and an
+announcement that reaches several open windows is spoken by one of them only.
+
+Where it speaks: the assistant page (`/`, replies to messages sent from that page), the
+Command Centre (`/hq`), and DO.IT with EMO's mouth following the audio. All three use the
+same settings, the same mute and the same one-speaker rule.
+
+Set up Amelia (optional, paid), from the System tab:
+
+1. In ElevenLabs, add "Amelia - Enthusiastic and Expressive" from the Voice Library to My Voices.
+2. `/hq` → System → Voice: paste your API key and press **Save key and voice ID**. The key is
+   written to `voice_provider.json` in the JARVIS data folder with owner-only permissions. It
+   is never sent back to the browser, kept in browser storage or written to a log.
+3. Press **Test connection**. It only reads from ElevenLabs (your plan and character usage,
+   the Amelia voices in your account with their IDs, and the name of the saved voice ID), so
+   it spends no credits. Paste the listed ID, save, and test again until it says "Confirmed".
+4. Set **Cloud characters per day** (default 3000; 0 blocks cloud speech), then tick
+   **Allow cloud speech**. Past the limit, replies use the fallback voice.
+
+The same with environment variables instead of the System tab:
 
 ```bash
-# 1. In ElevenLabs: add "Amelia - Enthusiastic and Expressive" from the Voice Library to My Voices,
-#    then copy its voice ID. (A third-party site lists fwBvoY941Q2wcOnBTlbP; unconfirmed.)
 export ELEVENLABS_API_KEY=...                    # never stored in the dashboard, browser or repository
 export JARVIS_HUB_ELEVENLABS_VOICE_ID=...        # the ID you copied
 export JARVIS_HUB_ELEVENLABS_MODEL=eleven_multilingual_v2   # optional; this is the default
 JARVIS_HUB_ALLOW_RUN=1 jarvis-hub dashboard
-# 2. /hq → System → Voice → tick "Allow cloud speech" (it asks first: each reply uses credits).
+# then /hq → System → Voice → Test connection, and tick "Allow cloud speech".
 ```
 
 The label reads "Exact Amelia" only after ElevenLabs itself reports that voice's name as
@@ -82,7 +102,8 @@ while idle. Only one utterance is synthesised at a time.
 
 Settings (System tab; stored in the execution database, so they survive restarts and are
 shared with DO.IT): speak replies (mute), speak automatically, voice, fallback voice,
-allow cloud speech, volume, speaking rate, push-to-talk button. The microphone and the
+allow cloud speech, cloud characters per day, volume, speaking rate, push-to-talk button,
+cache repeated short phrases. The microphone and the
 wake word are stored per browser. `Voice on/off`, "mute", "unmute", "stop speaking" and
 Escape work as before; Escape and "stop speaking" stop every client; a reply that starts afterwards is not cut off.
 
@@ -91,8 +112,24 @@ One speaker at a time: every utterance names its owner (a Command Centre window,
 the others stop. The Command Centre does not record while it speaks, and the wake word
 pauses for 15 seconds after another app starts speaking.
 
+Faster speech: a reply is spoken sentence by sentence. On the assistant page the first
+complete sentence is spoken while the model is still writing the rest; while one piece
+plays, the next is already being generated. Code blocks, Markdown marks, table rows and
+raw links are not read out, and an unfinished sentence waits until it is complete. Escape,
+"stop speaking", mute, a newer reply or another speaker empties the queue at once, and the
+server skips speech nobody is waiting for. Audio is not streamed inside one sentence: each
+piece arrives whole (Piper produces a short sentence in about 1.5 s).
+
+Phrase cache: a phrase of at most 80 characters that has been asked for three times in one
+run (fixed phrases such as "Done.") is kept in `voice_cache/` in the JARVIS data folder
+(owner-only, at most 40 phrases or 4 MB, oldest removed first). Longer text, which is what
+conversation looks like, is never stored. Turn it off or press **Clear phrase cache** in the
+System tab.
+
 API: `GET /v1/voice/status` (adds `speech`), `POST /v1/voice/settings`,
-`POST /v1/voice/speak` `{text ≤ 700 chars, owner, preview?}` → audio, `POST /v1/voice/stop`.
+`POST /v1/voice/speak` `{text ≤ 700 chars, owner, preview?}` → audio, `POST /v1/voice/stop`,
+`POST /v1/voice/claim` `{owner, key}`, `POST /v1/voice/provider` `{api_key?, voice_id?}`,
+`POST /v1/voice/provider/test`, `POST /v1/voice/cache/clear`.
 `speak` answers 409 while muted and 503 when no server voice can run.
 
 Troubleshooting:
@@ -104,6 +141,8 @@ Troubleshooting:
 | Amelia selected but another voice speaks | Key or voice ID missing, cloud speech not allowed, or ElevenLabs refused; the System tab shows which |
 | First words take two seconds | Piper loads the voice for each utterance; that keeps idle memory at zero |
 | DO.IT is silent | The hub is muted. DO.IT uses its own voice only when the hub is not running |
+| "Sound is blocked until you click" in the log | Browsers allow sound only after you have clicked or typed on the page once |
+| Test connection fails | The message says why: key refused, plan does not cover the voice, limit reached, or no network |
 
 Not verified: how the voices sound to a person, loudspeaker output, and the exact Amelia
 voice. Tests check that real audio is generated, decoded and played, not its quality.

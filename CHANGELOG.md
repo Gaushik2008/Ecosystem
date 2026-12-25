@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-26 — Voice polish
+
+### Added
+
+- Spoken replies on the assistant page (`/`), through the same speaker as the Command
+  Centre (`speech.js`): same voice, mute and one-speaker rule.
+- Sentence-by-sentence speech: the first sentence starts while the rest is still being
+  written or generated; code, Markdown marks, tables and raw links are not read out.
+- ElevenLabs setup in the System tab: key stored in an owner-only file on the server,
+  connection test that validates the voice ID and shows plan usage without spending
+  credits, and a daily cloud character limit.
+- Small private cache for short phrases that repeat, with a clear button.
+- `POST /v1/inference/lease`: DO.IT's own local chat now waits for the shared inference slot.
+- Knowledge graph from the keyboard: step through nodes with `.` and `,`, Home to fit,
+  Escape to clear, each node announced to screen readers. The Undo button has a name.
+
+### Changed
+
+- Speech is on by default for new installations; a saved mute is kept. Nothing is spoken
+  on page load, and an announcement sent to several windows is spoken once.
+- Interrupted or superseded speech requests are cancelled in the browser and skipped by the server.
+- The core's `Speaking` state no longer replaces `Awaiting approval`, `Executing` or an error.
+
+### Not done
+
+- The exact Amelia voice is still not verified: no ElevenLabs key has been provided.
+- Audio is not streamed within a sentence.
+
 ## 2026-12-25 — Command Centre from `jarvis (11).html`, shared voice
 
 ### Added

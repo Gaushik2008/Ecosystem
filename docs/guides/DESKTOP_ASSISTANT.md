@@ -59,5 +59,7 @@ Audit of the older DesktopAssistant branches:
 When the dashboard is running, DO.IT speaks through `POST /v1/voice/speak` as owner `doit`:
 the same voice, volume, rate and mute switch as the Command Centre, and it stops when the
 Command Centre starts speaking (and the reverse). With the dashboard stopped, DO.IT uses its
-own voice as before. This change is committed locally in DesktopAssistant only; that
+own voice as before. Speech is on by default, so DO.IT speaks without setup; mute in either
+app silences both. DO.IT's own local chat also waits for the shared inference slot
+([one inference at a time](INFERENCE.md)). These changes are committed locally in DesktopAssistant only; that
 repository is archived and private. See [voice](VOICE.md).

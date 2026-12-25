@@ -1,6 +1,6 @@
 # JARVIS implementation — progress tracker
 
-Updated 2026-12-25 (dashboard `jarvis (11)` and shared voice). **Verified** = implemented and exercised
+Updated 2026-12-26 (voice polish). **Verified** = implemented and exercised
 against real components; test doubles are named where used. **Partial** = gaps listed.
 
 ## Verification snapshot
@@ -21,7 +21,7 @@ against real components; test doubles are named where used. **Partial** = gaps l
 | # | Requirement | Status | Source | Evidence | Limits / blockers |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Multi-step workflows | Verified | `hq_workflows.py`, `hq.js` | `tests/test_hq_workflows.py` with real dispatched processes: dependency order, write-step checkpoints, failure blocking, retry, pause/resume, cancel, crash recovery, tampered scope refused, HTTP; Chromium end-to-end | Steps in one project run sequentially (workspace lock); the planner has offline templates of up to 5 steps |
-| 2 | Native voice | Partial | `voice_local.py`, `voice_tts.py`, `hq.js` | Real whisper.cpp on a real recording through Chromium's microphone path; real Piper speech generated, decoded and played in Chromium; Escape interruption; hand-off to another speaker; server-side mute; ElevenLabs request contract against a local stand-in | **Exact Amelia not run** (needs a paid ElevenLabs plan and key). No test with a physical microphone, loudspeaker or listener; wake word untested with live speech |
+| 2 | Native voice | Partial | `voice_local.py`, `voice_tts.py`, `speech.js`, `hq.js`, `app.js` | Real whisper.cpp through Chromium's microphone path; real Piper speech played in Chromium; speech on `/` and `/hq` (ordered sentences, no Markdown or code read out); on by default with a saved mute kept; Escape interruption; hand-off to another speaker; server-side mute; key storage, connection test, daily limit and phrase cache; ElevenLabs contract against a local stand-in | **Exact Amelia not run** (no ElevenLabs key provided). No test with a physical microphone, loudspeaker or listener; wake word untested with live speech; no audio streaming inside a sentence |
 | 3 | DO.IT and EMO | Verified, not published | DesktopAssistant `globalEvents.js`, `scripts/e2e-electron-ecosystem.cjs` | Real Electron app and real dashboard on the desktop session: launch, EMO working/success/reconnecting/offline/error, dashboard restart with a new token, window move/size, clean close | **DesktopAssistant was archived on GitHub (read-only) at 06:04 UTC on 2026-12-25**; 2 verified commits remain local. No mouse drag test on the overlay; no window screenshot on this compositor |
 | 4 | Memory accuracy | Verified | `memory_semantic.py`, `memory.py` | Benchmark above; temporal intent and supersession tests | Chat recall uses a precision-first 0.5 threshold (see MEMORY_BENCHMARK.md) |
 | 5 | DesktopAssistant branches | Blocked | — | Four older branches each hold one commit that conflicts with the rewritten main line; PR #2 is open | Repository archived; reconciling needs it unarchived |
