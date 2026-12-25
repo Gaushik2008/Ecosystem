@@ -32,9 +32,10 @@ analyse my project, fix the bugs, run the tests and prepare a commit
 
 **Laptop limits.** One agent step runs at a time, in one workflow at a time; a second
 approved workflow waits its turn. A step does not start while less than 1 GB of memory
-is available, the system is overloaded (one-minute load above twice the CPU count) or a
-chat reply is being generated. The waiting step shows the reason and starts by itself
-when the condition clears. Workflow state is stored in the execution database. If the
+is available or the system is overloaded (one-minute load above twice the CPU count).
+Its agent also waits for the shared inference slot, for example while a chat reply is
+being generated (see [One inference at a time](INFERENCE.md)). The waiting step shows
+the reason and continues by itself when the condition clears. Workflow state is stored in the execution database. If the
 dashboard stops mid-step, that step is marked *interrupted* and the workflow pauses; it is
 never re-run automatically. Progress appears in the activity log, the animated core and
 DO.IT's EMO.

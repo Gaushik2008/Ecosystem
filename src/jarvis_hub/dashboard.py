@@ -28,7 +28,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, voice_local, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, voice_local, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -395,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, hq_reminders.settings()
             if path == "/v1/voice/status":
                 return 200, voice_local.status()
+            if path == "/v1/inference":
+                return 200, inference.status()
             if path == "/v1/hq/workflows":
                 return 200, {"version": 1, "workflows": self.server.workflows.list()}
             if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")(/trace)?", path):

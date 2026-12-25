@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import dashboard_chat, memory, nebius, planner, preferences
+from jarvis_hub import dashboard_chat, inference, memory, nebius, planner, preferences
 
 MAX_SESSIONS = 16
 MAX_TURNS = 12
@@ -30,11 +30,6 @@ class Sessions:
         self._stop = None
         self._closed = False
         self._active_tasks = set()
-
-    def busy(self):
-        """Whether a model reply is being generated right now."""
-        with self._lock:
-            return self._active is not None
 
     def mark_task(self, task_id, active):
         with self._lock:
@@ -274,7 +269,16 @@ class Sessions:
         result = proposed_plan = warning = None
         try:
             if cloud is None:
-                model = dashboard_chat.stream_reply(context, emit, stop)
+                def waiting(reason):
+                    with self._lock:
+                        turn.pop("waiting", None)
+                        if reason:
+                            turn["waiting"] = reason
+
+                # One inference at a time: queue behind a running agent task; Stop cancels the wait.
+                with inference.slot("chat", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS, waiting=waiting):
+                    waiting(None)
+                    model = dashboard_chat.stream_reply(context, emit, stop)
             elif turn.get("mode") == "nebius_stream":
                 result = nebius.stream_complete(cloud, context[-1]["content"], stop, emit)
             else:
@@ -287,6 +291,8 @@ class Sessions:
                         emit(result["text"])
         except nebius.NebiusError as exc:
             error = str(exc)
+        except inference.Timeout:
+            error = "The model stayed busy with another request. Try again when it finishes."
         except Exception:
             # Do not reflect arbitrary upstream error strings, URLs or prompt
             # fragments to clients. The model/settings page offers diagnostics.
@@ -294,6 +300,7 @@ class Sessions:
                      else "Local response failed. Check the Ollama service and selected model.")
         finally:
             with self._lock:
+                turn.pop("waiting", None)
                 turn["model"] = model
                 if cloud is not None and result is not None:
                     turn["usage"] = result["usage"]

@@ -307,7 +307,7 @@ function renderTranscript() {
       if (turn.output) renderMarkdown(reply, turn.output);
       if (turn.output && !active(turn)) reply.append(button("Copy response", () => navigator.clipboard.writeText(turn.output), "quiet"));
       if (active(turn)) reply.append(element("p", turn.state === "stopping" ?
-        "Stopping response; waiting for the request to end…" : "Generating…", "muted"));
+        "Stopping response; waiting for the request to end…" : (turn.waiting || "Generating…"), "muted"));
       if (turn.error) reply.append(element("p", turn.error, "error"));
       else if (turn.state === "cancelled") reply.append(element("p", "Response stopped. Partial text may be incomplete.", "muted"));
     }

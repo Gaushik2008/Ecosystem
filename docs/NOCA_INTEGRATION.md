@@ -64,14 +64,13 @@ the module docstring and here.
 
 | Limit | Enforced by |
 | --- | --- |
-| One AI inference at a time | Workflow runner (one step, and none while a chat reply is active), chat sessions ("A model request is already active") |
+| One AI inference at a time | Shared inference slot taken by every chat reply and every agent launch, in any JARVIS process ([guide](guides/INFERENCE.md)) |
 | One active agent workflow | Workflow runner queue |
 | One automated browser | Single `BrowserManager` |
 | No extra VM, no GPU requirement, no new background service, no new dependency | Nothing of the kind was added |
 
-A workflow step also waits while a chat reply is being generated. The reverse is not
-enforced: chat stays available while an agent step runs, because a step can take up to
-ten minutes and usually runs in a separate agent program.
+Since the final stabilisation the limit holds in both directions: a chat reply queues
+behind a running agent, and an agent queues behind a chat reply.
 
 ## Resource use, before and after
 

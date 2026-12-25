@@ -91,9 +91,13 @@ def test_supervised_worker_blocks_overlapping_foreground_until_cancelled(workspa
         plan = build_plan("openjarvis", "test", str(parent))
         assert run_plan(plan).error_code == "workspace_busy"
         assert not (parent / "called").exists()
-        assert run_plan(build_plan("openjarvis", "test", str(sibling)), timeout=5).ok
+        # A free workspace is not enough: one inference at a time, so the sibling queues behind the worker.
+        queued = run_plan(build_plan("openjarvis", "test", str(sibling)), timeout=1)
+        assert queued.error_code == "execution_timeout" and "waiting for the model" in queued.note
+        assert not (sibling / "called").exists()
         proc.stdin.close()
         assert proc.wait(timeout=5) == 2
+    assert run_plan(build_plan("openjarvis", "test", str(sibling)), timeout=5).ok
     assert run_plan(plan, timeout=5).ok
 
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-25 — Final stabilisation
+
+### Added
+
+- Shared inference slot (`inference.py`): one AI inference at a time across chat, agent
+  tasks, workflow steps and background tasks, in every JARVIS process. Requests queue in
+  arrival order, show why they wait, can be cancelled while queued and release the slot
+  after errors, timeouts, shutdown or a crash. `GET /v1/inference` shows the queue.
+- [Hardware checklist](docs/guides/HARDWARE_CHECKLIST.md) for the checks that need a person.
+
+### Changed
+
+- Agents in different folders no longer run at the same time; a parallel workflow policy
+  still orders steps but launches one agent at a time.
+
 ## 2026-12-25 — Lightweight NOCA integration
 
 ### Added

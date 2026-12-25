@@ -15,7 +15,7 @@ import time
 import uuid
 from typing import Optional
 
-from jarvis_hub import assessor, db, ecosystem, hq_store, jarvis_health, planner
+from jarvis_hub import assessor, db, ecosystem, hq_store, inference, jarvis_health, planner
 from jarvis_hub.providers import PROVIDERS
 
 STEP_TIMEOUT = 600
@@ -244,8 +244,7 @@ class Runner:
             running = sum(1 for s in wf["steps"] if s["state"] == "running")
             busy = {s["cwd"] for s in wf["steps"] if s["state"] == "running"}
             waiting = False
-            pressure = (jarvis_health.pressure() or (self.api.sessions.busy() and "Waiting for the active chat reply to finish.")
-                        or None) if may_start else None
+            pressure = jarvis_health.pressure() if may_start else None
             for s in wf["steps"]:
                 if s["state"] != "pending" or not set(s["depends_on"]) <= done:
                     continue
@@ -297,10 +296,15 @@ class Runner:
             self.api.approve(rec["id"], {"scope_digest": rec["scope_digest"]})  # bound to the user's approval
             task_id = self.api.submit_task({"approval_id": rec["id"]})["id"]
             self._update_step(wid, planned["id"], task_id=task_id)
+            shown = ""
             while True:
                 detail = self.api.task_detail(task_id) or {}
                 if detail.get("state") in TERMINAL_TASK:
                     break
+                reason = inference.waiting_reason("agent") or ""  # the step's task queues for the shared model
+                if reason != shown:
+                    shown = reason
+                    self._update_step(wid, planned["id"], note=reason)
                 if self.closed.wait(self.poll):
                     return  # shutting down: recovery marks this step interrupted on the next start
             output = str(detail.get("output") or detail.get("error") or "")[-4000:]

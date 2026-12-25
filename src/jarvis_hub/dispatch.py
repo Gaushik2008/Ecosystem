@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready, launch_environment, omega_plan_current
+from jarvis_hub import inference
 from jarvis_hub.storage import LockBusy
 from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
@@ -145,7 +146,12 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
         if plan.cancelled and plan.cancelled():
             raise _Cancelled
         lock_fds = []
-        with workspace_lock(workdir, inherited_fds=lock_fds if os.name == "posix" else None) as target, launch_environment(plan, target) as extra:
+        queued = time.monotonic()
+        # One inference at a time: wait here (cancellable, inside the task's own timeout) before any launch.
+        # The workspace lock is taken first and never waits, so a busy workspace still fails at once.
+        with workspace_lock(workdir, inherited_fds=lock_fds if os.name == "posix" else None) as target, \
+                inference.slot("agent", plan.platform_id, cancelled=plan.cancelled, timeout=timeout), launch_environment(plan, target) as extra:
+            timeout = max(timeout - (time.monotonic() - queued), 0.001)
             if plan.platform_id == "omega" and not omega_plan_current(plan):
                 return RunResult(False, "", "Omega configuration changed or is invalid.", error_code="invalid_configuration")
             check = ArtifactCheck(target, plan.expected_artifact) if plan.expected_artifact is not None else None
@@ -156,7 +162,7 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
                 [os.path.abspath(exe), *plan.argv[1:]],
                 stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-                cwd=target, env=_clean_env(extra), start_new_session=os.name == "posix",
+                cwd=target, env=_clean_env({**extra, inference.HELD_ENV: "1"}), start_new_session=os.name == "posix",
                 **process_options,
             )
             out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
@@ -167,8 +173,10 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
                          verification={"status": "failed", "reason": str(exc)})
     except LockBusy:
         return RunResult(False, "", "An overlapping workspace is already in use.", error_code="workspace_busy")
-    except _Cancelled:
+    except (_Cancelled, inference.Cancelled):
         return RunResult(False, "", "Cancelled by request.", cancelled=True, error_code="cancelled")
+    except inference.Timeout:
+        return RunResult(False, "", "Timed out waiting for the model; another request was using it.", error_code="execution_timeout")
     except subprocess.TimeoutExpired:
         return RunResult(False, "", f"Timed out after {timeout}s.", error_code="execution_timeout")
     except (OSError, ValueError) as exc:

@@ -410,7 +410,9 @@ no=btn('Deny',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'
 panel('Approve agent task',...rows,go,no);say('This needs your approval before anything runs.')}
 catch(e){flash=null;core();panel('Agent task not started',el('p',e.message));say(e.message)}}
 function showRun(sc,id,state){const cancel=btn('Cancel task',async()=>{cancel.disabled=true;try{await api('/tasks/'+id+'/cancel','POST',{})}catch(e){say(e.message)}});
-panel('Agent task · '+state,kv('Task',sc.task),kv('Agent',sc.platform),kv('Task id',id.slice(0,8)),cancel);say('Approved. Running on '+sc.platform+'.')}
+const wait=el('small','');/* one inference at a time: show why this task is queued, while it is */
+const poll=setInterval(async()=>{if(runningTask!==id)return clearInterval(poll);try{const q=(await api('/inference')).body.waiting.find(x=>x.kind==='agent'&&x.reason);wait.textContent=q?q.reason:''}catch(e){}},1500);
+panel('Agent task · '+state,kv('Task',sc.task),kv('Agent',sc.platform),kv('Task id',id.slice(0,8)),wait,cancel);say('Approved. Running on '+sc.platform+'.')}
 const TERMINAL=['succeeded','failed','cancelled','timed_out','interrupted','denied','unavailable'];
 async function taskFinished(id,state){if(id!==runningTask)return;runningTask=null;try{const d=(await api('/tasks/'+id)).body;
 const out=String(d.output||d.error||'').split('\n').filter(Boolean).slice(-20).map(x=>el('p',x));

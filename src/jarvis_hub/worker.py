@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 
+from jarvis_hub import inference
 from jarvis_hub.dispatch import _clean_env, build_plan
 from jarvis_hub.providers import launch_environment
 from jarvis_hub.router import analyze_task
@@ -46,12 +47,22 @@ def run():
     if binding != request["binding"]:
         return 4
     lock_fds = []
-    with workspace_lock(plan.cwd, inherited_fds=lock_fds if os.name == "posix" else None) as target:
-        # The directory or executable may have changed during acquisition.
-        if validate(request)[1] != binding:
-            return 4
-        with launch_environment(plan, target) as extra:
-            return _run_child(plan.argv, target, request["timeout"], lock_fds, extra)
+    queued = time.monotonic()
+    try:
+        # One inference at a time across JARVIS; readable stdin is this worker's cancel signal.
+        with workspace_lock(plan.cwd, inherited_fds=lock_fds if os.name == "posix" else None) as target, \
+                inference.slot("agent", plan.platform_id, cancelled=lambda: bool(select.select([0], [], [], 0)[0]),
+                               timeout=request["timeout"]):
+            # The directory or executable may have changed during acquisition.
+            if validate(request)[1] != binding:
+                return 4
+            with launch_environment(plan, target) as extra:
+                return _run_child(plan.argv, target, max(request["timeout"] - (time.monotonic() - queued), 0.001),
+                                  lock_fds, {**extra, inference.HELD_ENV: "1"})
+    except inference.Cancelled:
+        return 2
+    except inference.Timeout:
+        return 3
 
 
 def _run_child(argv, cwd, timeout, lock_fds=(), extra=None):

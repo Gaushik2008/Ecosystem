@@ -22,22 +22,27 @@ through a task, dashboard stop (reconnecting, offline) and restart, window move 
 control through Electron's API, and clean close. A mouse drag on the transparent overlay
 and a window screenshot on this Wayland compositor were not automated.
 
-## Consolidation status (2026-12-25)
+## DO.IT stays private (decided 2026-12-25)
 
-DO.IT and EMO stay in the separate DesktopAssistant project and connect to Ecosystem
-through the authenticated loopback API described above. They were **not** moved into
-this repository.
+DO.IT and EMO stay in the separate, private DesktopAssistant project. Its source and
+history are not in this repository and must not be added to it. The only connection is
+the local interface below.
 
-- Moving is technically simple: DesktopAssistant is about 2.5 MB of source and 90
-  commits, MIT-licensed by the same owner, and `git subtree add` would keep its full
-  history. The app id, settings, memory and user data paths would not change.
-- It was not done because DesktopAssistant is a **private** repository and Ecosystem is
-  **public**. Moving it would publish DO.IT's source and its whole history, which cannot
-  be undone without rewriting public history. That is the owner's decision.
-- The GitHub repository is archived (read-only) and was left archived. The local
-  repository holds three commits that are not on GitHub, on
-  `feature/doit-emo-integration`: workflow moods, dashboard reconnection, and the
-  recovered privacy panel.
+**Local interface.** DO.IT talks to Ecosystem over the authenticated loopback API only:
+
+- It reads the port and token from `dashboard.json` in `JARVIS_HUB_HOME`
+  (default `~/.local/share/jarvis-hub`), a private file, on every connect.
+- It uses `GET /v1/events` (moods), the session, approval and task endpoints (work it
+  hands to Ecosystem) and may read `GET /v1/inference` (whether the model is busy).
+  All are described in [the API reference](../engineering/DASHBOARD_API.md).
+- Work DO.IT sends to Ecosystem goes through the same approvals and the same
+  [single inference slot](INFERENCE.md) as any other task.
+
+**State of the private project.** The GitHub repository is archived (read-only) and was
+left that way. The local repository has three commits that are not on GitHub, on
+`feature/doit-emo-integration`: workflow moods, dashboard reconnection and the recovered
+privacy panel. A full local backup of every branch and stash was made on 2026-12-25 and
+restored once as a test; it lives outside any repository, in the owner's home folder.
 
 Audit of the older DesktopAssistant branches:
 

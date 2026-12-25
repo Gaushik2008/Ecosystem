@@ -87,7 +87,7 @@ estimated cost live in `model-usage.json`; the strict request allowance file
 - [Judge Q&A](docs/JUDGE_QA.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [NOCA audit and lightweight integration](docs/NOCA_INTEGRATION.md)
-- Guides: [workflows](docs/guides/WORKFLOWS.md), [voice](docs/guides/VOICE.md), [DO.IT and EMO](docs/guides/DESKTOP_ASSISTANT.md)
+- Guides: [one inference at a time](docs/guides/INFERENCE.md), [hardware checklist](docs/guides/HARDWARE_CHECKLIST.md), [workflows](docs/guides/WORKFLOWS.md), [voice](docs/guides/VOICE.md), [DO.IT and EMO](docs/guides/DESKTOP_ASSISTANT.md)
 - [Privacy](docs/PRIVACY.md) and [Security policy](SECURITY.md)
 
 ## Agency Agents specialists
@@ -1100,6 +1100,9 @@ counts retained task and workflow states, provider outcomes, and available
 timing samples. It does not inspect live processes or trigger recovery.
 
 ### Parallel workflows on POSIX
+
+Since 2026-12-25 agent programs start one at a time ([one inference at a time](docs/guides/INFERENCE.md));
+a parallel policy still orders steps by dependency.
 
 [Version 2 policy](docs/engineering/POLICY.md#version-2-on-posix) schedules
 independent OpenJarvis steps in explicitly reviewed working directories.

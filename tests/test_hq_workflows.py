@@ -151,12 +151,20 @@ def test_one_workflow_at_a_time_and_nothing_starts_under_resource_pressure(agent
     assert not calls(agent) and waiting["state"] == "running"  # visible reason, nothing ran
     runner.approve(second["id"], second["plan_digest"])
     monkeypatch.setattr(jarvis_health, "pressure", lambda *a, **k: None)
-    monkeypatch.setattr(runner.api.sessions, "busy", lambda: True)  # a chat reply is being generated
+    from jarvis_hub import inference
+    chat_done, chat_on = threading.Event(), threading.Event()
+
+    def chat():  # a chat reply is being generated: it holds the shared inference slot
+        with inference.slot("chat"):
+            chat_on.set()
+            chat_done.wait(30)
+    threading.Thread(target=chat, daemon=True).start()
+    assert chat_on.wait(5)
     runner.wake.set()
-    wait(runner, first["id"], lambda w: "chat reply" in w["steps"][0]["note"] or "chat reply" in runner.get(second["id"])["steps"][0]["note"])
-    assert not calls(agent)
-    monkeypatch.setattr(runner.api.sessions, "busy", lambda: False)
-    runner.wake.set()
+    note = "Waiting for the model: a chat reply is using it."
+    wait(runner, first["id"], lambda w: note in (w["steps"][0]["note"], runner.get(second["id"])["steps"][0]["note"]))
+    assert not calls(agent)  # the step's task is queued, the agent has not been launched
+    chat_done.set()
     running = lambda w: any(s["state"] == "running" for s in w["steps"])
     deadline = time.monotonic() + 30
     while not (running(runner.get(first["id"])) or running(runner.get(second["id"]))):
@@ -268,3 +276,17 @@ def test_http_api_requires_auth_and_validates(hub, agent):
     assert request(hub, f"/v1/hq/workflows/{wf['id']}/explode", "POST", {})[0] == 404
     assert request(hub, "/v1/hq/workflows")[1]["workflows"][0]["id"] == wf["id"]
     assert request(hub, f"/v1/hq/workflows/{wf['id']}/cancel", "POST", {})[1]["state"] == "cancelled"
+
+
+def test_stop_ends_the_scheduler_and_step_threads_before_returning(agent):
+    closed = threading.Event()
+    r = hq_workflows.Runner(LocalApi(Sessions()), closed, poll=0.05)
+    wf = r.create(GOAL)
+    r.approve(wf["id"], wf["plan_digest"])
+    wait(r, wf["id"], lambda w: any(s["state"] == "running" for s in w["steps"]))
+    closed.set()
+    r.stop()
+    assert not r.thread.is_alive() and not any(t.is_alive() for t in r.workers.values())
+    before = r.get(wf["id"])["updated_at"], len(calls(agent))
+    time.sleep(1.2)
+    assert (r.get(wf["id"])["updated_at"], len([c for c in calls(agent) if "start" in c])) == (before[0], 1)  # nothing is saved or started later
