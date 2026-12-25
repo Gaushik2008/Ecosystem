@@ -30,3 +30,4 @@ input,select,textarea{background:#0e121a}
 .orb canvas{width:100%;height:100%}
 @media(max-width:1080px){.shell{grid-template-columns:220px minmax(0,1fr);grid-template-areas:"hud nav" "side main"}}
 @media(max-width:780px){.shell{display:flex;flex-direction:column;height:auto}.shell>nav{justify-self:stretch;flex:none}.sidebar{order:2;overflow:visible}.main{height:80dvh;min-height:480px;flex:none}.orb{width:120px;height:120px}.welcome p{font-size:13px}.composer textarea{height:56px}button,.shell>nav a{min-height:44px}}
+.message-actions{display:flex;justify-content:flex-end;margin:-18px 0 12px}.code-block{position:relative}.code-block>button{float:right;margin-bottom:4px}

@@ -330,7 +330,12 @@ class Handler(BaseHTTPRequestHandler):
                 query = params.get("q", [""])[0]
                 scope = params.get("scope", [None])[0]
                 project = params.get("project", [None])[0]
-                limit = int(params.get("limit", ["20"])[0])
+                try:
+                    limit = min(max(int(params.get("limit", ["20"])[0]), 1), 100)
+                except ValueError:
+                    raise SessionError(400, "Invalid search limit.") from None
+                if len(query) > 256:
+                    raise SessionError(400, "Search query is too long.")
                 return 200, {"version": 1, "entries": [e.to_dict() for e in memory.retrieve_memories(
                     query=query, scope=scope, project=project, limit=limit)]}
             if path == "/v1/memory/extraction":

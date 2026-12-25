@@ -61,6 +61,7 @@ _SENSITIVE_PATTERNS = [
     r"(?i)ghp_[a-z0-9]{36,}",
     r"(?i)AKIA[0-9A-Z]{16}",
     r"(?i)github_pat_[a-z0-9_]{20,}",
+    r"(?i)nvapi-[a-z0-9_-]{16,}",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     r"(?i)eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}",
     r"(?i)(private[_-]?key|client[_-]?secret)\s*[:=]\s*\S+",
@@ -491,6 +492,8 @@ def correct_memory(memory_id: str, new_content: str, *, source: str = "user",
         ).fetchone()
         if row is None:
             raise ValueError("Memory not found.")
+        if row["expires_at"] is not None and float(row["expires_at"]) <= time.time():
+            raise ValueError("Expired memory cannot be corrected; save a new memory instead.")
         if expected_updated_at is not None:
             try:
                 expected = float(expected_updated_at)

@@ -208,11 +208,14 @@ The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
 avatar/voice IPC wiring, real desktop/browser environment and live provider inference are not verified in this slice.
 The **Memory** workspace stores explicitly saved facts, preferences and project
-decisions across dashboard restarts. Edit or delete them any time, and opt in
+decisions across dashboard restarts. Search, edit or delete them any time, save a
+sent message with **Save as memory**, and opt in
 to relevant memory recall for a single local chat reply. Conversations remain
 ephemeral; no chats are saved automatically. Memory is never automatically sent
 to task providers, and other projects are excluded from recall. The SQLite
-store uses private filesystem permissions, not encryption; do not store secrets. Read the
+store uses private filesystem permissions, not encryption; do not store secrets. A full
+scope (500 records) refuses new records instead of evicting old ones, and expired
+records cannot be corrected. Replies render tables and code with copy actions. Read the
 [API guide](docs/engineering/DASHBOARD_API.md) and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).
 
 ---

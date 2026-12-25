@@ -5,7 +5,7 @@ let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") |
 let selected = fragment.get("session") || null;
 if (location.hash) history.replaceState(null, "", location.pathname);
 let current = null, snapshot = null, sessionRows = [], view = "conversation";
-let memoryPage = 0, currentWork = null, workLoading = false;
+let memoryPage = 0, memoryQuery = "", currentWork = null, workLoading = false;
 let sending = false, polling = false, refreshing = false, generation = 0, viewGeneration = 0;
 const active = turn => turn && ["running", "stopping"].includes(turn.state);
 const state = row => row?.turns?.at(-1);
@@ -133,12 +133,35 @@ function renderMarkdown(target, text) {
   let inCode = false, block = [];
   const flush = () => {
     if (!block.length) return;
-    if (inCode) { const pre = element("pre"); pre.append(element("code", block.join("\n"))); target.append(pre); }
+    if (inCode) {
+      const source = block.join("\n"), pre = element("pre"), box = element("div", null, "code-block");
+      pre.append(element("code", source));
+      box.append(button("Copy code", () => navigator.clipboard.writeText(source), "quiet"), pre);
+      target.append(box);
+    }
     else target.append(element("p", block.join("\n")));
     block = [];
   };
-  for (const line of text.split("\n")) {
-    if (line.startsWith("```")) { flush(); inCode = !inCode; }
+  const lines = text.split("\n");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
+  const separator = line => line.includes("|") && cells(line).every(cell => /^:?-{3,}:?$/.test(cell));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!inCode && line.includes("|") && separator(lines[i+1] || "") && cells(line).length === cells(lines[i+1]).length
+        && cells(line).length <= 20) {
+      flush();
+      const headings = cells(line), wrap = element("div", null, "table-wrap"), table = element("table");
+      const head = element("tr");
+      for (const heading of headings) { const th = element("th", heading); th.scope = "col"; head.append(th); }
+      const thead = element("thead"), body = element("tbody"); thead.append(head); i++;
+      while (i + 1 < lines.length && lines[i+1].includes("|") && cells(lines[i+1]).length === headings.length) {
+        const row = element("tr");
+        for (const cell of cells(lines[++i])) row.append(element("td", cell));
+        body.append(row);
+      }
+      table.append(thead, body); wrap.append(table); target.append(wrap);
+    }
+    else if (line.startsWith("```")) { flush(); inCode = !inCode; }
     else if (!inCode && /^#{1,4} /.test(line)) { flush(); target.append(element("h4", line.replace(/^#{1,4} /, ""))); }
     else if (!inCode && !line.trim()) flush();
     else block.push(line);
@@ -257,6 +280,14 @@ function renderTranscript() {
   }
   for (const turn of current?.turns || []) {
     transcript.append(element("div", turn.input, "message user-message"));
+    if (!current.temporary) {
+      const save = button("Save as memory", async () => {
+        if (!confirm("Save this message as a global memory?")) return;
+        await api("/memory", "POST", {content: turn.input, category: "fact", scope: "global", project: null});
+        notice("Saved to memory.");
+      }, "quiet");
+      const row = element("div", null, "message-actions"); row.append(save); transcript.append(row);
+    }
     const reply = element("article", null, "message reply");
     reply.append(element("div", turn.mode === "plan" ? "Plan preview · not executed" :
       (["nebius","nebius_plan","nebius_stream"].includes(turn.mode) ? "Nebius · " : "Local model · ") + (turn.model || turn.state) + (turn.specialist ? " · " + turn.specialist : "") +
@@ -274,6 +305,7 @@ function renderTranscript() {
       }
     } else {
       if (turn.output) renderMarkdown(reply, turn.output);
+      if (turn.output && !active(turn)) reply.append(button("Copy response", () => navigator.clipboard.writeText(turn.output), "quiet"));
       if (active(turn)) reply.append(element("p", turn.state === "stopping" ?
         "Stopping response; waiting for the request to end…" : "Generating…", "muted"));
       if (turn.error) reply.append(element("p", turn.error, "error"));
@@ -739,9 +771,19 @@ async function renderView() {
       });
     });
     area.append(form);
-    const result = await api("/memory/page/" + memoryPage);
+    const search = element("form", null, "card-actions memory-search");
+    const query = element("input"); query.type = "search"; query.maxLength = 256; query.value = memoryQuery;
+    query.placeholder = "Search saved memory"; query.setAttribute("aria-label", "Search saved memory");
+    const go = element("button", "Search", "secondary"); go.type = "submit";
+    search.append(query, go);
+    search.addEventListener("submit", event => {
+      event.preventDefault(); memoryQuery = query.value.trim(); memoryPage = 0; action(renderView);
+    });
+    area.append(search);
+    const result = memoryQuery ? await api("/memory/search?limit=30&q=" + encodeURIComponent(memoryQuery))
+      : await api("/memory/page/" + memoryPage);
     if (view !== name || epoch !== viewGeneration || !token) return;
-    if (!result.entries.length) area.append(element("p", "No memories on this page.", "muted"));
+    if (!result.entries.length) area.append(element("p", memoryQuery ? "No saved memory matches this search." : "No memories on this page.", "muted"));
     for (const entry of result.entries) {
       const card = element("article", null, "card memory-card");
       const scopeName = entry.project ? "Project: " + entry.project : "Global";
