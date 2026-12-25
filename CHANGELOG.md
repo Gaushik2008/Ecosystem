@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-26 — Exact Command Centre as the landing page
+
+### Changed
+
+- JARVIS opens on the Command Centre: `/` now serves it (`/hq` still works) and the assistant
+  chat page moved to `/assistant`. Chat-session links made earlier (`/#token=…&session=…`) are
+  forwarded to `/assistant`.
+- Home matches `jarvis (11).html` again: the header "Assistant" link and the CPU, memory, disk
+  and agent-count lines moved to the System tab; right-column panels fade in with the
+  reference delays.
+- All font weights the reference loads are bundled (Chakra Petch 300/500/700, JetBrains Mono
+  300/500, Manrope), so text and chart labels match on computers without those fonts.
+
+### Still different from the reference, on purpose
+
+- The System tab, and the "Voice on" and "Talk" buttons beside the command chips: voice and
+  backend settings have no place in the reference file.
+
+### Not done
+
+- The exact Amelia voice is still not verified: ElevenLabs refuses voice lookups without an
+  account key, and none has been provided.
+
 ## 2026-12-26 — Voice polish
 
 ### Added

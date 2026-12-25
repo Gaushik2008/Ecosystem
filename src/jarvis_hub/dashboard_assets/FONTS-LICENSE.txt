@@ -1,5 +1,7 @@
-Fonts served with the JARVIS Command Centre: manrope.woff2 (Manrope, variable weight, Latin subset) and
-chakra-petch-700.woff2 (Chakra Petch Bold, Latin subset), both as packaged by Fontsource. Licences follow.
+Fonts served with the JARVIS Command Centre: manrope.woff2 (Manrope, variable weight, Latin subset),
+chakra-petch-300/500/700.woff2 (Chakra Petch Light, Medium and Bold, Latin subset) and
+jetbrains-mono-300/500.woff2 (JetBrains Mono Light and Medium, Latin subset), all as packaged by Fontsource.
+Licences follow.
 
 === Manrope ===
 Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
@@ -190,3 +192,9 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+=== JetBrains Mono ===
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1, the same licence
+text as printed above for Manrope.

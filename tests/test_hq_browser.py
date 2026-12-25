@@ -37,7 +37,6 @@ def _open(browser, hub, size=(1440, 900), legacy=False):
 
 def _ready(page):
     from playwright.sync_api import expect
-    expect(page.locator("#sysvitals")).to_be_attached(timeout=15000)
     expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
     expect(page.locator("#boot")).to_have_count(0, timeout=15000)  # people cannot interact under the boot overlay
 
@@ -140,9 +139,28 @@ def test_command_centre_persists_syncs_and_reacts(hub):
         _say(page, "/settings set x y")
         expect(page.locator("#say")).to_contain_text("read-only", timeout=8000)
 
-        # Mission vitals show measured values.
-        expect(page.locator("#sysvitals")).to_contain_text("Agents:")
+        # Home has only the reference panels; measured host values are in the System tab.
+        expect(page.locator("#sysvitals")).to_have_count(0)
+        expect(page.locator("header a")).to_have_count(0)
+        page.locator("#nav button", has_text="System").click()
+        expect(page.locator("#sysvitals")).to_contain_text("Agents:", timeout=8000)
         assert not page.errors and not other.errors
+        browser.close()
+
+
+def test_landing_page_is_the_command_centre_and_old_chat_links_still_open_the_chat(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = browser.new_page()
+        page.goto(f"{hub.origin}/#token={hub.token}")
+        expect(page).to_have_title("JARVIS Command Centre")
+        expect(page.locator("#orb")).to_be_visible()
+        expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
+        link = browser.new_page()  # a chat link from DO.IT opens in its own tab
+        link.goto(f"{hub.origin}/#token={hub.token}&session=00000000-0000-4000-8000-000000000000")
+        link.wait_for_url(hub.origin + "/assistant**", timeout=8000)
+        expect(link).to_have_title("Jarvis | Ecosystem")
         browser.close()
 
 

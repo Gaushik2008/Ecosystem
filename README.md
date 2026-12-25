@@ -217,7 +217,7 @@ shared voice (optional ElevenLabs "Amelia", local Piper, or the browser voice: [
 and search memory semantically ([benchmark](docs/engineering/MEMORY_BENCHMARK.md)).
 Status per requirement: [JARVIS_PROGRESS.md](docs/engineering/JARVIS_PROGRESS.md).
 
-The **JARVIS Command Centre** (`/hq`, linked from the dashboard) keeps projects,
+The **JARVIS Command Centre** (the landing page `/`, also at `/hq`) keeps projects,
 hackathons, internships, planner tasks, the personal dashboard and the focus timer
 in the local database, imports any older browser-only data once, updates every open
 window live, and drives its animated core from real task events. See
@@ -427,7 +427,7 @@ The launcher adds only verbs OpenJarvis does not define. OpenJarvis's own `statu
 | Command | Runs |
 | --- | --- |
 | `jarvis` / `jarvis chat` | OpenJarvis chat with the Ecosystem overview and slash commands |
-| `jarvis dashboard` | `jarvis-hub dashboard` (assistant at `/`, Command Centre at `/hq`) |
+| `jarvis dashboard` | `jarvis-hub dashboard` (Command Centre at `/`, also `/hq`; assistant chat at `/assistant`) |
 | `jarvis tasks …` | `jarvis-hub tasks …` |
 | `jarvis models`, `jarvis logs` | `/models`, `/logs` Ecosystem commands |
 | `jarvis eco <cmd> …` | any `jarvis-hub` command, e.g. `jarvis eco doctor`, `jarvis eco status` |

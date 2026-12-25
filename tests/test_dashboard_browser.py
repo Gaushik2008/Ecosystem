@@ -26,7 +26,7 @@ def test_dashboard_browser_flow(hub, fake_ollama, tmp_path):
                    else route.abort())
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(f"{hub.origin}/#token={hub.token}")
+        page.goto(f"{hub.origin}/assistant#token={hub.token}")
         expect(page.locator("#connection")).to_have_text("Connected · local")
         expect(page.locator("#project-name")).to_have_text("No active project")
         assert hub.token not in page.url
@@ -112,7 +112,7 @@ def test_execution_and_computer_controls_browser(hub, tmp_path, monkeypatch):
         page = browser.new_page(viewport={"width":1440,"height":900})
         page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(hub.origin+"/") else route.abort())
         errors=[]; page.on("pageerror",lambda error:errors.append(str(error)))
-        page.goto(hub.origin+"/#token="+hub.token)
+        page.goto(hub.origin+"/assistant#token="+hub.token)
         expect(page.locator("#connection")).to_have_text("Connected · local")
         page.locator("#mode").select_option("task")
         page.locator("#prompt").fill("Fix fixture tests")
@@ -199,7 +199,7 @@ def test_nebius_one_turn_consent_and_local_return(hub, fake_ollama, fake_nebius)
                    else route.abort())
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(hub.origin + "/#token=" + hub.token)
+        page.goto(hub.origin + "/assistant#token=" + hub.token)
         expect(page.locator("#connection")).to_have_text("Connected · local")
         expect(page.locator("#mode")).to_have_value("chat")
         page.get_by_role("button", name="Models", exact=True).click()
@@ -256,7 +256,7 @@ def test_temporary_conversation_discard_and_cloud_mode_reset(hub, fake_ollama):
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
                    else route.abort())
         page.on("dialog", lambda dialog: dialog.accept())
-        page.goto(hub.origin + "/#token=" + hub.token)
+        page.goto(hub.origin + "/assistant#token=" + hub.token)
         expect(page.locator("#connection")).to_have_text("Connected · local")
         page.locator("#mode").select_option("nebius")
         page.locator("#allow-cloud").check()
@@ -304,7 +304,7 @@ def test_assistant_page_speaks_replies_in_order_and_shares_the_mute(hub, fake_ol
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script(SPEECH_DOUBLE)
-        page.goto(hub.origin + "/#token=" + hub.token)
+        page.goto(hub.origin + "/assistant#token=" + hub.token)
         expect(page.locator("#connection")).to_have_text("Connected · local")
         # A fresh installation speaks without any setup, and nothing is said before the user asks.
         expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")

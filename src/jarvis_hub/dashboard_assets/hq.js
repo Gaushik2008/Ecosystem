@@ -12,7 +12,7 @@ const uid=()=>Date.now().toString(36)+R().toString(36).slice(2,6);
 const item=(k,t,d='',st=0)=>({id:uid(),k,t,d,st});
 function valid(a){return Array.isArray(a)&&a.every(i=>i&&ST[i.k]&&typeof i.t==='string'&&typeof i.id==='string'&&typeof i.d==='string'&&Number.isInteger(i.st)&&ST[i.k][i.st])}
 /* backend: items, dashboard and timer persist in the local Ecosystem server */
-const TOKEN=(()=>{const h=new URLSearchParams(location.hash.slice(1)).get('token');if(h){sessionStorage.setItem('ecosystem-token',h);history.replaceState(null,'',location.pathname)}return h||sessionStorage.getItem('ecosystem-token')||''})();
+const TOKEN=(()=>{const q=new URLSearchParams(location.hash.slice(1)),h=q.get('token');if(q.has('session')){location.replace('/assistant'+location.hash);return ''}/* chat-session links made before the Command Centre became the landing page */if(h){sessionStorage.setItem('ecosystem-token',h);history.replaceState(null,'',location.pathname)}return h||sessionStorage.getItem('ecosystem-token')||''})();
 let version=0,ready=false,saving=null,dirty=false,online=false;
 async function api(path,method='GET',data){const o={method,headers:{Authorization:'Bearer '+TOKEN},cache:'no-store'};if(data!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(data)}
 const r=await fetch('/v1'+path,o),j=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(new Error('Session expired. Reopen JARVIS from the assistant page.'),{status:401});if(!r.ok&&r.status!==409)throw Object.assign(new Error(j.error||'Request failed.'),{status:r.status});return{status:r.status,body:j}}
@@ -462,7 +462,8 @@ wk.onchange=async()=>{if(!(await voice.setWake(wk.checked)))wk.checked=false};
 vctl.append(field('Speak replies',box('enabled')),field('Speak automatically',box('auto')),field('Voice',pickOf('voice',[['amelia','Amelia (cloud, ElevenLabs)'],['local','Local voice (Piper)'],['browser','Browser voice']])),field('Fallback voice',pickOf('fallback',[['local','Local voice (Piper)'],['browser','Browser voice'],['none','None (stay silent)']])),field('Allow cloud speech',cloudBox),field('Volume',slide('volume',0,1)),field('Speaking rate',slide('rate',.5,2)),field('Push-to-talk button',box('ptt')),field('ElevenLabs API key',keyIn),field('Amelia voice ID',vidIn),field('Cloud characters per day (used '+sp.amelia.used_today+')',lim),field('Cache repeated short phrases',box('cache')),field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
 const vinfo=el('p',vs.available?`Local speech recognition: ${vs.engine} (${vs.model}). Audio stays on this computer.`:'Local speech recognition not installed. '+vs.setup);
 if(tab!==at)return;
-bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vstate,...vnotes,vinfo,vctl,vbtns,vres),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
+const sv=el('div');sv.id='sysvitals';const chat=el('a','Open the assistant chat page');chat.href='/assistant';
+bd.replaceChildren(el('h2','System'),sec('This computer',sv,chat),sec('Agents',...trows),sec('Voice',vstate,...vnotes,vinfo,vctl,vbtns,vres),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows));systemVitals()}
 catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
@@ -493,14 +494,14 @@ online=false;core();await new Promise(r=>setTimeout(r,3000));try{await pull();aw
 async function systemVitals(){try{const v=(await api('/hq/vitals')).body,m=v.health.memory,dk=v.health.disk.used_percent;
 const rows=[['CPU load',v.cpu_load_percent],['Memory',m?m.used_percent:null],['Disk',dk]].map(([n,p])=>{const d=el('div',null,'m'),h=el('div'),tr=el('div',null,'track'),f=el('i');h.append(el('span',n),el('span',p==null?'n/a':p+'%'));f.style.width=(p||0)+'%';tr.append(f);d.append(h,tr);return d});
 const a=el('p',null,'tag');a.textContent=`Agents: ${v.running} running · ${v.queued} queued · ${v.failed} failed · ${v.succeeded} done`;
-let box=$('#sysvitals');if(!box){box=el('div');box.id='sysvitals';$('#meters').after(box)}box.replaceChildren(...rows,a)}catch{}}
-async function boot(){if(!TOKEN){online=false;core();say('Not connected. Open JARVIS from the assistant page to load your data.');log('no session token');return}
+$('#sysvitals')?.replaceChildren(...rows,a)}catch{}}  /* shown in the System tab: Home stays as designed */
+async function boot(){if(!TOKEN){online=false;core();say('Not connected. Open JARVIS with its private launch link to load your data.');log('no session token');return}
 try{let st=(await api('/hq')).body;
 const old=JSON.parse(localStorage.getItem(KEY)||'null'),oldDash=JSON.parse(localStorage.getItem(DKEY)||'null');
 if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){const r=(await api('/hq/import','POST',{items:valid(old)?old.map(i=>({id:i.id,k:i.k,t:i.t.replace('in HALCYON','in JARVIS').trim(),d:i.d,st:i.st,...(/^\d{4}-\d\d-\d\d$/.test(i.dn||'')?{dn:i.dn}:{})})).filter(i=>i.t&&i.t.length<=300&&!/[\x00-\x1f]/.test(i.t)&&/^[A-Za-z0-9_-]{1,40}$/.test(i.id)&&(!i.d||/^\d{4}-\d\d-\d\d$/.test(i.d))):[],dash:dvalid(oldDash)?oldDash:null})).body;
 localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
 ready=true;adopt(st);await voice.load().catch(()=>{});if(localStorage.getItem('jarvis-voice')){if(voice.sp&&!voice.sp.saved)await voice.set({enabled:localStorage.getItem('jarvis-voice')==='on'}).catch(()=>{});localStorage.removeItem('jarvis-voice')}
-const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
+const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();setInterval(systemVitals,10000);stream(act.cursor)}
 catch(e){say(e.message);log('backend unavailable')}}
 /* voice: opt-in, half-duplex (never listens while speaking), one utterance and one speaker at a time.
    Settings and the voice itself come from the server, shared with DO.IT; the browser voice is the offline fallback. */

@@ -147,7 +147,7 @@ required for every step; rejected suggestions use a labeled offline preview.
 Stop is cooperative and cannot guarantee that upstream billing stops.
 See [Token Factory setup and limitations](NEBIUS_TOKEN_FACTORY.md).
 
-## JARVIS Command Centre (`/hq`)
+## JARVIS Command Centre (`/`, also `/hq`)
 
 `/hq` is the JARVIS Command Centre from `jarvis (11).html` (planner views, entry editor,
 stopwatch and command box included; its prototype seed data, browser storage, client-side

@@ -58,8 +58,8 @@ word and continuous listening stay off until you turn them on. Nothing is spoken
 load; JARVIS speaks replies to what you asked, reminders and workflow results, and an
 announcement that reaches several open windows is spoken by one of them only.
 
-Where it speaks: the assistant page (`/`, replies to messages sent from that page), the
-Command Centre (`/hq`), and DO.IT with EMO's mouth following the audio. All three use the
+Where it speaks: the assistant page (`/assistant`, replies to messages sent from that page), the
+Command Centre (`/`, the landing page), and DO.IT with EMO's mouth following the audio. All three use the
 same settings, the same mute and the same one-speaker rule.
 
 Set up Amelia (optional, paid), from the System tab:

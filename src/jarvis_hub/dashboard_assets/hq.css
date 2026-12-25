@@ -1,6 +1,10 @@
 /* the design's fonts, served locally: no request leaves this computer (licences: FONTS-LICENSE.txt) */
 @font-face{font-family:'Manrope';font-weight:200 800;font-display:swap;src:url(/manrope.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:300;font-display:swap;src:url(/chakra-petch-300.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:500;font-display:swap;src:url(/chakra-petch-500.woff2) format('woff2')}
 @font-face{font-family:'Chakra Petch';font-weight:700;font-display:swap;src:url(/chakra-petch-700.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:300;font-display:swap;src:url(/jetbrains-mono-300.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url(/jetbrains-mono-500.woff2) format('woff2')}
 :root{--c:#1fa8ff;--c2:#2f5bff;--warn:#ff5c7a;--bg:#000;--t:#e8f5ff;--d:rgba(200,228,255,.72)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--t);font:300 12px/1.5 'JetBrains Mono',monospace;min-height:100vh;overflow-x:hidden;transition:background .5s}
@@ -230,8 +234,7 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
  .app .add button{flex:1 0 100%}
 }
 
-.col .p:nth-child(2){animation-delay:.12s}.col .p:nth-child(3){animation-delay:.24s}#timer{font-size:18px;color:var(--c)}
-.back{color:var(--c);margin-left:auto;text-decoration:none}
+.col.l .p:nth-child(2){animation-delay:.12s}.col.l .p:nth-child(3){animation-delay:.24s}.col.r .p:nth-child(1){animation-delay:.18s}.col.r .p:nth-child(2){animation-delay:.3s}.col.r .p:nth-child(3){animation-delay:.42s}#timer{font-size:18px;color:var(--c)}
 
 .app .col .p,.app .col .p:hover{transform:none;translate:none;border-color:#1c222d;box-shadow:none}
 
@@ -341,6 +344,6 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 /* the design hides the mode label; it is shown only while something is actually happening */
 body[data-core]:not([data-core=Standby]) .app header .tag:has(#mode){display:inline-block}
 /* one header row, as designed: title, stopwatch, then the link back to the assistant */
-@media(min-width:921px){.app header{flex-wrap:nowrap;gap:10px}}.app header .back{order:3;font-size:12px;white-space:nowrap}
+@media(min-width:921px){.app header{flex-wrap:nowrap;gap:10px}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #kg:focus-visible{outline:2px solid #8fd0ff;outline-offset:-2px}

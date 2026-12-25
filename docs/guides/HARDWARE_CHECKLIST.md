@@ -20,10 +20,10 @@ cd ../DesktopAssistant && npm start               # DO.IT and EMO
 | 6 | Speech interruption | Ask for a long answer; while it is speaking say "stop" (DO.IT) or press Escape / say "stop speaking" (Command Centre) | Speech stops within about a second and the microphone does not hear the assistant's own voice |
 | 7 | EMO overlay dragging | Drag EMO with the mouse to each screen edge and a second monitor if you have one | It follows the pointer and stays where you drop it |
 | 8 | EMO overlay resizing | DO.IT settings → pet size: smallest, largest, then default | EMO resizes without clipping, and clicks still pass through the transparent area around it |
-| 9 | Dashboard matches the design | Open `/hq` beside `jarvis (11).html` at full screen | Same layout, colours, fonts and animations; the extra System tab, Assistant link, Voice and Talk buttons are the only additions |
+| 9 | Dashboard matches the design | Open JARVIS (`/`) beside `jarvis (11).html` at full screen | Same layout, colours, fonts and animations; the extra System tab and the Voice and Talk buttons are the only additions |
 | 10 | Every control works | Click through each tab, the planner's List/Week/Month and Board views, drag a card, edit, delete, undo, the stopwatch | Nothing is dead; changes are still there after a reload |
 | 11 | Existing data preserved | Compare your projects, hackathons and internships with what you had before | Nothing missing or duplicated |
-| 12 | A new spoken reply | System tab → Preview voice, then type "what is due this week?" in `/hq` and ask a question on `/` | You hear a newly generated sentence in the voice the System tab names |
+| 12 | A new spoken reply | System tab → Preview voice, then type "what is due this week?" on the Command Centre and ask a question on `/assistant` | You hear a newly generated sentence in the voice the System tab names |
 | 13 | Voice compared with the reference | Play `voice_preview_amelia - enthusiastic and expressive.mp3`, then Preview voice | Your judgement: clear, natural, comfortable speed. The local voice is not Amelia; only the ElevenLabs voice can be |
 | 14 | JARVIS and DO.IT never overlap | Start a long reply in the Command Centre, then make DO.IT speak (and the reverse) | The first one stops as the second starts |
 | 15 | EMO follows real states | Run an agent task from the Command Centre | EMO shows working, then success or failure |

@@ -31,7 +31,7 @@ def _browser(browser_api):
 def _connect(page, hub):
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
                else route.abort())
-    page.goto(f"{hub.origin}/#token={hub.token}")
+    page.goto(f"{hub.origin}/assistant#token={hub.token}")
     page.locator("#connection").wait_for()
     page.wait_for_function("document.getElementById('connection').textContent === 'Connected · local'")
 

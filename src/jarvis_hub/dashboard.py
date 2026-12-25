@@ -44,7 +44,8 @@ MAX_CONNECTIONS = 32
 MEMORY_ID = r"[0-9a-f]{16}"
 ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 TERMINAL_TASKS = set(db.TASK_TERMINAL) | {"succeeded", "failed", "cancelled", "interrupted"}
-ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+ASSETS = {"/": ("hq.html", "text/html; charset=utf-8"),  # the Command Centre is the landing page
+          "/assistant": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
           "/hud.js": ("hud.js", "text/javascript; charset=utf-8"),
@@ -53,7 +54,8 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/speech.js": ("speech.js", "text/javascript; charset=utf-8"),
           "/hq.css": ("hq.css", "text/css; charset=utf-8"),
           "/manrope.woff2": ("manrope.woff2", "font/woff2"),
-          "/chakra-petch-700.woff2": ("chakra-petch-700.woff2", "font/woff2")}
+          **{f"/{n}.woff2": (f"{n}.woff2", "font/woff2") for n in (
+              "chakra-petch-300", "chakra-petch-500", "chakra-petch-700", "jetbrains-mono-300", "jetbrains-mono-500")}}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
        "connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")

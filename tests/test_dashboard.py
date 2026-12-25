@@ -68,13 +68,15 @@ def eventually(hub, sid, states):
 def test_loopback_auth_and_browser_boundaries(hub):
     assert hub.server_address[0] == "127.0.0.1"
     status, page, headers = request(hub, "/", auth=False)
-    assert status == 200 and b"Jarvis" in page and hub.token.encode() not in page
+    assert status == 200 and b"JARVIS Command Centre" in page and hub.token.encode() not in page
+    assert b"Jarvis" in request(hub, "/assistant", auth=False)[1]
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["Cache-Control"] == "no-store"
     assert headers.get("Access-Control-Allow-Origin") is None
     assert request(hub, "/app.js", auth=False)[0] == 200
     assert request(hub, "/style.css", auth=False)[0] == 200
-    for path in ("/hud.js", "/hq", "/hq.js", "/hq.css", "/speech.js", "/manrope.woff2", "/chakra-petch-700.woff2"):
+    for path in ("/hud.js", "/hq", "/hq.js", "/hq.css", "/speech.js", "/manrope.woff2", "/chakra-petch-700.woff2",
+                 "/chakra-petch-300.woff2", "/chakra-petch-500.woff2", "/jetbrains-mono-300.woff2", "/jetbrains-mono-500.woff2"):
         assert request(hub, path, auth=False)[0] == 200
     assert request(hub, "/v1/overview", auth=False)[0] == 401
     assert request(hub, "/v1/sessions", headers={"Authorization": "Bearer wrong"})[0] == 401
