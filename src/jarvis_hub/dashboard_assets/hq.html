@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JARVIS Command Centre</title>
 <link rel="stylesheet" href="/hq.css">
+<script defer src="/speech.js"></script>
 <script defer src="/hq.js"></script>
 </head>
 <body>
@@ -12,7 +13,7 @@
 <div id="boot"><h2>JARVIS</h2><div id="bar"><i></i></div><div id="bootlog"></div></div>
 <canvas id="bg"></canvas><div id="fx"></div>
 
-<button id="undo" hidden></button>
+<button id="undo" aria-label="Undo delete" hidden></button>
 <main class="app">
 <header><h1>JARVIS</h1><span class="tag">Mode: <b id="mode">Standby</b></span><span class="tag" id="stamp"></span><a class="back" href="/">Assistant</a></header>
 <nav id="nav" aria-label="Sections"></nav>

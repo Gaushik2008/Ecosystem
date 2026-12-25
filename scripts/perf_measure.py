@@ -89,6 +89,9 @@ def main():
         report["speech_output_ms_first_call"] = round(times[0] * 1000)  # includes loading the voice from disk
         report["speech_output_ms_short_sentence"] = round(min(times[1:3]) * 1000)  # request to complete audio
         report["speech_output_ms_210_characters"] = round(times[3] * 1000)
+        s = time.perf_counter()
+        post("/v1/voice/speak", {"text": short, "owner": "perf"})  # asked for a fourth time: from the phrase cache
+        report["speech_output_ms_cached_phrase"] = round((time.perf_counter() - s) * 1000, 1)
         talking = threading.Thread(target=post, args=("/v1/voice/speak", {"text": long_, "owner": "perf"}))
         talking.start()
         lat = []

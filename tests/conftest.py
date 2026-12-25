@@ -16,6 +16,8 @@ def isolated_settings(monkeypatch, tmp_path):
     if os.environ.get("ECOSYSTEM_TTS_TEST") != "1":  # hermetic: ignore the developer's installed local voice
         from jarvis_hub import voice_tts
         monkeypatch.setattr(voice_tts, "_roots", lambda: [])
+    from jarvis_hub import voice_tts as _speech  # no speech state carried from one test to the next
+    monkeypatch.setattr(_speech, "_state", {"owner": None, "error": None, "verified": {}, "seen": {}, "said": {}, "plan": None})
 
     monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "isolated-openjarvis.toml"))
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis"))

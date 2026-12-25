@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jarvis | Ecosystem</title>
 <link rel="stylesheet" href="/style.css">
+<script defer src="/speech.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/hud.js"></script>
 </head>
 <body>
 <div id="app" class="shell">
   <header class="hud"><strong>JARVIS</strong>
-  <div class="status"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="disconnect" class="quiet">Disconnect</button></div>
+  <div class="status"><span class="indicator" aria-hidden="true"></span><span id="connection">Connecting</span><button id="voice" class="quiet" aria-pressed="false" hidden>Voice off</button><button id="disconnect" class="quiet">Disconnect</button></div>
   </header>
     <nav aria-label="Main navigation">
       <button data-view="conversation" aria-current="page">Conversation</button>

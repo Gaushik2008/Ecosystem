@@ -18,7 +18,7 @@ REAL = pytest.mark.skipif(os.environ.get("ECOSYSTEM_TTS_TEST") != "1" or voice_t
 def clean(monkeypatch, tmp_path):
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     monkeypatch.delenv("JARVIS_HUB_ELEVENLABS_VOICE_ID", raising=False)
-    monkeypatch.setattr(voice_tts, "_state", {"owner": None, "error": None, "verified": {}})
+    monkeypatch.setattr(voice_tts, "_state", {"owner": None, "error": None, "verified": {}, "seen": {}, "said": {}, "plan": None})
 
 
 def no_local(monkeypatch):
@@ -33,10 +33,14 @@ def events():
 
 def test_defaults_are_private_and_settings_persist():
     cfg = voice_tts.settings()
-    assert cfg["enabled"] is False and cfg["cloud"] is False and cfg["voice"] == "amelia"
-    voice_tts.update_settings({"enabled": True, "rate": 1.25, "volume": 0.4, "fallback": "browser"})
-    assert voice_tts.settings() == {**cfg, "enabled": True, "rate": 1.25, "volume": 0.4, "fallback": "browser"}
-    for bad in ({}, {"rate": 9}, {"volume": -1}, {"voice": "clone"}, {"enabled": "yes"}, {"key": "x"}, []):
+    # A fresh installation speaks, but never through the cloud and never without being asked.
+    assert cfg["enabled"] is True and cfg["cloud"] is False and cfg["voice"] == "amelia"
+    assert voice_tts.status()["saved"] is False
+    voice_tts.update_settings({"enabled": False, "rate": 1.25, "volume": 0.4, "fallback": "browser"})
+    assert voice_tts.settings() == {**cfg, "enabled": False, "rate": 1.25, "volume": 0.4, "fallback": "browser"}
+    assert voice_tts.status()["saved"] is True
+    for bad in ({}, {"rate": 9}, {"volume": -1}, {"voice": "clone"}, {"enabled": "yes"}, {"key": "x"}, [],
+                {"cloud_limit": -1}, {"cloud_limit": 1.5}, {"cache": 1}):
         with pytest.raises(ValueError):
             voice_tts.update_settings(bad)
 
@@ -58,10 +62,22 @@ def test_amelia_is_never_used_without_consent_and_credentials(monkeypatch):
     assert voice_tts.status()["label"] == "Unavailable"
 
 
-def test_mute_and_input_limits(monkeypatch):
+def test_a_mute_saved_before_the_default_changed_is_kept():
+    from jarvis_hub import hq_store
+    with db.connect() as conn, db.transaction(conn):  # what an earlier version stored for a muted user
+        hq_store._put_doc(conn, "voice", {"enabled": False, "auto": True, "voice": "amelia", "fallback": "local",
+                                          "cloud": False, "volume": 1.0, "rate": 1.0, "ptt": True}, 1)
+    assert voice_tts.settings()["enabled"] is False and voice_tts.settings()["cloud_limit"] == 3000
     with pytest.raises(voice_tts.SpeechError) as exc:
         voice_tts.speak("hello", "tab1")
-    assert exc.value.status == 409  # muted by default
+    assert exc.value.status == 409
+
+
+def test_mute_and_input_limits(monkeypatch):
+    voice_tts.update_settings({"enabled": False})
+    with pytest.raises(voice_tts.SpeechError) as exc:
+        voice_tts.speak("hello", "tab1")
+    assert exc.value.status == 409
     voice_tts.update_settings({"enabled": True})
     for text, owner in (("", "a"), ("x" * 701, "a"), (5, "a"), ("hi", "../x"), ("hi", "")):
         with pytest.raises(voice_tts.SpeechError):
@@ -80,7 +96,11 @@ class _Eleven(BaseHTTPRequestHandler):
 
     def do_GET(self):
         type(self).seen.append(("GET", self.path, self.headers["xi-api-key"], None))
-        self._reply(200, b'{"name":"Amelia - Enthusiastic and Expressive"}', "application/json")
+        body = {"/v1/user/subscription": {"tier": "creator", "character_count": 1200, "character_limit": 100000},
+                "/v1/voices": {"voices": [{"voice_id": "abc123", "name": "Amelia - Enthusiastic and Expressive"},
+                                          {"voice_id": "zzz999", "name": "George"}]}}.get(
+            self.path, {"name": "Amelia - Enthusiastic and Expressive" if self.path.endswith("abc123") else "George"})
+        self._reply(200, json.dumps(body).encode(), "application/json")
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -148,10 +168,93 @@ def test_real_local_speech_and_cloud_failure_falls_back(eleven):
     assert voice_tts.status()["label"] == "Local alternative"
 
 
+def test_key_is_stored_privately_and_never_returned(monkeypatch, tmp_path):
+    no_local(monkeypatch)
+    st = voice_tts.save_provider({"api_key": "sk_very_secret_value", "voice_id": "abc123"})
+    path = tmp_path / "voice_provider.json"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert st["amelia"]["configured"] and st["amelia"]["has_key"] and st["amelia"]["voice_id"] == "abc123"
+    assert "sk_very_secret_value" not in json.dumps(voice_tts.status())
+    assert "sk_very_secret_value" not in json.dumps(events())
+    for bad in ({}, {"voice_id": "../x"}, {"api_key": "has space"}, {"api_key": 5}, {"other": "x"}):
+        with pytest.raises(ValueError):
+            voice_tts.save_provider(bad)
+    assert voice_tts.save_provider({"api_key": ""})["amelia"]["has_key"] is False  # removed again
+
+
+def test_connection_test_validates_the_voice_without_generating_speech(eleven, monkeypatch):
+    monkeypatch.delenv("JARVIS_HUB_ELEVENLABS_VOICE_ID")
+    out = voice_tts.test_provider()  # key only: lists the Amelia voices in the account
+    assert out["candidates"] == [{"voice_id": "abc123", "name": "Amelia - Enthusiastic and Expressive"}]
+    assert out["plan"] == {"tier": "creator", "used": 1200, "limit": 100000} and out["voice_name"] is None
+    voice_tts.save_provider({"voice_id": "zzz999"})
+    assert voice_tts.test_provider()["is_amelia"] is False  # a wrong ID is reported, not assumed
+    voice_tts.save_provider({"voice_id": "abc123"})
+    assert voice_tts.test_provider()["is_amelia"] is True
+    assert all(method == "GET" for method, *_ in eleven.seen)  # nothing was synthesised, no credits used
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    with pytest.raises(voice_tts.SpeechError):
+        voice_tts.test_provider()
+
+
+def test_daily_cloud_limit_stops_spending(eleven, monkeypatch):
+    no_local(monkeypatch)
+    voice_tts.update_settings({"cloud": True, "fallback": "browser", "cloud_limit": 20, "cache": False})
+    voice_tts.speak("Twelve chars", "tab1")
+    assert voice_tts.status()["amelia"]["used_today"] == 12
+    with pytest.raises(voice_tts.SpeechError) as exc:
+        voice_tts.speak("Another dozen", "tab1")
+    assert "limit" in str(exc.value) and voice_tts.status()["amelia"]["used_today"] == 12
+    assert len([e for e in eleven.seen if e[0] == "POST"]) == 1
+
+
+def test_cache_keeps_only_short_repeated_phrases_and_is_bounded(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(voice_tts, "local_engine", lambda: (voice_tts.Path("/py"), voice_tts.Path("/voice.onnx")))
+    monkeypatch.setattr(voice_tts, "_piper", lambda text, rate: calls.append(text) or b"RIFF" + text.encode())
+    voice_tts.update_settings({"voice": "local"})
+    long_reply = "This is a private answer about your week that is far longer than a fixed interface phrase."
+    for _ in range(4):
+        voice_tts.speak("Done.", "tab1")
+        voice_tts.speak(long_reply, "tab1")
+    assert calls.count("Done.") == 3 and calls.count(long_reply) == 4  # third time stored, fourth from the cache
+    files = list((tmp_path / "voice_cache").iterdir())
+    assert len(files) == 1 and files[0].stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "voice_cache").stat().st_mode & 0o777 == 0o700 and b"private" not in files[0].read_bytes()
+    monkeypatch.setattr(voice_tts, "CACHE_FILES", 2)
+    for n in range(5):
+        for _ in range(3):
+            voice_tts.speak(f"Phrase {n}.", "tab1")
+    assert voice_tts.status()["cache"]["phrases"] == 2  # oldest evicted
+    assert voice_tts.clear_cache() == {"cleared": 2} and voice_tts.status()["cache"]["phrases"] == 0
+    voice_tts.update_settings({"cache": False})
+    for _ in range(4):
+        voice_tts.speak("Done.", "tab1")
+    assert voice_tts.status()["cache"]["phrases"] == 0
+
+
+def test_speech_nobody_waits_for_is_not_generated(monkeypatch):
+    monkeypatch.setattr(voice_tts, "local_engine", lambda: (voice_tts.Path("/py"), voice_tts.Path("/voice.onnx")))
+    monkeypatch.setattr(voice_tts, "_piper", lambda *a: pytest.fail("an interrupted request must not be synthesised"))
+    voice_tts.update_settings({"voice": "local"})
+    with pytest.raises(voice_tts.SpeechError) as exc:
+        voice_tts.speak("Old sentence.", "tab1", cancelled=lambda: True)
+    assert exc.value.status == 499
+
+
+def test_an_announcement_is_claimed_once():
+    assert voice_tts.claim("tab1", "reminder:41") == {"ok": True}
+    assert voice_tts.claim("tab2", "reminder:41") == {"ok": False}
+    assert voice_tts.claim("tab2", "reminder:42") == {"ok": True}
+    with pytest.raises(voice_tts.SpeechError):
+        voice_tts.claim("tab1", "")
+
+
 def test_http(hub):
     say = {"text": "hi", "owner": "tab1"}
     assert request(hub, "/v1/voice/speak", "POST", say, auth=False)[0] == 401
-    assert request(hub, "/v1/voice/status")[1]["speech"]["settings"]["enabled"] is False
+    assert request(hub, "/v1/voice/status")[1]["speech"]["settings"]["enabled"] is True
+    assert request(hub, "/v1/voice/settings", "POST", {"enabled": False})[0] == 200
     assert request(hub, "/v1/voice/speak", "POST", say)[0] == 409
     assert request(hub, "/v1/voice/speak", "POST", {"text": "hi"})[0] == 400
     assert request(hub, "/v1/voice/settings", "POST", {"volume": 4})[0] == 400
@@ -161,3 +264,16 @@ def test_http(hub):
     assert request(hub, "/v1/voice/stop", "POST", {"owner": "tab1"})[1] == {"stopped": True}
     assert request(hub, "/v1/voice/stop", "POST", {"owner": "../x"})[0] == 400
     assert [e[0] for e in events() if e[1] == "voice.stopped"] == ["all", "tab1"]  # the asker is named
+    assert request(hub, "/v1/voice/claim", "POST", {"owner": "tab1", "key": "k1"})[1] == {"ok": True}
+    assert request(hub, "/v1/voice/claim", "POST", {"owner": "tab2", "key": "k1"})[1] == {"ok": False}
+    code, body, _ = request(hub, "/v1/voice/provider", "POST", {"api_key": "sk_http_secret", "voice_id": "abc123"})
+    assert code == 200 and body["amelia"]["has_key"] and "sk_http_secret" not in json.dumps(body)
+    assert request(hub, "/v1/voice/provider", "POST", {"voice_id": "bad id"})[0] == 400
+    assert request(hub, "/v1/voice/cache/clear", "POST", {})[1] == {"cleared": 0}
+    assert request(hub, "/v1/voice/provider/test", "POST", {})[0] == 503  # no network in tests: reported, not hidden
+    code, body, _ = request(hub, "/v1/inference/lease", "POST", {"label": "DO.IT chat", "wait": 1})
+    assert code == 201 and request(hub, "/v1/inference")[1]["active"]["label"] == "DO.IT chat"
+    assert request(hub, "/v1/inference/lease", "POST", {"wait": 0})[0] == 409
+    assert request(hub, "/v1/inference/lease", "POST", {"wait": 999})[0] == 400
+    assert request(hub, "/v1/inference/lease/" + body["id"], "DELETE")[1] == {"released": True}
+    assert request(hub, "/v1/inference/lease/" + body["id"], "DELETE")[1] == {"released": False}

@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import uuid
 from collections import deque
 from contextlib import ExitStack, contextmanager
 
@@ -125,3 +126,44 @@ def waiting_reason(kind: str):
     """Why a queued request of this kind in this process is waiting, or None."""
     with _lock:
         return next((t["reason"] for t in _queue if t["kind"] == kind and t["reason"]), None)
+
+
+_leases: dict[str, threading.Event] = {}
+
+
+def lease(label: str, *, wait: float = 60, ttl: float = 180, closed=None) -> str | None:
+    """Hold the slot for a client that runs its own model (DO.IT's local chat) until ``release``.
+
+    Returns a lease id, or None when the slot stayed busy for ``wait`` seconds. A lease ends by
+    itself after ``ttl`` seconds or at shutdown, so a client that crashed cannot block others."""
+    lease_id, got, done = uuid.uuid4().hex, threading.Event(), threading.Event()
+    stopping = (lambda: done.is_set() or closed.is_set()) if closed is not None else done.is_set
+
+    def hold():
+        try:
+            with slot("chat", label, cancelled=stopping, timeout=wait):
+                got.set()
+                deadline = time.monotonic() + ttl
+                while not done.wait(0.5) and time.monotonic() < deadline and not stopping():
+                    pass
+        except (Cancelled, Timeout):
+            pass
+        finally:
+            done.set()
+            _leases.pop(lease_id, None)
+            got.set()
+
+    _leases[lease_id] = done
+    threading.Thread(target=hold, daemon=True, name="inference-lease").start()
+    got.wait(wait + 1)
+    if done.is_set() or not got.is_set():
+        done.set()
+        return None
+    return lease_id
+
+
+def release(lease_id: str) -> bool:
+    done = _leases.pop(lease_id, None)
+    if done is not None:
+        done.set()
+    return done is not None

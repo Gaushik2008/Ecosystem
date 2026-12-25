@@ -41,7 +41,22 @@ async function api(path, method = "GET", data) {
   if (!response.ok) throw new Error(payload.error || "Request failed.");
   return payload;
 }
+// Spoken replies: the shared speaker (speech.js) with the same voice, mute and ownership as the
+// Command Centre and DO.IT. Only the reply to a message sent from this page is spoken, sentence
+// by sentence while it is written, so nothing is announced twice.
+const speech = JarvisSpeech({auth: () => token, onState: () => {
+  const b = $("voice"); b.hidden = !speech.sp; b.textContent = speech.on ? "Voice on" : "Voice off"; b.setAttribute("aria-pressed", speech.on);
+}});
+let spoken = null;
+function speakProgress() {
+  if (!spoken) return;
+  const turn = selected === spoken.id ? current?.turns?.find(row => row.id === spoken.turn) : null;
+  if (!turn || turn.plan || turn.state === "cancelled") { speech.halt(); spoken = null; return; }
+  if (active(turn)) spoken.feed.push(turn.output);
+  else { spoken.feed.end(turn.error ? "" : turn.output); spoken = null; }
+}
 function disconnect() {
+  speech.halt(); spoken = null;
   generation++; viewGeneration++;
   memoryPage = 0; $("use-memory").checked = false; $("temporary-conversation").checked = false;
   $("allow-cloud").checked = false; $("mode").value = "chat"; updateComposerMode();
@@ -58,6 +73,7 @@ async function connect() {
   const result = await api("/sessions");
   sessionStorage.setItem("ecosystem-token", token);
   $("connection").textContent = "Connected · local";
+  speech.load().then(() => speech.watch()).catch(() => {});
   if ($("auth").open) $("auth").close();
   $("token").value = "";
   sessionRows = result.sessions;
@@ -323,6 +339,7 @@ function renderTranscript() {
   const turn = state(current);
   $("stop").hidden = !active(turn); $("stop").disabled = turn?.state === "stopping";
   $("send").disabled = sending || active(turn) || !token || (selected !== null && current === null);
+  speakProgress();
 }
 function setView(next) {
   view = next;
@@ -923,7 +940,7 @@ $("composer").addEventListener("submit", event => {
         if (useMemory) payload.use_memory = true;
         if (allowCloud) payload.allow_cloud = true;
         const response = await api("/sessions/" + id + "/turns","POST",payload);
-        if (id === selected && epoch === generation) { current = response; $("prompt").value = ""; $("use-memory").checked = false; $("temporary-conversation").checked = Boolean(response.temporary); }
+        if (id === selected && epoch === generation) { current = response; spoken = {id, turn: state(response)?.id, feed: speech.stream()}; $("prompt").value = ""; $("use-memory").checked = false; $("temporary-conversation").checked = Boolean(response.temporary); }
       }
       await refreshSessions();
     } finally { sending = false; renderTranscript(); }
@@ -960,7 +977,10 @@ function updateComposerMode() {
 $("mode").addEventListener("change", () => { $("allow-cloud").checked = false; updateComposerMode(); });
 $("temporary-conversation").addEventListener("change", () => { if (current?.temporary) $("temporary-conversation").checked = true; updateComposerMode(); });
 $("specialist").addEventListener("change", updateComposerMode);
+$("voice").addEventListener("click", () => action(() => speech.set({enabled: !speech.on})));
+addEventListener("keydown", event => { if (event.key === "Escape" && speech.speaking) { spoken = null; speech.stop(); } });
 $("stop").addEventListener("click", () => action(async () => {
+  spoken = null; speech.halt();
   const id = selected, epoch = ++generation, turn = state(current);
   const response = await api("/sessions/" + id + "/stop","POST",{turn_id:turn.id});
   if (id === selected && epoch === generation) { current = response; renderTranscript(); }

@@ -209,3 +209,25 @@ def test_status_endpoint_requires_auth_and_reports_the_queue(hub, held):
     active = request(hub, "/v1/inference")[1]["active"]
     assert active["kind"] == "agent" and active["label"] == "holder"
     assert request(hub, "/v1/hq")[0] == 200  # non-inference requests are not blocked
+
+
+def test_lease_holds_the_slot_for_an_outside_client_until_release_expiry_or_shutdown():
+    import threading
+    first = inference.lease("DO.IT chat", wait=1)
+    assert first and inference.status()["active"]["label"] == "DO.IT chat"
+    assert inference.lease("second", wait=0.2) is None  # busy: the second client is told, not started
+    with pytest.raises(inference.Timeout):
+        with inference.slot("agent", timeout=0.2):
+            pass
+    assert inference.release(first) is True and inference.release("0" * 32) is False
+    with inference.slot("agent", timeout=2):  # free again
+        pass
+    crashed = inference.lease("crashed client", wait=1, ttl=0.3)  # never released: it expires by itself
+    assert crashed
+    with inference.slot("agent", timeout=3):
+        pass
+    closed = threading.Event()
+    assert inference.lease("at shutdown", wait=1, closed=closed)
+    closed.set()
+    with inference.slot("agent", timeout=3):
+        pass

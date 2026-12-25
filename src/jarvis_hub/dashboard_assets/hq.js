@@ -51,7 +51,7 @@ function row(i){const r=el('div',null,'row'+(closed(i)?' done':'')),name=el('spa
 const info=el('small',(tab==='planner'&&i.k!=='planner'?TABS[i.k]+' · ':''),i.d&&!closed(i)&&days(i.d)<0?'late':'');if(i.d)info.textContent+=when(i.d);
 const sel=el('select');sel.setAttribute('aria-label','Status of '+i.t);ST[i.k].forEach((v,n)=>sel.add(new Option(v,n)));sel.value=i.st;sel.onchange=()=>{i.st=+sel.value;save();render();energy=1;waves.push(0)};
 const date=el('input');date.type='date';date.value=i.d;date.setAttribute('aria-label','Date for '+i.t);date.onchange=()=>{i.d=date.value;save();render()};
-const del=btn('✕',()=>{const at=items.indexOf(i);items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='UNDO DELETE: '+i.t;clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}});del.setAttribute('aria-label','Delete '+i.t);
+const del=btn('✕',()=>{const at=items.indexOf(i);items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='UNDO DELETE: '+i.t;u.setAttribute('aria-label','Undo delete of '+i.t);clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}});del.setAttribute('aria-label','Delete '+i.t);
 if(i.k==='planner'){const c=check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),()=>{i.st=i.st?0:1;save();render()});r.classList.add('task');r.append(c)}
 r.append(name,info,date,sel,del);if(DETAILS[i.k])r.append(details(i));return r}
 function render(){vitals();
@@ -158,7 +158,7 @@ G.real={memories:m.body.entries||[],projects:p.body.projects||[]};if(tab==='grap
 function renderGraph(bd){const data=G.src==='ext'&&G.ext?G.ext:G.src==='sample'?sampleGraph():workGraph(),run=++G.run;
 const map=new Map(data.nodes.map((n,i)=>{const key=G.src+n.id;let p=G.pos.get(key);if(!p){const a=i*2.39996,r=14*Math.sqrt(i);const h=1-2*(i+.5)/data.nodes.length,q=Math.sqrt(1-h*h),R0=30*Math.cbrt(data.nodes.length);p={x:-h*R0*2.6,y:Math.cos(a)*q*R0*.6,z:Math.sin(a)*q*R0*.6,vx:0,vy:0,vz:0};G.pos.set(key,p)}return[n.id,Object.assign(n,{s:p,nb:[]})]}));
 const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([B,rel]);B.nb.push([A,rel]);return[A,B]}),N=data.nodes;
-const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Use the search box to find one.`);
+const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Arrow keys rotate, plus and minus zoom, full stop and comma step to the next and previous node, Home fits the view, Escape clears the selection.`);
 const side=el('div',null,'card gside'),detail=el('div');
 const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();if(!n){detail.append(el('small','Tap a node to see its details and connections.'));return}
 $('#ans')&&($('#ans').hidden=true);detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
@@ -221,7 +221,10 @@ cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o){hover=at(e)||null;cv.styl
 if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)fly((d-gap)*extent()/120);gap=d;slide(dx/2,dy/2)}else if(e.ctrlKey||e.metaKey||e.shiftKey||e.buttons&6){cv.style.cursor='move';slide(dx,dy)}else{G.cam.yaw+=dx*.007;G.cam.pitch=Math.max(-1.5,Math.min(1.5,G.cam.pitch+dy*.007))}};
 cv.onpointerup=e=>{cv.style.cursor='grab';if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
 cv.onwheel=e=>{e.preventDefault();fly(-Math.sign(e.deltaY)*speed())};
-cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed())}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
+/* keyboard: step through the nodes and hear each one, without the pointer */
+const live=el('span',null,'sr');live.setAttribute('aria-live','polite');wrap.append(live);
+const walk=d=>{const n=N[(N.indexOf(map.get(G.sel))+d+N.length)%N.length];if(!n)return;pick(n);flyTo(n);live.textContent=n.label+'. '+n.info+'. '+n.nb.length+(n.nb.length===1?' connection.':' connections.')};
+cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed()),'.':()=>walk(1),',':()=>walk(-1),Home:()=>fitView(),Escape:()=>{pick(null);live.textContent='Selection cleared.';fitView()}}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
 const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom,el('small','Drag to rotate · Ctrl + drag to move · Scroll to zoom','ghint'));const show=btn('Controls',()=>{G.panel=true;g.classList.remove('solo')});show.className='show';wrap.append(show);
 requestAnimationFrame(draw)}
 function go(k){tab=k;render()}
@@ -275,7 +278,7 @@ render();
 let seen=false;try{seen=!!sessionStorage.getItem('jv-booted');sessionStorage.setItem('jv-booted','1')}catch{}
 if(seen)$('#boot').style.display='none';
 const lines=['> calibrating optics','> linking neural mesh','> loading voice matrix','> charging core','> all systems nominal'];let step=0;
-const bt=setInterval(()=>{if(step<lines.length){const d=document.createElement('div');d.textContent=lines[step];$('#bootlog').append(d);$('#bar i').style.width=(++step)*20+'%'}else{clearInterval(bt);$('#boot').classList.add('done');$('.app').classList.add('go');log('core online');say('Good to see you, Gaushik. Jarvis is online.');setTimeout(()=>$('#boot').remove(),900)}},calm||seen?20:160);
+const bt=setInterval(()=>{if(step<lines.length){const d=document.createElement('div');d.textContent=lines[step];$('#bootlog').append(d);$('#bar i').style.width=(++step)*20+'%'}else{clearInterval(bt);$('#boot').classList.add('done');$('.app').classList.add('go');log('core online');say('Good to see you, Gaushik. Jarvis is online.',{quiet:true});setTimeout(()=>$('#boot').remove(),900)}},calm||seen?20:160);
 
 
 (()=>{const nav=$('#nav'),bd=$('#board');let last='',box=null,ringV=0;
@@ -398,7 +401,7 @@ const note=wf.state==='planned'?[el('small','Approving the plan runs only the re
 const av=wf.report&&wf.report.assessment;if(av)note.push(el('small','Independent check: '+av.verdict+' · '+av.requirements.filter(r=>r.verdict==='satisfied').length+' of '+av.requirements.length+' steps supported by recorded evidence'));
 panel('Workflow · '+wf.state,kv('Goal',wf.goal),...note,...rows,...ctl);core(WF_CORE[wf.state]);if(['succeeded','failed','cancelled'].includes(wf.state))setTimeout(()=>core(),4000)}
 async function refreshWorkflow(id,state){if(id!==currentWf)return;try{const wf=(await api('/hq/workflows/'+id)).body;showWorkflow(wf);
-if(state==='succeeded')say('Workflow finished. All steps verified.');else if(state==='failed')say('Workflow stopped: a step failed.');else if(state==='awaiting_approval')say('A step that writes files needs your approval.')}catch{}}
+const once={once:'wf:'+id+':'+state};if(state==='succeeded')say('Workflow finished. All steps verified.',once);else if(state==='failed')say('Workflow stopped: a step failed.',once);else if(state==='awaiting_approval')say('A step that writes files needs your approval.',once)}catch{}}
 function closeBtn(a){const b=btn('✕',()=>a.hidden=true);b.className='x';b.setAttribute('aria-label','Close');return b}
 function panel(title,...nodes){const a=$('#ans');a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;return a}
 function kv(k,v){const p=el('p');p.append(el('b',k+': '),document.createTextNode(String(v)));return p}
@@ -442,14 +445,24 @@ const vset=async o=>{try{await voice.set(o);if(tab===at)renderSystem(bd)}catch(e
 const cloudBox=el('input');cloudBox.type='checkbox';cloudBox.checked=vc.cloud;cloudBox.onchange=()=>{if(cloudBox.checked&&!confirm('Cloud speech sends the text of each spoken reply to ElevenLabs and uses your paid credits. Allow it?')){cloudBox.checked=false;return}vset({cloud:cloudBox.checked})};
 const vstate=el('p','Active voice: '+sp.label+(sp.active==='local'?' ('+sp.local.voice+', on this computer)':sp.active==='amelia'&&sp.amelia.voice_name?' ('+sp.amelia.voice_name+')':'')+'. Preferred: Amelia – Enthusiastic and Expressive.');vstate.id='vstate';
 const vnotes=[sp.amelia.configured?null:'Amelia: '+sp.amelia.setup,sp.local.available?null:'Local voice: '+sp.local.setup,sp.error?'Last speech error: '+sp.error:null].filter(Boolean).map(t=>el('small',t));
-const vprev=btn('Preview voice',()=>voice.speak('Hello, this is the voice JARVIS is using right now.',true));
+const vprev=btn('Preview voice',()=>voice.speak('Hello, this is the voice JARVIS is using right now.',{preview:true}));
+/* ElevenLabs: the key goes to the server's private file and is never sent back or kept in the browser */
+const keyIn=el('input');keyIn.type='password';keyIn.autocomplete='off';keyIn.placeholder=sp.amelia.has_key?'Saved. Type to replace':'Paste the key';
+const vidIn=el('input');vidIn.type='text';vidIn.autocomplete='off';vidIn.value=sp.amelia.voice_id||'';vidIn.placeholder='From My Voices in ElevenLabs';
+const lim=el('input');lim.type='number';lim.min=0;lim.max=200000;lim.step=500;lim.value=vc.cloud_limit;lim.onchange=()=>vset({cloud_limit:Math.round(+lim.value)});
+const vres=el('small',sp.amelia.plan?`ElevenLabs plan ${sp.amelia.plan.tier}: ${sp.amelia.plan.used} of ${sp.amelia.plan.limit} characters used.`:'');vres.id='vtest';vres.setAttribute('aria-live','polite');
+const vsave=btn('Save key and voice ID',async()=>{try{const o={voice_id:vidIn.value.trim()};if(keyIn.value)o.api_key=keyIn.value.trim();await voice.call('/voice/provider',o);keyIn.value='';await voice.load();say('Saved on this computer.');if(tab===at)renderSystem(bd)}catch(e){say(e.message)}});
+const vtest=btn('Test connection',async()=>{vres.textContent='Asking ElevenLabs…';try{const r=await voice.call('/voice/provider/test',{});
+vres.textContent=(r.voice_name?(r.is_amelia?'Confirmed: ':'This ID is not Amelia. It is: ')+r.voice_name+'. ':'No voice ID saved yet. ')+(r.candidates.length?'Amelia voices in your account: '+r.candidates.map(c=>c.name+' = '+c.voice_id).join('; ')+'. ':'No Amelia voice in your account yet: add it from the Voice Library. ')+`Plan ${r.plan.tier}: ${r.plan.used} of ${r.plan.limit} characters used. No credits were spent.`;voice.load().catch(()=>{})}catch(e){vres.textContent='Test failed: '+e.message}});
+const vclear=btn('Clear phrase cache ('+sp.cache.phrases+')',async()=>{try{await voice.call('/voice/cache/clear',{});say('Phrase cache cleared.');if(tab===at)renderSystem(bd)}catch(e){say(e.message)}});
+const vbtns=el('div',null,'tools');vbtns.append(vprev,vsave,vtest,vclear);
 micSel.add(new Option('Default microphone',''));try{(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default').forEach((d,n)=>micSel.add(new Option(d.label||'Microphone '+(n+1),d.deviceId)))}catch{}
 micSel.value=localStorage.getItem('jarvis-mic')||'';micSel.onchange=()=>{localStorage.setItem('jarvis-mic',micSel.value);say('Microphone saved.')};
 wk.onchange=async()=>{if(!(await voice.setWake(wk.checked)))wk.checked=false};
-vctl.append(field('Speak replies',box('enabled')),field('Speak automatically',box('auto')),field('Voice',pickOf('voice',[['amelia','Amelia (cloud, ElevenLabs)'],['local','Local voice (Piper)'],['browser','Browser voice']])),field('Fallback voice',pickOf('fallback',[['local','Local voice (Piper)'],['browser','Browser voice'],['none','None (stay silent)']])),field('Allow cloud speech',cloudBox),field('Volume',slide('volume',0,1)),field('Speaking rate',slide('rate',.5,2)),field('Push-to-talk button',box('ptt')),field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
+vctl.append(field('Speak replies',box('enabled')),field('Speak automatically',box('auto')),field('Voice',pickOf('voice',[['amelia','Amelia (cloud, ElevenLabs)'],['local','Local voice (Piper)'],['browser','Browser voice']])),field('Fallback voice',pickOf('fallback',[['local','Local voice (Piper)'],['browser','Browser voice'],['none','None (stay silent)']])),field('Allow cloud speech',cloudBox),field('Volume',slide('volume',0,1)),field('Speaking rate',slide('rate',.5,2)),field('Push-to-talk button',box('ptt')),field('ElevenLabs API key',keyIn),field('Amelia voice ID',vidIn),field('Cloud characters per day (used '+sp.amelia.used_today+')',lim),field('Cache repeated short phrases',box('cache')),field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
 const vinfo=el('p',vs.available?`Local speech recognition: ${vs.engine} (${vs.model}). Audio stays on this computer.`:'Local speech recognition not installed. '+vs.setup);
 if(tab!==at)return;
-bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vstate,...vnotes,vinfo,vctl,vprev),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
+bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vstate,...vnotes,vinfo,vctl,vbtns,vres),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
 catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
@@ -460,7 +473,7 @@ if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session compl
 /* activity log and assistant state from real runtime events */
 const TASK_STATE={running:'Executing',launching:'Executing',queued:'Planning',pending:'Awaiting approval',succeeded:'Task completed',failed:'Error',timed_out:'Error',interrupted:'Error',cancelled:'Standby'};
 let flash=null,flashTimer=0,coreName='';
-function core(override){const busy=liveTasks.size,name=override||(voice.listening?'Listening':voice.speaking?'Speaking':'')||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':'Standby');
+function core(override){const busy=liveTasks.size,name=override||(voice.listening?'Listening':'')||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':voice.speaking?'Speaking':'Standby');
 if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
@@ -468,7 +481,7 @@ if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='i
 if(e.entity_type==='workflow')return 'workflow · '+e.category.replace('_',' ')+(d.step?' · '+d.step:'')+' · '+e.state;return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
 function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='workflow')refreshWorkflow(e.entity_id,e.state);if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
-if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.');if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
+if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.',{once:'reminder:'+e.seq});if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
 if(live&&e.category?.startsWith('voice.'))voice.onEvent(e);
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
 async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
@@ -486,32 +499,17 @@ try{let st=(await api('/hq')).body;
 const old=JSON.parse(localStorage.getItem(KEY)||'null'),oldDash=JSON.parse(localStorage.getItem(DKEY)||'null');
 if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){const r=(await api('/hq/import','POST',{items:valid(old)?old.map(i=>({id:i.id,k:i.k,t:i.t.replace('in HALCYON','in JARVIS').trim(),d:i.d,st:i.st,...(/^\d{4}-\d\d-\d\d$/.test(i.dn||'')?{dn:i.dn}:{})})).filter(i=>i.t&&i.t.length<=300&&!/[\x00-\x1f]/.test(i.t)&&/^[A-Za-z0-9_-]{1,40}$/.test(i.id)&&(!i.d||/^\d{4}-\d\d-\d\d$/.test(i.d))):[],dash:dvalid(oldDash)?oldDash:null})).body;
 localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
-ready=true;adopt(st);await voice.load().catch(()=>{});if(localStorage.getItem('jarvis-voice')){if(localStorage.getItem('jarvis-voice')==='on'&&!voice.on)await voice.set({enabled:true}).catch(()=>{});localStorage.removeItem('jarvis-voice')}
+ready=true;adopt(st);await voice.load().catch(()=>{});if(localStorage.getItem('jarvis-voice')){if(voice.sp&&!voice.sp.saved)await voice.set({enabled:localStorage.getItem('jarvis-voice')==='on'}).catch(()=>{});localStorage.removeItem('jarvis-voice')}
 const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
 catch(e){say(e.message);log('backend unavailable')}}
 /* voice: opt-in, half-duplex (never listens while speaking), one utterance and one speaker at a time.
    Settings and the voice itself come from the server, shared with DO.IT; the browser voice is the offline fallback. */
-const voice=(()=>{const tts=window.speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,ME='hq'+uid();
-const v={on:false,sp:null,speaking:false,listening:false,rec:null,quietUntil:0};let gen=0,actx=null,node=null;
+const voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* the speaker itself (queue, sentence-by-sentence speech, ownership) is speech.js, shared with the assistant page */
+const v=JarvisSpeech({auth:()=>TOKEN,onState:()=>{paintToggle();if(['Standby','Speaking','Focus',''].includes(coreName))core()},onNote:log});  /* speaking never replaces a state that matters more */Object.assign(v,{listening:false,rec:null});
 const paintToggle=()=>{toggle.textContent=v.on?'Voice on':'Voice off';toggle.setAttribute('aria-pressed',v.on);mic.hidden=!!v.sp&&!v.sp.settings.ptt};
-v.load=async()=>{const s=(await api('/voice/status')).body;v.local=s.available;v.sp=s.speech;v.on=s.speech.settings.enabled;paintToggle();return s};
-v.set=async o=>{v.sp=(await api('/voice/settings','POST',o)).body;v.on=v.sp.settings.enabled;if(!v.on)v.halt();paintToggle()};
-/* stop this window's audio at once; a newer utterance or another speaker makes the old one stale */
-v.halt=()=>{gen++;try{node?.stop()}catch{}node=null;v.playing=false;tts?.cancel();if(v.speaking){v.speaking=false;core()}};
-const chunks=t=>{const out=[];let cur='';for(const part of t.match(/[^.!?\n]+[.!?]*\s*/g)||[t]){if(cur&&(cur+part).length>120){out.push(cur);cur=''}cur+=part}if(cur.trim())out.push(cur);return out.map(c=>c.trim().slice(0,700)).filter(Boolean).slice(0,16)};
-const play=(buf,vol,my)=>new Promise(async(done,fail)=>{try{actx=actx||new AudioContext();await actx.resume();const data=await actx.decodeAudioData(buf);if(my!==gen)return done();
-const src=actx.createBufferSource(),g=actx.createGain();g.gain.value=vol;src.buffer=data;src.connect(g);g.connect(actx.destination);src.onended=()=>{v.playing=false;done()};node=src;src.start();v.playing=true}catch(e){fail(e)}});
-const browserSay=(t,cfg,my)=>new Promise(done=>{if(!tts||my!==gen)return done();const u=new SpeechSynthesisUtterance(t);u.volume=cfg.volume;u.rate=cfg.rate;u.onend=u.onerror=done;tts.speak(u)});
-v.speak=async(t,preview)=>{const cfg=v.sp?.settings;if(!cfg||!t||!v.sp.active||(!preview&&(!v.on||!cfg.auto)))return;v.halt();const my=++gen;v.speaking=true;core();
-try{if(v.sp.active==='browser')await browserSay(t,cfg,my);else for(const part of chunks(t)){if(my!==gen)return;
-const r=await fetch('/v1/voice/speak',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/json'},body:JSON.stringify(preview?{text:part,owner:ME,preview:true}:{text:part,owner:ME}),cache:'no-store'});
-if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Speech failed.');const buf=await r.arrayBuffer();if(my!==gen)return;await play(buf,cfg.volume,my)}}
-catch(e){if(my===gen){log('voice · '+e.message+(cfg.fallback==='none'?'':' Using the browser voice.'));if(cfg.fallback!=='none')await browserSay(t,cfg,my)}}
-finally{if(my===gen){v.speaking=false;core()}}};
-v.stop=()=>{v.halt();v.rec?.abort();v.listening=false;core();if(TOKEN)api('/voice/stop','POST',{owner:ME}).catch(()=>{});return 'stopped'};
+{const stopSpeech=v.stop;v.stop=()=>{v.rec?.abort();v.listening=false;stopSpeech();core();return 'stopped'}}
 v.setOn=async on=>{try{await v.set({enabled:on});say(on?'Voice replies on.':'Voice muted.')}catch(e){say(e.message)}};
-/* another speaker (DO.IT or another window) started, someone pressed stop, or the settings changed */
-v.onEvent=e=>{if(e.category==='voice.settings')return v.load().catch(()=>{});if(e.entity_id===ME)return;v.halt();if(e.state==='speaking')v.quietUntil=Date.now()+15000};
 const chips=$('.chips'),toggle=el('button','Voice off');toggle.type='button';toggle.setAttribute('aria-pressed',false);toggle.onclick=()=>v.setOn(!v.on);chips.append(toggle);
 /* microphone: the local whisper.cpp engine when installed (audio never leaves this computer), else the
    browser recogniser after one-time consent. One listener at a time; never records while speaking. */
@@ -550,8 +548,9 @@ const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m
 let cmd=m[1].trim();if(!cmd){say('Yes?');await new Promise(r=>setTimeout(r,900));cmd=(await v.listenLocal().catch(()=>''))||''}
 if(cmd){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
 if(v.wake)setTimeout(()=>v.status().then(ok=>ok?wakeLoop():null),2000);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});addEventListener('pagehide',()=>{v.wake=false;v.halt();v.clip?.stop();actx?.close()});paintToggle();return v})();
-{const baseSay=say;say=function(t){baseSay(t);voice.speak(t)}}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});addEventListener('pagehide',()=>{v.wake=false;v.clip?.stop()});paintToggle();return v})();
+/* everything JARVIS says is also spoken, except {quiet:true}; {once:key} is spoken by one window only */
+{const baseSay=say;say=function(t,o){baseSay(t);if(!o?.quiet)voice.speak(t,o)}}
 
 
 (()=>{
@@ -623,7 +622,7 @@ function edit(id){const i=items.find(x=>x.id===id);if(!i)return;const sub=(i.sub
   const x={...(cur.x||{})};for(const f in xd){if(xd[f])x[f]=xd[f];else delete x[f]}cur.x=x;
   Object.assign(cur,{t:name.value.trim(),d:d.value,tm:tm.value,st:+st.value,p:+p.value,rep:rep.value,url:url.value.trim(),note:note.value.trim(),sub:sub.filter(s=>s.t.trim())});dlg.close();save();render()};
  dlg.replaceChildren(f);dlg.showModal()}
-function remove(id){const at=items.findIndex(x=>x.id===id);if(at<0)return;const[i]=items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='Undo delete: '+i.t;clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}}
+function remove(id){const at=items.findIndex(x=>x.id===id);if(at<0)return;const[i]=items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='Undo delete: '+i.t;u.setAttribute('aria-label','Undo delete of '+i.t);clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}}
 
 const change=(i,o)=>{Object.assign(i,o);save();render()};
 const toggle=i=>change(i,{st:i.st?0:1});

@@ -210,6 +210,7 @@ def test_internship_details_persist_and_feed_the_radar(hub):
         # Delete, then undo.
         _edit(page, "Acme").get_by_role("button", name="Delete").click()
         _eventually(page, lambda: hq_store.get_state()["items"] == [])
+        expect(page.locator("#undo")).to_have_attribute("aria-label", "Undo delete of Acme")
         page.locator("#undo").click()
         _eventually(page, lambda: [i["t"] for i in hq_store.get_state()["items"]] == ["Acme"])
         assert not page.errors
@@ -230,19 +231,20 @@ def test_natural_language_and_voice_controls(hub):
         _say(page, "start a 25 minute focus session")
         expect(page.locator("#timer")).to_contain_text("T- 2")
         _eventually(page, lambda: hq_store.timer_state()["planned_seconds"] == 1500)
-        voice = page.get_by_role("button", name="Voice off")
-        expect(voice).to_have_attribute("aria-pressed", "false")
-        _say(page, "unmute")
-        expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")
         from jarvis_hub import voice_tts
-        assert voice_tts.settings()["enabled"] is True  # stored on the server, shared with DO.IT
+        # Speech is on for a fresh installation; the microphone and wake word stay off until used.
+        expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")
+        assert voice_tts.status()["saved"] is False and page.evaluate("voice.wake") is False
+        _say(page, "mute")
+        expect(page.get_by_role("button", name="Voice off")).to_have_attribute("aria-pressed", "false")
+        assert voice_tts.settings()["enabled"] is False  # stored on the server, shared with DO.IT
         page.reload()
         _ready(page)
-        expect(page.get_by_role("button", name="Voice on")).to_be_visible()  # survives a reload
+        expect(page.get_by_role("button", name="Voice off")).to_be_visible()  # a saved mute survives a reload
         _say(page, "stop speaking")
-        _say(page, "mute")
-        expect(page.get_by_role("button", name="Voice off")).to_be_visible()
-        assert voice_tts.settings()["enabled"] is False
+        _say(page, "unmute")
+        expect(page.get_by_role("button", name="Voice on")).to_be_visible()
+        assert voice_tts.settings()["enabled"] is True
         assert len(sent) == 2 and not page.errors
         browser.close()
 
@@ -412,6 +414,20 @@ def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
         page.get_by_label("Fallback voice").select_option("none")
         _eventually(page, lambda: voice_tts.settings()["fallback"] == "none")
         expect(page.locator("#vstate")).to_contain_text("Active voice: Unavailable")
+        # The key is saved on the server only: not in the page, not in browser storage, not in the reply.
+        page.get_by_label("ElevenLabs API key").fill("sk_browser_secret_1234")
+        page.get_by_label("Amelia voice ID").fill("abc123")
+        page.get_by_role("button", name="Save key and voice ID").click()
+        _eventually(page, lambda: voice_tts.status()["amelia"]["has_key"] and voice_tts.status()["amelia"]["voice_id"] == "abc123")
+        expect(page.get_by_label("ElevenLabs API key")).to_have_value("")
+        assert "sk_browser_secret" not in page.evaluate("JSON.stringify([localStorage, sessionStorage]) + document.documentElement.outerHTML")
+        expect(page.locator("#vstate")).not_to_contain_text("Exact Amelia")  # saved is not the same as allowed or confirmed
+        page.get_by_role("button", name="Test connection").click()
+        expect(page.locator("#vtest")).to_contain_text("Test failed", timeout=8000)  # no network here: said plainly
+        page.get_by_label("Cloud characters per day").fill("1000")
+        page.get_by_label("Cloud characters per day").press("Tab")
+        _eventually(page, lambda: voice_tts.settings()["cloud_limit"] == 1000)
+        page.get_by_role("button", name="Clear phrase cache").click()
         page.once("dialog", lambda d: d.dismiss())  # declining the cloud-speech warning changes nothing
         page.get_by_label("Allow cloud speech").click()
         page.wait_for_timeout(300)
@@ -431,6 +447,7 @@ def test_typed_command_is_spoken_interrupted_and_yields_to_another_speaker(hub):
     with sync_playwright() as api:
         browser = api.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         page = _open(browser, hub)
+        assert page.evaluate("voice.speaking") is False  # the greeting on load is shown, not spoken
         with page.expect_response(lambda r: r.url.endswith("/v1/voice/speak")) as spoken:
             _say(page, "unmute")  # the reply "Voice replies on." is spoken
         assert spoken.value.status == 200 and spoken.value.headers["x-voice"] == "local"
@@ -504,4 +521,41 @@ def test_local_microphone_pipeline_with_real_audio(hub):
         expect(page.locator("#log")).to_contain_text("heard · ", timeout=60000)
         assert "fellow americans" in page.locator("#log").text_content().lower()
         assert not page.errors
+        browser.close()
+
+
+def test_old_browser_mute_is_carried_over_and_graph_works_from_the_keyboard(hub):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import voice_tts
+    hq_store.save_state([{"id": "p1", "k": "project", "t": "Orbit 27", "d": "", "st": 1}], None, 0)
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/") else route.abort())
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        # Someone who muted the earlier, browser-only voice switch stays muted after the upgrade.
+        page.add_init_script("if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');localStorage.setItem('jarvis-voice','off')}")
+        page.goto(f"{hub.origin}/hq#token={hub.token}")
+        _ready(page)
+        expect(page.get_by_role("button", name="Voice off")).to_be_visible()
+        _eventually(page, lambda: voice_tts.status()["saved"] and voice_tts.settings()["enabled"] is False)
+        assert page.evaluate("localStorage.getItem('jarvis-voice')") is None
+        # Knowledge graph without a pointer: step through nodes, hear each one, clear, fit.
+        page.locator("#nav button", has_text="Graph").click()
+        graph = page.locator("#kg")
+        graph.focus()
+        seen = []
+        for _ in range(8):
+            page.keyboard.press(".")
+            seen.append(page.locator(".gwrap .sr").text_content())
+        assert any(text.startswith("Orbit 27. Building") for text in seen) and len(set(seen)) > 3
+        page.keyboard.press(",")
+        assert page.locator(".gwrap .sr").text_content() == seen[-2]
+        for key in ("ArrowLeft", "+", "-", "Home"):
+            page.keyboard.press(key)
+        page.keyboard.press("Escape")
+        expect(page.locator(".gwrap .sr")).to_have_text("Selection cleared.")
+        assert "full stop and comma step" in graph.get_attribute("aria-label")
+        assert page.evaluate("document.activeElement.id") == "kg" and not page.errors
         browser.close()

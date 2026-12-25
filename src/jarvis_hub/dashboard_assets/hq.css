@@ -342,3 +342,5 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 body[data-core]:not([data-core=Standby]) .app header .tag:has(#mode){display:inline-block}
 /* one header row, as designed: title, stopwatch, then the link back to the assistant */
 @media(min-width:921px){.app header{flex-wrap:nowrap;gap:10px}}.app header .back{order:3;font-size:12px;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#kg:focus-visible{outline:2px solid #8fd0ff;outline-offset:-2px}

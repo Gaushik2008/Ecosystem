@@ -276,3 +276,57 @@ def test_temporary_conversation_discard_and_cloud_mode_reset(hub, fake_ollama):
         assert not hub.sessions.list()
         assert not hub.sessions._sessions
         browser.close()
+
+
+SPEECH_DOUBLE = """
+window.__spoken = [];  // stand-in for the browser's speech engine; the page's own speaker is real
+speechSynthesis.speak = u => { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 30); };
+"""
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_assistant_page_speaks_replies_in_order_and_shares_the_mute(hub, fake_ollama, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import voice_tts
+    monkeypatch.setattr(voice_tts, "_roots", lambda: [])  # no local voice: the page uses the browser voice
+    fake_ollama[1][:] = [
+        {"message": {"content": "First **point** is ready. "}, "done": False},
+        {"message": {"content": "Here is code:\n```python\nprint('hidden_code')\n```\nSecond point follows. "}, "done": False},
+        {"message": {"content": "See [the guide](https://example.test/x).\n\n| a | b |\n| 1 | 2 |\n\nLast one"}, "done": True}]
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+                   else route.abort())
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script(SPEECH_DOUBLE)
+        page.goto(hub.origin + "/#token=" + hub.token)
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        # A fresh installation speaks without any setup, and nothing is said before the user asks.
+        expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")
+        assert voice_tts.status()["saved"] is False and page.evaluate("window.__spoken") == []
+        page.locator("#prompt").fill("Give me three points")
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Last one")).to_be_visible()
+        page.wait_for_timeout(1500)
+        said = " ".join(page.evaluate("window.__spoken"))
+        # Whole sentences in the order written; no Markdown marks, code, table rows or raw links.
+        assert said == "First point is ready. Here is code: Second point follows. See the guide. Last one"
+        # Mute here is the shared mute: stored on the server, obeyed by every client.
+        page.get_by_role("button", name="Voice on").click()
+        expect(page.get_by_role("button", name="Voice off")).to_be_visible()
+        assert voice_tts.settings()["enabled"] is False
+        page.locator("#prompt").fill("Again")
+        page.get_by_role("button", name="Send", exact=True).click()
+        expect(page.get_by_text("Last one")).to_have_count(2)
+        page.wait_for_timeout(800)
+        assert " ".join(page.evaluate("window.__spoken")) == said  # nothing more was spoken
+        # Unmuted from elsewhere (as DO.IT or the Command Centre would): this page follows.
+        voice_tts.update_settings({"enabled": True})
+        expect(page.get_by_role("button", name="Voice on")).to_be_visible(timeout=8000)
+        assert not errors
+        browser.close()

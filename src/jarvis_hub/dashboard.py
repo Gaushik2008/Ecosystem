@@ -14,6 +14,7 @@ import json
 import re
 import secrets
 import signal
+import select
 import socket
 import threading
 import time
@@ -49,6 +50,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/hud.js": ("hud.js", "text/javascript; charset=utf-8"),
           "/hq": ("hq.html", "text/html; charset=utf-8"),
           "/hq.js": ("hq.js", "text/javascript; charset=utf-8"),
+          "/speech.js": ("speech.js", "text/javascript; charset=utf-8"),
           "/hq.css": ("hq.css", "text/css; charset=utf-8"),
           "/manrope.woff2": ("manrope.woff2", "font/woff2"),
           "/chakra-petch-700.woff2": ("chakra-petch-700.woff2", "font/woff2")}
@@ -278,6 +280,14 @@ class Handler(BaseHTTPRequestHandler):
         if len(raw) != int(raw_length):
             raise SessionError(400, "Incomplete audio body.")
         return raw
+
+    def _client_gone(self):
+        """True when the client closed the connection while its request was still waiting."""
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (OSError, ValueError):
+            return True
 
     def _empty_body(self):
         """Accept an empty body or one empty JSON object for side-effect POSTs."""
@@ -634,6 +644,34 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
                 return 200, voice_tts.status()
+            if path == "/v1/voice/provider":
+                try:
+                    return 200, voice_tts.save_provider(self._body())
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path in ("/v1/voice/provider/test", "/v1/voice/cache/clear"):
+                self._empty_body()
+                try:
+                    return 200, voice_tts.test_provider() if path.endswith("test") else voice_tts.clear_cache()
+                except voice_tts.SpeechError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+            if path == "/v1/voice/claim":
+                data = self._body()
+                _expect(data, "owner", "key")
+                try:
+                    return 200, voice_tts.claim(data["owner"], data["key"])
+                except voice_tts.SpeechError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+            if path == "/v1/inference/lease":
+                data = self._body()
+                if (not isinstance(data, dict) or set(data) - {"label", "wait"} or not isinstance(data.get("label", ""), str)
+                        or type(data.get("wait", 60)) is not int or not 0 <= data.get("wait", 60) <= 120):
+                    raise SessionError(400, "Provide an optional label and a wait of 0-120 seconds.")
+                lease_id = inference.lease(data.get("label", "")[:80] or "DO.IT", wait=data.get("wait", 60),
+                                           closed=self.server.closed)
+                if lease_id is None:
+                    return 409, {"error": "The model is busy with another request.", "inference": inference.status()}
+                return 201, {"id": lease_id, "ttl": 180}
             if path == "/v1/voice/stop":
                 data = self._body()
                 if not isinstance(data, dict) or set(data) - {"owner"}:
@@ -647,7 +685,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict) or not {"text", "owner"} <= set(data) <= {"text", "owner", "preview"}:
                     raise SessionError(400, "Unexpected or missing JSON fields.")
                 try:
-                    audio, mime, used = voice_tts.speak(data["text"], data["owner"], preview=data.get("preview") is True)
+                    audio, mime, used = voice_tts.speak(data["text"], data["owner"], preview=data.get("preview") is True,
+                                                        cancelled=self._client_gone)
                 except voice_tts.SpeechError as exc:
                     raise SessionError(exc.status, str(exc)) from None
                 self._send(200, audio, mime, {"X-Voice": used})
@@ -717,6 +756,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise SessionError(400, "Model is not reported by local Ollama.")
                 return 200, {"model": preferences.set_model(model)["model"]}
         if method == "DELETE":
+            if match := re.fullmatch(r"/v1/inference/lease/([0-9a-f]{32})", path):
+                return 200, {"released": inference.release(match[1])}
             if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")", path):
                 if not memory.delete_memory(match[1]):
                     raise SessionError(404, "Memory not found.")

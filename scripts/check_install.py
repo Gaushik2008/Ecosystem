@@ -70,7 +70,7 @@ def check(wheel: Path, home: Path):
     assert "--port" in run(hub, "dashboard", "--help")
     assert run(python, "-c", "from importlib.resources import files; "
                "print(all(files('jarvis_hub').joinpath('dashboard_assets', n).is_file() "
-               "for n in ('index.html', 'style.css', 'app.js', 'hud.js', 'hq.html', 'hq.js', 'hq.css', 'manrope.woff2', 'chakra-petch-700.woff2', 'FONTS-LICENSE.txt')))") == "True"
+               "for n in ('index.html', 'style.css', 'app.js', 'hud.js', 'hq.html', 'hq.js', 'hq.css', 'speech.js', 'manrope.woff2', 'chakra-petch-700.woff2', 'FONTS-LICENSE.txt')))") == "True"
     assert run(python, "-c", "from importlib.resources import files; "
                "print(files('jarvis_hub').joinpath('runners', 'doit', 'client.mjs').is_file())") == "True"
     openjarvis_cfg = home / "openjarvis" / "config.toml"
