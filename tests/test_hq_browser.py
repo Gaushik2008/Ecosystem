@@ -345,3 +345,27 @@ def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert not page.errors
         browser.close()
+
+
+def test_command_centre_runs_a_multi_step_workflow(hub, tmp_path, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from test_hq_workflows import agent as _agent_fixture  # noqa: F401
+    import test_hq_workflows as twf
+    ag = twf.agent.__wrapped__(tmp_path, monkeypatch)
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        _say(page, "Write regression tests for the parser, fix bugs and document the API")
+        expect(page.locator("#ans h2")).to_have_text("Workflow · planned", timeout=10000)
+        expect(page.locator("#ans")).to_contain_text("implement")
+        expect(page.locator("#ans")).to_contain_text("writes files")
+        assert not twf.calls(ag)
+        page.get_by_role("button", name="Approve plan").click()
+        for step in ("implement", "tests", "docs"):
+            page.get_by_role("button", name="Approve step " + step).click(timeout=20000)
+        expect(page.locator("#ans h2")).to_have_text("Workflow · succeeded", timeout=20000)
+        expect(page.locator("#log")).to_contain_text("workflow · finished")
+        assert len([c for c in twf.calls(ag) if "start" in c]) == 5
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not page.errors
+        browser.close()

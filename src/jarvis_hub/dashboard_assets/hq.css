@@ -247,7 +247,8 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 
 .app .graph .show,.app .graph .gside{display:none!important}
 #ans{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:96px;width:min(560px,calc(100% - 24px));max-height:45vh;overflow:auto;background:#0b0f18;border-color:#2b3a55}
-#ans[hidden]{display:none}#ans h2{margin-right:48px}#ans p{margin:6px 0}#ans button{position:absolute;top:8px;right:8px}
+#ans[hidden]{display:none}#ans h2{margin-right:48px}#ans p{margin:6px 0}#ans button.x{position:absolute;top:8px;right:8px}#ans>button:not(.x),#ans .row button{margin:8px 8px 0 0}
 .app .ln.bal small:first-child{width:56px}.app .ln.bal .track{flex:1}
 .row details{grid-column:1/-1;flex-basis:100%;font-size:13px;color:var(--d)}.row summary{cursor:pointer;width:max-content}.row summary:focus-visible{outline:2px solid var(--c);outline-offset:2px}.xgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;padding:8px 0}.xgrid label{display:grid;gap:4px}.xgrid input{width:100%;min-width:0}
 .sys{margin:14px 0}.sys h3{font-size:13px;letter-spacing:.12em;color:var(--c);margin:0 0 6px}.sys .row{grid-template-columns:minmax(0,1fr) auto auto}
+.wfstep{grid-template-columns:minmax(0,1fr) auto!important}.wfstep details{grid-column:1/-1}.wfstep pre{white-space:pre-wrap;max-height:160px;overflow:auto;font-size:12px}

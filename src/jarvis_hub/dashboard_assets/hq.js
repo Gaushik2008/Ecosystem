@@ -305,7 +305,7 @@ x.strokeStyle=col();x.globalAlpha=.25;[.33,.66,1].forEach(k=>{poly(()=>k);x.stro
 return[c,...AREA.map((n,i)=>{const tr=el('div',null,'track'),f=el('i');f.style.width=score[i]*10+'%';tr.append(f);const l=line(el('small',n),tr,el('small',score[i]+'/10'));l.classList.add('bal');l.title=why[i].length?'From: '+[...new Set(why[i])].join(', '):'Nothing logged in the last 7 days';return l}),el('small','Updates from the last 7 days of what you tick and log.')]};
 const baseSave=save;save=function(){items.forEach(i=>{if(closed(i))i.dn=i.dn||iso();else delete i.dn});baseSave()};
 
-function answer(title,rows){const a=$('#ans');a.replaceChildren(el('h2',title),btn('✕',()=>a.hidden=true),...(rows.length?rows:['Nothing found.']).map(r=>el('p',r)));a.hidden=false}
+function answer(title,rows){const a=$('#ans');a.replaceChildren(el('h2',title),closeBtn(a),...(rows.length?rows:['Nothing found.']).map(r=>el('p',r)));a.hidden=false}
 const KIND={task:'planner',agent:'agent',project:'project',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};
 const label=i=>i.t+' · '+ST[i.k][i.st]+(i.d&&!closed(i)?' · '+when(i.d):'');
 const tokens=s=>s.toLowerCase().split(/[^a-z0-9.]+/).filter(w=>w.length>2&&!/^(the|for|and|with|done|finished|completed|did|have|has|was|today|task|project|hackathon|internship)$/.test(w));
@@ -355,6 +355,8 @@ return api('/hq/reminders','POST',{enabled:on}).then(r=>say(on?`Reminders on. Qu
 {const qh=q.match(/^quiet hours? (\d{1,2})(?::00)? ?(?:to|-) ?(\d{1,2})(?::00)?$/);if(qh){log('> '+raw.trim());return api('/hq/reminders','POST',{quiet_start:+qh[1],quiet_end:+qh[2]}).then(()=>say(`Quiet hours ${qh[1]}:00 to ${qh[2]}:00.`)).catch(e=>say(e.message))}}
 if(/^(briefing|daily briefing|brief me|good morning)$/.test(q)){log('> '+raw.trim());return api('/hq/briefing').then(r=>{answer('Briefing',r.body.lines);say(r.body.lines.slice(0,2).join(' '))}).catch(e=>say(e.message))}
 if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
+{const wfm=raw.trim().match(/^(?:plan|workflow|goal)[:,]?\s+(.{3,})$/i),acts=(q.match(/\b(analy[sz]e|inspect|identify|fix|implement|refactor|test|tests|document|review|commit|research|summari[sz]e)\b/g)||[]);
+if(wfm||(new Set(acts).size>=3&&/\b(and|then)\b|,/.test(q))){log('> '+raw.trim());return startWorkflow(wfm?wfm[1]:raw.trim())}}
 {const m=raw.trim().match(/^(?:run|do|agent|execute)[:,]?\s+(.{3,})$/i);const fixed=/^(analy[sz]e this project|run (the )?(project )?tests|review recent changes)$/i.test(q)?raw.trim():null;
 if((m&&!/^(timer|focus)\b/i.test(m[1]))||fixed){log('> '+raw.trim());return orchestrate(fixed||m[1])}}
 {const NL=[[/\b(running|active) (agents|tasks)\b|\bwhat(?:'s| is) running\b|\bagent status\b/,'/tasks'],[/\b(show|list|which|available) (local )?models?\b|\bmodels? available\b/,'/models'],
@@ -376,8 +378,26 @@ $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
 {const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
 async function command(text){core('Thinking');try{const r=(await api('/hq/command','POST',{text})).body;answer(text,r.text.split('\n').filter(Boolean).slice(0,40));say(r.ok?'Done.':'That command did not succeed.')}catch(e){say(e.message)}finally{core()}}
 /* agent execution: auto-routed, shown as an exact-scope approval, run only after the user approves */
-let runningTask=null;
-function panel(title,...nodes){const a=$('#ans');a.replaceChildren(el('h2',title),btn('✕',()=>a.hidden=true),...nodes);a.hidden=false;return a}
+let runningTask=null,currentWf=null;
+/* multi-step workflows: plan, exact per-step scopes, plan approval for review steps, own approval for write steps */
+async function startWorkflow(goal){flash='Planning';core();try{const r=await api('/hq/workflows','POST',{goal});flash=null;if(r.status!==201)throw new Error(r.body.error||'Planning failed.');
+currentWf=r.body.id;showWorkflow(r.body);say(`Plan ready with ${r.body.steps.length} steps. Review it before anything runs.`)}catch(e){flash=null;core();panel('Workflow not planned',el('p',e.message));say(e.message)}}
+async function wfAction(path,body){try{const r=await api('/hq/workflows/'+currentWf+path,'POST',body||{});if(r.status>=400)throw new Error(r.body.error||'Request failed.');showWorkflow(r.body)}catch(e){say(e.message)}}
+const WF_CORE={planned:'Awaiting approval',awaiting_approval:'Awaiting approval',running:'Executing',paused:'Standby',succeeded:'Task completed',failed:'Error',cancelled:'Standby'};
+function showWorkflow(wf){const rows=wf.steps.map(s=>{const d=el('div',null,'row wfstep');const info=el('span');info.append(el('b',s.id+' '),document.createTextNode('· '+s.platform+(s.risk==='workspace_write'?' · writes files':' · read/review')));
+const st=el('small',s.state+(s.depends_on.length?' · after '+s.depends_on.join(', '):'')+(s.note?' · '+s.note:''),s.state==='failed'||s.state==='interrupted'?'late':'');d.append(info,st);
+const det=el('details');det.append(el('summary','Exact scope'),kv('Directory',s.cwd),kv('Command',s.argv.join(' ')),kv('Timeout',s.timeout+' s'),kv('Done when',s.criterion),...(s.output?[el('pre',s.output.slice(-800))]:[]));d.append(det);
+if(s.state==='awaiting_approval')d.append(btn('Approve step '+s.id,()=>wfAction('/steps/'+s.id+'/approve',{digest:s.digest})));
+if((s.state==='failed'||s.state==='interrupted')&&!['cancelled','succeeded'].includes(wf.state))d.append(btn('Retry '+s.id,()=>wfAction('/steps/'+s.id+'/retry')));return d});
+const ctl=[];if(wf.state==='planned')ctl.push(btn('Approve plan',()=>wfAction('/approve',{digest:wf.plan_digest})));
+if(wf.state==='running'||wf.state==='awaiting_approval')ctl.push(btn('Pause',()=>wfAction('/pause')));if(wf.state==='paused')ctl.push(btn('Resume',()=>wfAction('/resume')));
+if(['planned','running','awaiting_approval','paused'].includes(wf.state))ctl.push(btn('Cancel workflow',()=>wfAction('/cancel')));
+const note=wf.state==='planned'?[el('small','Approving the plan runs only the read/review steps at these exact scopes. Each step that writes files asks again.')]:[];
+panel('Workflow · '+wf.state,kv('Goal',wf.goal),...note,...rows,...ctl);core(WF_CORE[wf.state]);if(['succeeded','failed','cancelled'].includes(wf.state))setTimeout(()=>core(),4000)}
+async function refreshWorkflow(id,state){if(id!==currentWf)return;try{const wf=(await api('/hq/workflows/'+id)).body;showWorkflow(wf);
+if(state==='succeeded')say('Workflow finished. All steps verified.');else if(state==='failed')say('Workflow stopped: a step failed.');else if(state==='awaiting_approval')say('A step that writes files needs your approval.')}catch{}}
+function closeBtn(a){const b=btn('✕',()=>a.hidden=true);b.className='x';b.setAttribute('aria-label','Close');return b}
+function panel(title,...nodes){const a=$('#ans');a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;return a}
 function kv(k,v){const p=el('p');p.append(el('b',k+': '),document.createTextNode(String(v)));return p}
 async function orchestrate(task){flash='Planning';core();try{
 const r=await api('/approvals','POST',{platform:'auto',task});if(r.status!==201)throw new Error(r.body.error||'The task could not be prepared.');const ap=r.body,sc=ap.scope;flash=null;core('Awaiting approval');
@@ -426,8 +446,8 @@ if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
 if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
-return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
-function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
+if(e.entity_type==='workflow')return 'workflow · '+e.category.replace('_',' ')+(d.step?' · '+d.step:'')+' · '+e.state;return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
+function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='workflow')refreshWorkflow(e.entity_id,e.state);if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
 if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.');if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}

@@ -28,7 +28,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -161,6 +161,7 @@ class DashboardServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         threading.Thread(target=hq_reminders.loop, args=(self.closed,), daemon=True,
                          name="hq-reminders").start()
+        self.workflows = hq_workflows.Runner(self.api, self.closed)
         self.authority = f"127.0.0.1:{self.server_port}"
         self.origin = f"http://{self.authority}"
 
@@ -378,6 +379,13 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, hq_store.vitals()
             if path == "/v1/hq/reminders":
                 return 200, hq_reminders.settings()
+            if path == "/v1/hq/workflows":
+                return 200, {"version": 1, "workflows": self.server.workflows.list()}
+            if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")", path):
+                try:
+                    return 200, self.server.workflows.get(match[1])
+                except hq_workflows.WorkflowError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/hq/briefing":
                 return 200, hq_reminders.briefing()
             if path == "/v1/sessions":
@@ -591,6 +599,32 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, hq_reminders.update_settings(self._body())
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/workflows" or path.startswith("/v1/hq/workflows/"):
+                runner = self.server.workflows
+                try:
+                    if path == "/v1/hq/workflows":
+                        data = self._body()
+                        _expect(data, "goal")
+                        return 201, runner.create(data["goal"])
+                    if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")/(approve|pause|resume|cancel)", path):
+                        data = self._body()
+                        if match[2] == "approve":
+                            _expect(data, "digest")
+                            return 200, runner.approve(match[1], data["digest"])
+                        _expect(data)
+                        return 200, runner.control(match[1], match[2])
+                    if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + r")/steps/([a-z][a-z0-9_]{0,31})/(approve|retry)", path):
+                        data = self._body()
+                        if match[3] == "approve":
+                            _expect(data, "digest")
+                            return 200, runner.approve_step(match[1], match[2], data["digest"])
+                        _expect(data)
+                        return 200, runner.retry(match[1], match[2])
+                except hq_workflows.WorkflowError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+                except SessionError:
+                    raise
+                raise SessionError(404, "Not found.")
             if path == "/v1/hq/command":
                 data = self._body()
                 _expect(data, "text")
