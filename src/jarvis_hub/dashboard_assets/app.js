@@ -780,7 +780,7 @@ async function renderView() {
       event.preventDefault(); memoryQuery = query.value.trim(); memoryPage = 0; action(renderView);
     });
     area.append(search);
-    const result = memoryQuery ? await api("/memory/search?limit=30&q=" + encodeURIComponent(memoryQuery))
+    const result = memoryQuery ? await api("/memory/search?mode=hybrid&limit=30&q=" + encodeURIComponent(memoryQuery))
       : await api("/memory/page/" + memoryPage);
     if (view !== name || epoch !== viewGeneration || !token) return;
     if (!result.entries.length) area.append(element("p", memoryQuery ? "No saved memory matches this search." : "No memories on this page.", "muted"));

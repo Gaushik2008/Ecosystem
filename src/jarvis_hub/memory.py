@@ -551,6 +551,17 @@ def recall_for_chat(query: str, project: Optional[str]) -> tuple[str, list[str]]
     terms = words(query)
     if not terms:
         return "", []
+    from jarvis_hub import memory_semantic
+    filters = dict(source="user", include_inferences=False, min_score=0.5, limit=5)
+    hybrid = memory_semantic.search(query, scope="global", **filters)
+    if hybrid["semantic"]:
+        found = [r for r in hybrid["results"] if r["entry"].project is None]
+        if project:
+            found += memory_semantic.search(query, scope="project", project=project, **filters)["results"]
+        found.sort(key=lambda r: r["score"], reverse=True)
+        ranked = [(r["score"], r["entry"].updated_at, r["entry"]) for r in found
+                  if not _contains_sensitive(r["entry"].content)]
+        return _recall_records(ranked)
     candidates = retrieve_memories(scope="global", source="user", include_inferences=False,
                                    limit=_MAX_ENTRIES_PER_SCOPE)
     if project:
@@ -564,6 +575,10 @@ def recall_for_chat(query: str, project: Optional[str]) -> tuple[str, list[str]]
         if match:
             ranked.append((len(match), entry.updated_at, entry))
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return _recall_records(ranked)
+
+
+def _recall_records(ranked) -> tuple[str, list[str]]:
     ids, records = [], []
     for _, _, entry in ranked[:5]:
         record = {"category": entry.category, "content": entry.content[:700]}

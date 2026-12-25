@@ -12,6 +12,7 @@ def isolated_settings(monkeypatch, tmp_path):
         if key.startswith("JARVIS_HUB_") or key in {"CODEBUFF_API_KEY", "NVIDIA_API_KEY", "NEBIUS_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "WEB_AI_PROXY", "OPENJARVIS_HOME", "OPENJARVIS_CONFIG"}:
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path))
+    monkeypatch.setenv("JARVIS_HUB_SEMANTIC", "0")  # hermetic: never call the developer's Ollama
 
     monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "isolated-openjarvis.toml"))
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis"))

@@ -357,6 +357,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise SessionError(400, "Invalid search limit.") from None
                 if len(query) > 256:
                     raise SessionError(400, "Search query is too long.")
+                if params.get("mode", [""])[0] == "hybrid" and query.strip():
+                    from jarvis_hub import memory_semantic
+                    found = memory_semantic.search(query, scope=scope, project=project, limit=limit)
+                    return 200, {"version": 1, "semantic": found["semantic"], "note": found["note"],
+                                 "entries": [{**r["entry"].to_dict(), "score": r["score"], "score_parts": r["parts"]}
+                                             for r in found["results"]]}
                 return 200, {"version": 1, "entries": [e.to_dict() for e in memory.retrieve_memories(
                     query=query, scope=scope, project=project, limit=limit)]}
             if path == "/v1/memory/extraction":
