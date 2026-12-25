@@ -29,9 +29,11 @@ against real components; test doubles are named where used. **Partial** = gaps l
 | 7 | Nebius | Not verified live | `nebius.py` | Offline contract tests only | No Nebius API key is configured on this machine; live use needs your credentials and would spend credits |
 | 8 | Security | Verified | review notes | Independent review: no critical or high findings; migration columns by name; allowlist case-exact; voice audio stays local; workflow approvals never cover write steps | Low findings accepted: token in sessionStorage (CSP mitigates), activity `detail` returned to authenticated clients |
 | 9 | Performance | Verified | `scripts/perf_measure.py`, `PERFORMANCE.md` | Idle CPU 0.2 % → 0.0–0.03 %, 33 MB RSS, warm semantic search 50–80 ms, 11 s of speech in 1.9–4.4 s | Measured with another local model loaded; end-to-end voice latency with a person not measured |
-| 10 | Installation | Verified | `scripts/clean_install_e2e.py` | Upgrade from schema 3 preserves memory; restart recovery; launcher keeps OpenJarvis verbs; uninstall keeps data | Docker unusable (no socket permission; not changed). macOS CI jobs were cancelled while waiting for a runner, so macOS is not verified |
+| 10 | Installation | Verified | `scripts/clean_install_e2e.py` | Upgrade from schema 3 preserves memory; restart recovery; launcher keeps OpenJarvis verbs; uninstall keeps data | Docker unusable (no socket permission; not changed). macOS: the CI portable-checkpoint subset passed on 71c17c2; earlier runs were cancelled while waiting for a runner. The full suite is not run on macOS |
 | 11 | Documentation | Verified | `CHANGELOG.md`, `docs/guides/*`, `MEMORY_BENCHMARK.md`, `PERFORMANCE.md`, screenshots in `docs/screenshots/` | — | README architecture diagram not redrawn |
 | 12 | Testing | Verified | `tests/` | Counts above | — |
 
+One full-suite run failed once under heavy machine load and could not be reproduced in four later runs or in CI; the failing test was not captured.
+
 Not claimed: physical-microphone verification, live Nebius inference, published
-DesktopAssistant changes, macOS support, or a 10/10 rating.
+DesktopAssistant changes, full macOS support, or a 10/10 rating.
