@@ -430,7 +430,14 @@ const num=(v,min,max)=>{const i=el('input');i.type='number';i.min=min;i.max=max;
 const saveCfg=async()=>{try{await api('/hq/reminders','POST',{enabled:on.checked,health:hl.checked,quiet_start:+qs.value,quiet_end:+qe.value,lead_days:+ld.value});say('Automation settings saved.')}catch(e){say(e.message)}};
 [on,hl,qs,qe,ld].forEach(i=>i.onchange=saveCfg);ctl.append(field('Reminders',on),field('Health alerts',hl),field('Quiet from (hour)',qs),field('Quiet until (hour)',qe),field('Remind days ahead',ld));
 const tv=f.body,frows=tv.history.length?tv.history.map(h=>el('p',new Date(h.started_ts*1e3).toLocaleString()+' · '+Math.round(h.focused_seconds/60)+' of '+Math.round(h.planned_seconds/60)+' min'+(h.completed?'':' · stopped'))):[el('p','No focus sessions yet.')];
-bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
+const vs=(await api('/voice/status')).body,vctl=el('div',null,'xgrid'),micSel=el('select'),wk=el('input');wk.type='checkbox';wk.checked=voice.wake;
+micSel.add(new Option('Default microphone',''));try{(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default').forEach((d,n)=>micSel.add(new Option(d.label||'Microphone '+(n+1),d.deviceId)))}catch{}
+micSel.value=localStorage.getItem('jarvis-mic')||'';micSel.onchange=()=>{localStorage.setItem('jarvis-mic',micSel.value);say('Microphone saved.')};
+wk.onchange=async()=>{if(!(await voice.setWake(wk.checked)))wk.checked=false};
+vctl.append(field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
+const vinfo=el('p',vs.available?`Local speech recognition: ${vs.engine} (${vs.model}). Audio stays on this computer.`:'Local speech recognition not installed. '+vs.setup);
+if(tab!==at)return;
+bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vinfo,vctl),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
 catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
@@ -475,11 +482,43 @@ v.speak=t=>{if(!v.on||!tts||!t)return;tts.cancel();const u=new SpeechSynthesisUt
 v.stop=()=>{tts?.cancel();v.speaking=false;v.rec?.abort();v.listening=false;core();return 'stopped'};
 v.setOn=on=>{v.on=on;localStorage.setItem('jarvis-voice',on?'on':'off');if(!on)v.stop();toggle.textContent=on?'Voice on':'Voice off';toggle.setAttribute('aria-pressed',on);say(on?'Voice replies on.':'Voice muted.')};
 const chips=$('.chips'),toggle=el('button',v.on?'Voice on':'Voice off');toggle.type='button';toggle.setAttribute('aria-pressed',v.on);toggle.onclick=()=>v.setOn(!v.on);chips.append(toggle);
-if(SR){const mic=el('button','Talk');mic.type='button';mic.setAttribute('aria-label','Push to talk');mic.title="Uses your browser's speech recognition service";
-mic.onclick=()=>{if(v.listening){v.rec?.stop();return}if(!localStorage.getItem('jarvis-mic-ok')){if(!confirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?"))return;localStorage.setItem('jarvis-mic-ok','1')}
+/* microphone: the local whisper.cpp engine when installed (audio never leaves this computer), else the
+   browser recogniser after one-time consent. One listener at a time; never records while speaking. */
+v.local=null;v.clip=null;v.busy=false;
+v.status=async()=>{if(v.local===null){try{v.local=(await api('/voice/status')).body.available}catch{v.local=false}}return v.local};
+async function recordClip({maxMs=15000,silenceMs=900,waitMs=6000}={}){const id=localStorage.getItem('jarvis-mic')||'';
+const stream=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id},echoCancellation:true}:{echoCancellation:true}});
+const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),chunks=[];let started=false,loud=0;const t0=performance.now();
+return new Promise(resolve=>{let done=false;const stop=()=>{if(done)return;done=true;node.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close();mic.style.setProperty('--lvl','0');resolve({chunks,rate:ctx.sampleRate,started})};
+v.clip={stop};node.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);chunks.push(new Float32Array(d));let q=0;for(const x of d)q+=x*x;const rms=Math.sqrt(q/d.length),now=performance.now();
+mic.style.setProperty('--lvl',Math.min(1,rms*12).toFixed(2));if(rms>0.02){started=true;loud=now}
+if((started&&now-loud>silenceMs)||now-t0>maxMs||(!started&&now-t0>waitMs))stop()};src.connect(node);node.connect(ctx.destination)})}
+function toWav(chunks,rate){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+const step=rate/16000,len=Math.floor(n/step),buf=new DataView(new ArrayBuffer(44+len*2)),w=(p,str)=>[...str].forEach((ch,i)=>buf.setUint8(p+i,ch.charCodeAt(0)));
+w(0,'RIFF');buf.setUint32(4,36+len*2,true);w(8,'WAVE');w(12,'fmt ');buf.setUint32(16,16,true);buf.setUint16(20,1,true);buf.setUint16(22,1,true);buf.setUint32(24,16000,true);buf.setUint32(28,32000,true);buf.setUint16(32,2,true);buf.setUint16(34,16,true);w(36,'data');buf.setUint32(40,len*2,true);
+for(let i=0;i<len;i++){let a=0;const s0=Math.floor(i*step),s1=Math.max(s0+1,Math.floor((i+1)*step));for(let k=s0;k<s1;k++)a+=all[k]||0;const x=Math.max(-1,Math.min(1,a/(s1-s0)));buf.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([buf],{type:'audio/wav'})}
+async function transcribe(blob){const r=await fetch('/v1/voice/transcribe',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'audio/wav'},body:blob,cache:'no-store'});
+const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Speech recognition failed.');return j.text||''}
+v.listenLocal=async(opts)=>{if(v.busy)return null;v.busy=true;tts?.cancel();v.speaking=false;v.listening=true;mic.textContent='Stop';core();
+try{const clip=await recordClip(opts);v.listening=false;mic.textContent='Talk';if(!clip.started)return '';core('Thinking');return await transcribe(toWav(clip.chunks,clip.rate))}
+finally{v.listening=false;v.busy=false;mic.textContent='Talk';core()}};
+const mic=el('button','Talk');mic.type='button';mic.className='mic';mic.setAttribute('aria-label','Push to talk');
+mic.onclick=async()=>{if(v.listening){v.clip?.stop();v.rec?.stop();return}if(v.busy||v.wakeBusy)return;
+if(await v.status()){try{const text=await v.listenLocal();if(text){log('heard · '+text);$('#in').value='';run(text)}else say('I did not hear anything.')}catch(e){say(e.message)}return}
+if(!SR){say('No speech recognition is available. Install the local engine to talk to JARVIS.');return}
+if(!localStorage.getItem('jarvis-mic-ok')){if(!confirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?"))return;localStorage.setItem('jarvis-mic-ok','1')}
 tts?.cancel();v.speaking=false;const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
 r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value='';run(t)}};r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('Voice input unavailable: '+e.error+'.')};
-r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic)}
+r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic);
+/* optional wake word: off by default, local engine only, listens only while this page is open and visible */
+v.wake=localStorage.getItem('jarvis-wake')==='on';v.wakeBusy=false;
+v.setWake=async on=>{if(on&&!(await v.status())){say('The wake word needs the local speech engine.');return false}v.wake=on;localStorage.setItem('jarvis-wake',on?'on':'off');if(on)wakeLoop();say(on?'Wake word on. Say "Jarvis" followed by a command.':'Wake word off.');return true};
+async function wakeLoop(){if(v.wakeBusy)return;v.wakeBusy=true;try{while(v.wake){if(document.hidden||v.speaking||v.busy||!online){await new Promise(r=>setTimeout(r,800));continue}
+let text='';try{text=await v.listenLocal({maxMs:6000,silenceMs:700,waitMs:4000})}catch{await new Promise(r=>setTimeout(r,3000));continue}
+const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m)continue;
+let cmd=m[1].trim();if(!cmd){say('Yes?');await new Promise(r=>setTimeout(r,900));cmd=(await v.listenLocal().catch(()=>''))||''}
+if(cmd){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
+if(v.wake)setTimeout(()=>v.status().then(ok=>ok?wakeLoop():null),2000);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});return v})();
 {const baseSay=say;say=function(t){baseSay(t);voice.speak(t)}}
 render();boot();

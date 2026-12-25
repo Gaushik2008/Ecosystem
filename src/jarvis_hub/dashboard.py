@@ -28,7 +28,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, voice_local, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -263,6 +263,19 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, RecursionError, socket.timeout):
             raise SessionError(400, "Invalid JSON body.") from None
 
+    def _audio_body(self):
+        """Raw WAV upload for local speech recognition (bounded separately from JSON)."""
+        if (self.headers.get_all("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1
+                or self.headers.get_all("Content-Type", []) != ["audio/wav"]):
+            raise SessionError(415, "Send one audio/wav body with a Content-Length.")
+        raw_length = self.headers["Content-Length"]
+        if not re.fullmatch(r"[0-9]{1,9}", raw_length) or int(raw_length) > voice_local.MAX_WAV_BYTES:
+            raise SessionError(413, "Audio clip is too large.")
+        raw = self.rfile.read(int(raw_length))
+        if len(raw) != int(raw_length):
+            raise SessionError(400, "Incomplete audio body.")
+        return raw
+
     def _empty_body(self):
         """Accept an empty body or one empty JSON object for side-effect POSTs."""
         lengths = self.headers.get_all("Content-Length", [])
@@ -379,6 +392,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, hq_store.vitals()
             if path == "/v1/hq/reminders":
                 return 200, hq_reminders.settings()
+            if path == "/v1/voice/status":
+                return 200, voice_local.status()
             if path == "/v1/hq/workflows":
                 return 200, {"version": 1, "workflows": self.server.workflows.list()}
             if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")", path):
@@ -608,6 +623,11 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, hq_reminders.update_settings(self._body())
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/voice/transcribe":
+                try:
+                    return 200, voice_local.transcribe(self._audio_body())
+                except voice_local.VoiceError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/hq/workflows" or path.startswith("/v1/hq/workflows/"):
                 runner = self.server.workflows
                 try:

@@ -311,6 +311,8 @@ def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypat
         page.errors = []
         page.on("pageerror", lambda error: page.errors.append(str(error)))
         page.add_init_script(VOICE_DOUBLES)
+        # This test covers the browser-recogniser fallback, used when no local engine is installed.
+        page.route("**/v1/voice/status", lambda route: route.fulfill(json={"available": False}))
         page.on("dialog", lambda d: d.accept())  # one-time consent for the browser speech service
         page.goto(f"{hub.origin}/hq#token={hub.token}")
         _ready(page)
@@ -367,5 +369,29 @@ def test_command_centre_runs_a_multi_step_workflow(hub, tmp_path, monkeypatch):
         expect(page.locator("#log")).to_contain_text("workflow · finished")
         assert len([c for c in twf.calls(ag) if "start" in c]) == 5
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not page.errors
+        browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_ASR_TEST") != "1", reason="Needs the local whisper.cpp engine")
+def test_local_microphone_pipeline_with_real_audio(hub):
+    """Chromium feeds a real recording in as the microphone. getUserMedia, recording, VAD,
+    WAV encoding and whisper.cpp are all real; only the physical microphone is replaced."""
+    from pathlib import Path
+    from playwright.sync_api import expect, sync_playwright
+    audio = Path(__file__).parent / "data" / "audio" / "jfk.wav"
+    with sync_playwright() as api:
+        browser = api.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                            f"--use-file-for-fake-audio-capture={audio}", "--autoplay-policy=no-user-gesture-required"])
+        context = browser.new_context(permissions=["microphone"])
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.goto(f"{hub.origin}/hq#token={hub.token}")
+        _ready(page)
+        page.get_by_role("button", name="Push to talk").click()
+        expect(page.locator("#mode")).to_have_text("Listening", timeout=5000)
+        expect(page.locator("#log")).to_contain_text("heard · ", timeout=60000)
+        assert "fellow americans" in page.locator("#log").text_content().lower()
         assert not page.errors
         browser.close()
