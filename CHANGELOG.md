@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-25 — Command Centre from `jarvis (11).html`, shared voice
+
+### Added
+
+- The Command Centre (`/hq`) now follows `jarvis (11).html`: planner with list, week and
+  month views, board view with drag and drop, entry editor (time, priority, link, notes,
+  steps, repeat), quick add with natural dates, search and filters, undo, the 25/5
+  stopwatch and the ask-then-confirm command box. All of it saves to the execution
+  database; nothing operational is kept in the browser.
+- The design's fonts (Manrope, Chakra Petch) are served by the dashboard itself, so the
+  page looks like the reference without contacting a font service.
+- Shared speech output (`voice_tts.py`, [guide](docs/guides/VOICE.md)): optional ElevenLabs
+  "Amelia" voice, local Piper voice (`scripts/setup_local_tts.sh`), browser voice as the
+  offline fallback. Voice settings in the System tab, stored on the server and shared with
+  DO.IT. One speaker at a time across the Command Centre and DO.IT.
+- `POST /v1/voice/speak`, `/v1/voice/settings`, `/v1/voice/stop`; `speech` in `GET /v1/voice/status`.
+
+### Changed
+
+- Speech on/off moved from the browser to the server; an existing "Voice on" choice is
+  carried over once.
+- `POST /v1/hq/state` also returns `spawned` (recurring tasks created by that save).
+- The core shows `Transcribing` while speech is being recognised.
+
+### Not done
+
+- The exact Amelia voice has not been run: it needs a paid ElevenLabs plan and your key.
+- The assistant page (`/`) has no speech output; only `/hq` and DO.IT speak.
+
 ## 2026-12-25 — Final stabilisation
 
 ### Added

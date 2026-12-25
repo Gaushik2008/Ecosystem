@@ -10,3 +10,7 @@ node_modules/
 
 # Local specialist workflow evidence (review before publishing).
 .agency-evidence/
+
+# Design and voice references supplied by the owner: kept locally, not published.
+/jarvis (*).html
+/voice_preview_*.mp3

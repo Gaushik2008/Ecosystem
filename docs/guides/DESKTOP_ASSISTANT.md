@@ -53,3 +53,11 @@ Audit of the older DesktopAssistant branches:
 | `fix/full-sentence-listening` | 1 | Superseded: the current recorder already extends the wait for short utterances |
 | `feat/offline-windows-stt` | 1 | Not taken: Windows-only System.Speech path, replaced by the cross-platform whisper.cpp engine and not testable on this Linux machine |
 | `feature/doit-emo-robot` (PR #2, still open) | 0 | Fully contained in DesktopAssistant `main`; the PR cannot be merged or closed while the repository is archived |
+
+## Shared voice
+
+When the dashboard is running, DO.IT speaks through `POST /v1/voice/speak` as owner `doit`:
+the same voice, volume, rate and mute switch as the Command Centre, and it stops when the
+Command Centre starts speaking (and the reverse). With the dashboard stopped, DO.IT uses its
+own voice as before. This change is committed locally in DesktopAssistant only; that
+repository is archived and private. See [voice](VOICE.md).

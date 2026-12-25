@@ -17,6 +17,14 @@ from run to run; ranges are from repeated runs.
 | Hybrid memory search, warm (median) | 50–80 ms |
 | Local speech recognition, 11 s clip (whisper.cpp base.en, 4 threads) | 1.9–4.4 s |
 | whisper.cpp peak memory | 288 MB |
+| Dashboard idle RAM / CPU after the `jarvis (11)` dashboard and voice work | 33.2 MB / 0.03 % (unchanged) |
+| Local speech output, first call after start (Piper, Cori medium) | 2.5 s |
+| Local speech output, short sentence (request to complete audio) | 1.9 s |
+| Local speech output, 210 characters | 3.3 s |
+| Piper peak memory (its own short-lived process) | 222 MB |
+| Dashboard RAM after speaking | 34.5 MB |
+| `GET /v1/hq` latency while speech is synthesised, median | 5.2 ms |
+| Speech interruption (Escape to silence, browser test limit) | under 0.5 s |
 
 The idle CPU change came from the workflow runner. It polled every second; it now runs
 when an action or finished step wakes it, and otherwise checks every 30 s, or every
@@ -24,5 +32,9 @@ second only while a workflow is active. Memory vectors are cached per content ha
 only new or corrected memories are embedded. Speech runs one process at a time and
 skips silent clips without starting whisper.
 
-Not measured: end-to-end voice response time with a real person speaking, and agent
-execution time (it depends on the external agent).
+Speech figures are single runs from 2026-12-25 with another model loaded in Ollama; expect
+variation. Audio is returned whole, so time to first audio equals the figures above; long
+replies are sent in pieces of about 120 characters, so the first piece sets the wait.
+
+Not measured: browser memory, ElevenLabs latency (no key), end-to-end voice response time
+with a real person speaking, and agent execution time (it depends on the external agent).
