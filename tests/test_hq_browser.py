@@ -280,3 +280,49 @@ def test_recurring_task_reminders_and_briefing(hub):
         expect(page.locator("#ans")).to_contain_text("Pay rent")
         assert not page.errors
         browser.close()
+
+
+VOICE_DOUBLES = """
+window.__spoken = [];
+window.__transcripts = [];
+class FakeRecognition {  // test double for the browser speech API; everything after it is real
+  start() { setTimeout(() => { const t = window.__transcripts.shift();
+    if (t) this.onresult({results: [[{transcript: t}]]}); this.onend(); }, 50); }
+  stop() { this.onend(); } abort() { this.onend(); }
+}
+window.SpeechRecognition = FakeRecognition;
+const realSpeak = speechSynthesis.speak.bind(speechSynthesis);
+speechSynthesis.speak = (u) => { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 10); };
+"""
+
+
+def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import ecosystem, preferences
+    from test_local_api import fake_provider
+    fake_provider(tmp_path, monkeypatch, output="voice task output")
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (pid == "openjarvis", False))
+    preferences.add_project(str(tmp_path), "demo")
+    preferences.use_project("demo")
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/") else route.abort())
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.add_init_script(VOICE_DOUBLES)
+        page.on("dialog", lambda d: d.accept())  # one-time consent for the browser speech service
+        page.goto(f"{hub.origin}/hq#token={hub.token}")
+        _ready(page)
+        _say(page, "unmute")
+        page.evaluate("window.__transcripts.push('run analyse the repository')")
+        page.get_by_role("button", name="Push to talk").click()
+        expect(page.locator("#ans h2")).to_have_text("Approve agent task")
+        page.get_by_role("button", name="Approve and run").click()
+        expect(page.locator("#ans h2")).to_have_text("Agent task · succeeded", timeout=15000)
+        expect(page.locator("#ans")).to_contain_text("voice task output")
+        _eventually(page, lambda: "Task finished." in page.evaluate("window.__spoken"))
+        spoken = page.evaluate("window.__spoken")
+        assert "This needs your approval before anything runs." in spoken
+        assert not page.errors
+        browser.close()
