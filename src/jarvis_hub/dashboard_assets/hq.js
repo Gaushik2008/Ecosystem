@@ -5,7 +5,7 @@ function fit(c){const d=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clie
 function log(m){const p=document.createElement('p'),b=document.createElement('b');b.textContent=new Date().toTimeString().slice(0,8)+' ';p.append(b,m);$('#log').append(p);$('#log').scrollTop=1e6;while($('#log').children.length>40)$('#log').firstChild.remove()}
 let typing,energy=0;
 function say(t){clearInterval(typing);let i=0;$('#say').textContent='';energy=1;typing=setInterval(()=>{$('#say').textContent=t.slice(0,++i);energy=Math.max(energy,.6);if(i>=t.length)clearInterval(typing)},22)}
-const TABS={hq:'Home',dash:'Dashboard',graph:'Graph',planner:'Planner',agent:'Agents',project:'Projects',hack:'Hackathons',intern:'Internships'};
+const TABS={hq:'Home',dash:'Dashboard',graph:'Graph',planner:'Planner',agent:'Agents',project:'Projects',hack:'Hackathons',intern:'Internships',system:'System'};
 const ST={planner:['To do','Done'],agent:['Idea','Building','Testing','Live'],project:['Idea','Building','Paused','Shipped'],hack:['Watching','Registered','Building','Submitted','Finished'],intern:['Wishlist','Applied','Test','Interview','Offer','Closed']};
 const KEY='halcyon-hq-v1';let tab='hq',items=[];
 const uid=()=>Date.now().toString(36)+R().toString(36).slice(2,6);
@@ -58,6 +58,7 @@ if(tab==='graph'&&!G.loaded){G.loaded=true;loadReal()}
 const hq=tab==='hq';$('.app').classList.toggle('wide',!hq);$('.app').dataset.tab=tab;$('.core').hidden=!hq;const bd=$('#board');bd.hidden=hq;if(hq)return;
 if(tab==='dash'){renderDash(bd);return}
 if(tab==='graph'){renderGraph(bd);return}
+if(tab==='system'){renderSystem(bd);return}
 const f=el('form',null,'add'),n=el('input'),d=el('input'),go_=el('button','Add');n.type='text';n.required=true;n.placeholder=tab==='planner'?'New task':'New entry';n.setAttribute('aria-label','Name');d.type='date';d.setAttribute('aria-label','Date');if(tab==='planner')d.value=iso();go_.type='submit';f.append(n,d,go_);
 f.onsubmit=e=>{e.preventDefault();if(n.value.trim()){add(tab,n.value.trim(),d.value);$('#board .add input[type=text]').focus()}};
 bd.replaceChildren(el('h2',TABS[tab]),f);
@@ -395,6 +396,22 @@ const out=String(d.output||d.error||'').split('\n').filter(Boolean).slice(-20).m
 panel('Agent task · '+state,kv('Agent',d.platform||''),kv('Exit code',d.exit_code??'n/a'),...(d.verification?[kv('Verification',d.verification.status||JSON.stringify(d.verification))]:[]),
 ...(d.artifacts&&d.artifacts.length?[kv('Artifacts',d.artifacts.length)]:[]),...(out.length?out:[el('p','No output was returned.')]));
 say(state==='succeeded'?'Task finished.':'Task '+state.replace('_',' ')+'.')}catch(e){say(e.message)}}
+/* System: live agents, providers, automation settings and focus history from the backend */
+async function renderSystem(bd){const at=tab;bd.replaceChildren(el('h2','System'),el('p','Loading live status…'));
+try{const[t,p,r,f]=await Promise.all([api('/tasks'),api('/providers'),api('/hq/reminders'),api('/hq/timer')]);if(tab!==at)return;
+const sec=(title,...n)=>{const d=el('section',null,'sys');d.append(el('h3',title),...n);return d};
+const tasks=[...(t.body.foreground||[]),...(t.body.background||[])].sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,12);
+const trows=tasks.length?tasks.map(x=>{const r_=el('div',null,'row');r_.append(el('span',x.platform+' · '+x.id.slice(0,8)),el('small',x.state+(x.updated_at?' · '+String(x.updated_at).slice(0,16).replace('T',' '):'')));
+if(['running','queued','launching','claimed'].includes(x.state))r_.append(btn('Cancel',async()=>{try{await api('/tasks/'+x.id+'/cancel','POST',{});say('Cancel requested.')}catch(e){say(e.message)}}));return r_}):[el('p','No tasks recorded yet.')];
+const prows=p.body.providers.map(x=>{const r_=el('div',null,'row');r_.append(el('span',x.name),el('small',x.status+(x.selected?' · selected':'')+(x.foreground_supported?'':' · handoff only')));return r_});
+const cfg=r.body,ctl=el('div',null,'xgrid'),field=(label,inp)=>{const l=el('label',label);l.append(inp);return l};
+const on=el('input');on.type='checkbox';on.checked=cfg.enabled;const hl=el('input');hl.type='checkbox';hl.checked=cfg.health;
+const num=(v,min,max)=>{const i=el('input');i.type='number';i.min=min;i.max=max;i.value=v;return i},qs=num(cfg.quiet_start,0,23),qe=num(cfg.quiet_end,0,23),ld=num(cfg.lead_days,0,14);
+const saveCfg=async()=>{try{await api('/hq/reminders','POST',{enabled:on.checked,health:hl.checked,quiet_start:+qs.value,quiet_end:+qe.value,lead_days:+ld.value});say('Automation settings saved.')}catch(e){say(e.message)}};
+[on,hl,qs,qe,ld].forEach(i=>i.onchange=saveCfg);ctl.append(field('Reminders',on),field('Health alerts',hl),field('Quiet from (hour)',qs),field('Quiet until (hour)',qe),field('Remind days ahead',ld));
+const tv=f.body,frows=tv.history.length?tv.history.map(h=>el('p',new Date(h.started_ts*1e3).toLocaleString()+' · '+Math.round(h.focused_seconds/60)+' of '+Math.round(h.planned_seconds/60)+' min'+(h.completed?'':' · stopped'))):[el('p','No focus sessions yet.')];
+bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
+catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
 let timerView=null;

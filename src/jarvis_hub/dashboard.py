@@ -83,8 +83,8 @@ def _read_only_command(text):
         return False
     if not parts or not parts[0].startswith("/"):
         return False
-    action = parts[1].lower() if len(parts) > 1 else ""
-    return action in _READ_ONLY_ACTIONS.get(parts[0][1:].lower(), ())
+    action = parts[1] if len(parts) > 1 else ""  # exact case, as the handlers compare it
+    return action in _READ_ONLY_ACTIONS.get(parts[0][1:], ())
 
 
 def _expect(data, *keys):

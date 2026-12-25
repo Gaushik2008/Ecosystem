@@ -326,3 +326,22 @@ def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypat
         assert "This needs your approval before anything runs." in spoken
         assert not page.errors
         browser.close()
+
+
+def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import hq_reminders
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        page.get_by_role("button", name="System").click()
+        expect(page.locator("#board")).to_contain_text("Providers", timeout=8000)
+        expect(page.locator("#board")).to_contain_text("OpenJarvis")
+        expect(page.locator("#board")).to_contain_text("No tasks recorded yet.")
+        page.get_by_label("Reminders").check()
+        page.get_by_label("Quiet from (hour)").fill("21")
+        page.get_by_label("Quiet from (hour)").press("Tab")
+        _eventually(page, lambda: hq_reminders.settings()["enabled"] and hq_reminders.settings()["quiet_start"] == 21)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not page.errors
+        browser.close()

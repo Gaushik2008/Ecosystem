@@ -386,7 +386,8 @@ def _allow_hq_events(conn: sqlite3.Connection) -> None:
     create = _SCHEMA_SQL[_SCHEMA_SQL.index("CREATE TABLE IF NOT EXISTS runtime_events"):]
     create = create[:create.index(");") + 2].replace("IF NOT EXISTS runtime_events", "runtime_events_v4")
     conn.execute(create)
-    conn.execute("INSERT INTO runtime_events_v4 SELECT * FROM runtime_events")
+    cols = "id, entity_type, entity_id, category, state, detail_json, created_at, created_ts"
+    conn.execute(f"INSERT INTO runtime_events_v4 ({cols}) SELECT {cols} FROM runtime_events")  # by name, not position
     conn.execute("DROP TABLE runtime_events")
     conn.execute("ALTER TABLE runtime_events_v4 RENAME TO runtime_events")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_entity ON runtime_events (entity_type, entity_id, id)")

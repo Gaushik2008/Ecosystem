@@ -1,37 +1,38 @@
-# JARVIS master brief — progress tracker
+# JARVIS implementation — progress tracker
 
-Updated 2026-12-25. Status values: **Verified** (implemented, automated test and
-browser or CLI evidence), **Partial** (some acceptance criteria met; gaps listed),
-**Existing** (already in Ecosystem before this brief; reused, not re-verified end
-to end here), **Not started**. A phase is complete only when every gap is closed.
+Updated 2026-12-25. **Verified** = implemented, with automated evidence against real
+components (test doubles are named where used). **Partial** = gaps listed.
+**Existing** = present before this brief, reused, not re-verified end to end here.
 
-## Branch integration
+## Verification snapshot
 
-| Requirement | Status | Evidence |
-| --- | --- | --- |
-| Every remote branch has 0 commits missing from `main` | Verified | 43/43 remote branches `behind=0` after the PR #49 and PR #43 merges |
-| PR #43 merged with history, not "ours" | Verified | Merge `b1e5119`; superseded parts documented in the commit; missing features ported; `tests/test_memory_library_requirements.py` |
-| 13 local-only `codex/*` branches | Verified | 11 are patch-equivalent to `main` (`git cherry`), 2 superseded; all 16 of their tests exist on `main`. Not merged: every conflict would resolve to `main` with no content change |
-| Backup references kept | Verified | Local tags `backup/pre-integration-20261225/*`; no branch deleted |
+| Check | Result |
+| --- | --- |
+| Python suite (3.10) | 827 passed, 25 skipped (opt-in browser/real-model tests) |
+| Chromium browser tests | 23 passed (`test_hq_browser.py`, `test_dashboard_browser.py`, `test_dashboard_responsive.py`) |
+| Node adapter tests | 12 passed |
+| DesktopAssistant suite | 474 passed, including a live-dashboard integration test |
+| Clean install / upgrade / restart / uninstall | `scripts/clean_install_e2e.py` passes locally; CI job `clean-install` added |
+| Memory benchmark (real `nomic-embed-text`) | hybrid recall@1 0.792, recall@3 0.958, MRR 0.883 vs keyword 0.292 / 0.500 / 0.404 |
+| Independent security review | No critical or high findings; the medium finding (migration copied columns by position) is fixed |
+| Remote branches | All Ecosystem remote branches have 0 commits missing from `main` |
 
 ## Phases
 
-| # | Phase | Status | Evidence | Remaining gaps |
-| --- | --- | --- | --- | --- |
-| 1 | Repository audit | Partial | Branch/PR audit above; `docs/ARCHITECTURE.md`, `docs/architecture/*` | No fresh TODO/FIXME sweep or simulated-feature audit across all modules in this pass |
-| 2 | JARVIS dashboard integration | Verified | `/hq` is `jarvis (9).html` (JS identical, CSS superset). Schema 4 store, `/v1/hq*` APIs, one-time localStorage import, live SSE sync, server focus timer, measured vitals, event-driven core, details panels, deadline radar from persisted dates. `tests/test_hq.py`, `tests/test_hq_browser.py` (11 Chromium tests incl. 6 viewports) | Core states "Planning"/"Awaiting approval" depend on task events that carry those states; approvals are not yet runtime events |
-| 3 | Unified architecture | Existing | One server (`dashboard.py`) serves assistant, Command Centre, DO.IT companion API and SSE; one execution DB | DO.IT and voice do not yet share one event interface with `/hq` |
-| 4 | Agent orchestration | Existing | `planner.py`, `workflow.py`, `multi_agent.py`, `scheduler.py`, approvals and verification gates with tests | Not invoked from the Command Centre; natural-language requests there only reach read-only commands |
-| 5 | Provider infrastructure | Existing | `providers.py`, `router.py`, `nebius.py`, `nim.py`, `local_ai.py`, operating profiles, usage ledger | No new work in this pass |
-| 6 | Memory and knowledge graph | Partial | Unified memory (P4), PR #43 requirements tests, `/hq` graph links saved memories and registered repositories to tracker items | No semantic (embedding) retrieval; graph links are name-based |
-| 7 | Voice, DO.IT and EMO | Partial | `/hq` opt-in voice: local speech output, push-to-talk, half-duplex, mute/stop, Listening/Speaking core states (browser-tested controls) | DO.IT and EMO live in the separate DesktopAssistant repository and were not changed or verified; no wake word |
-| 8 | Computer interaction and tools | Existing | `computer_use/*` broker with policy, approvals and audit records | No new work in this pass |
-| 9 | Productivity | Verified | Projects, hackathons, internships, planner, focus timer with history, deadline radar, natural-language commands (`tests/test_hq_browser.py`) | Recurring tasks are not implemented |
-| 10 | Automation, security, reliability | Partial | Versioned writes (409), validated inputs, read-only command allowlist, loopback-only server, schema migration preserving event ids, `secscan` run with no new findings | No recurring/event-triggered workflow engine in `/hq` |
-| 11 | CLI and installation | Partial | `jarvis` launcher verbs `dashboard`, `tasks`, `models`, `logs`, `eco <cmd>` with an executed routing test; OpenJarvis verbs untouched | `jarvis status/stop/agents/memory/doctor/config` stay OpenJarvis commands by design (`jarvis eco …` covers Ecosystem); clean-machine install not re-verified |
-| 12 | Testing and documentation | Partial | 812 Python + 12 Node tests pass locally on 3.10, 817 on 3.11; 18 browser tests pass; README and `DASHBOARD_API.md` updated | Remote CI for the newest commits pending at time of writing; screenshots not refreshed |
+| # | Phase | Status | Source | Evidence | Limitations / blockers |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Audit and preservation | Verified | — | Branch audit; backups `backup/pre-integration-20261225/*`, DesktopAssistant `backup/pre-sync-20261225-main` | DesktopAssistant branches `claude/privacy-local-voice`, `feat/offline-windows-stt`, `fix/full-sentence-listening`, `claude/jarvis-consent-alignment` each hold one older commit that conflicts with the rewritten main line; not reconciled (the privacy-panel UI from the first may be missing) |
+| 2 | DO.IT and EMO | Partial | DesktopAssistant `electron/integrations/ecosystem/globalEvents.js`, `src/web/app.js`, `src/web/emo.js` | EMO moods follow every Ecosystem task over `/v1/events` (working, approval, success, error, reconnecting, offline) without duplicate speech; fake-SSE and live-dashboard tests | Overlay, drag, resize, mute and the 20-state EMO machine predate this pass (existing); Electron UI not exercised in a real desktop session here |
+| 3 | Command Centre orchestration | Verified | `hq.js` (`orchestrate`), `local_api.py` | "run …", "analyse this project" create auto-routed approvals; exact scope shown; approve → real dispatch → result, cancel; deny runs nothing (Chromium test with a real executable) | Multi-step parallel workflows exist in `workflow.py`/`multi_agent.py` but are not started from the Command Centre |
+| 4 | Intelligent memory | Verified | `memory_semantic.py`, `memory.py`, `scripts/benchmark_memory.py` | Hybrid ranking, cache invalidation on correction, pruning on delete, offline fallback; benchmark above | No cross-device sync added; the newer-vs-older conflict query is still ranked second |
+| 5 | Proactive intelligence | Verified | `hq_reminders.py` | Recurring tasks survive restart (clean-install check), opt-in reminders with quiet hours and duplicate suppression, health alerts, briefing | Reminders inform only; no scheduled agent workflows |
+| 6 | Voice | Partial | `hq.js` voice block | Voice → intent → approval → real execution → spoken result (Chromium, with a stand-in for the browser speech API) | No local speech recognition or wake word in the Command Centre (DO.IT has its own); a real microphone was not tested |
+| 7 | Provider intelligence | Existing | `providers.py`, `router.py`, `nebius.py`, `usage.py` | Existing tests | No changes in this pass |
+| 8 | Dashboard completion | Verified | `hq.js`, `hq.css` | System tab (live tasks with cancel, providers, automation settings, focus history); every panel reads backend data; six viewports | Provider latency is not charted |
+| 9 | Security and privacy | Verified | review notes above | Auth on every new route, read-only command allowlist, no `innerHTML`, parameterized SQL, bounded inputs, versioned writes | Low findings left: session token in `sessionStorage` (mitigated by CSP), activity events return their `detail` |
+| 10 | Installation | Verified | `scripts/clean_install_e2e.py` | Upgrade from schema 3 preserves memory; restart recovery; launcher; uninstall keeps data; SIGTERM removes stale discovery | Docker could not be used (no socket permission); the check uses a fresh venv and empty HOME instead |
+| 11 | Testing | Verified | `tests/` | Counts above | macOS CI jobs were cancelled while waiting for a runner, with no steps run |
+| 12 | Release readiness | Partial | this file, `MEMORY_BENCHMARK.md`, `DASHBOARD_API.md` | — | Architecture diagrams, user guide and hackathon materials not refreshed in this pass |
 
-## Not claimed
-
-No wake-word assistant, autonomous computer control from the Command Centre, DO.IT
-voice integration, or semantic memory search is claimed by this tracker.
+Not claimed: wake-word activation, local speech recognition in the Command Centre,
+cross-device memory sync, or a 10/10 rating.
