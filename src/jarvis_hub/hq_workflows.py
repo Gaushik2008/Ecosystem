@@ -198,6 +198,8 @@ class Runner:
         while not self.closed.is_set():
             self.wake.wait(1.0)
             self.wake.clear()
+            if self.closed.is_set():
+                return  # never schedule after shutdown
             try:
                 for wf in self.list():
                     if wf["state"] in ("running", "awaiting_approval"):
