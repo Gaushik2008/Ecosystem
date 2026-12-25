@@ -63,3 +63,15 @@ jobs:
       - run: python -m pytest -q tests/test_dashboard_browser.py tests/test_dashboard_responsive.py
         env:
           ECOSYSTEM_BROWSER_TEST: '1'
+
+  clean-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install setuptools wheel
+      - run: python scripts/clean_install_e2e.py

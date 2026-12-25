@@ -13,6 +13,7 @@ import hmac
 import json
 import re
 import secrets
+import signal
 import socket
 import threading
 import time
@@ -984,10 +985,16 @@ def command(args: argparse.Namespace):
         print("Jarvis dashboard and local API — open this private URL in your browser:", flush=True)
         print(f"{server.origin}/#token={server.token}", flush=True)
         print("Keep the URL private. Ctrl+C stops the service and clears its sessions.", flush=True)
+        def _terminate(*_):
+            raise KeyboardInterrupt  # SIGTERM stops like Ctrl+C, so discovery is removed
+        previous = signal.signal(signal.SIGTERM, _terminate) if hasattr(signal, "SIGTERM") else None
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            if previous is not None:
+                signal.signal(signal.SIGTERM, previous)
     try:
         _remove_discovery(discovery, server)
     except (OSError, ValueError):

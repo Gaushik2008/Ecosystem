@@ -546,3 +546,18 @@ def test_memory_extraction_rejects_coerced_consent(hub):
         "text": "I prefer dark roast coffee.", "scope": "global", "project": None,
         "opt_in": "false", "persist": True})[0] == 400
     assert memory.count_memories() == 0
+
+
+def test_sigterm_removes_discovery(tmp_path):
+    import os, signal, subprocess, sys, time
+    env = {**os.environ, "JARVIS_HUB_HOME": str(tmp_path), "PYTHONPATH": os.path.dirname(os.path.dirname(dashboard_chat.__file__))}
+    proc = subprocess.Popen([sys.executable, "-m", "jarvis_hub", "dashboard", "--port", "0"], env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    discovery = tmp_path / "dashboard.json"
+    deadline = time.monotonic() + 15
+    while not discovery.exists():
+        assert time.monotonic() < deadline and proc.poll() is None
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    assert proc.wait(10) == 0
+    assert not discovery.exists()
