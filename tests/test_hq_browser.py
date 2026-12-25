@@ -1,5 +1,6 @@
 """Opt-in real Chromium checks for the JARVIS Command Centre (/hq) against the real loopback API."""
 import os
+import re
 import uuid
 
 import pytest
@@ -189,4 +190,21 @@ def test_natural_language_and_voice_controls(hub):
         _say(page, "mute")
         expect(page.get_by_role("button", name="Voice off")).to_be_visible()
         assert len(sent) == 2 and not page.errors
+        browser.close()
+
+
+def test_knowledge_graph_links_real_memories_and_repositories(hub, tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import memory, preferences
+    preferences.add_project(str(tmp_path), "BriefReady")
+    hq_store.save_state([{"id": "p1", "k": "project", "t": "BriefReady", "d": "", "st": 1}], None, 0)
+    memory.save_memory("BriefReady ships summaries to the team every Friday.")
+    memory.save_memory("Unrelated preference for dark editors.")
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        page.get_by_role("button", name="Graph").click()
+        # me + 5 areas + 1 item, then repository, memory hub and two memories
+        expect(page.locator("#kg")).to_have_attribute("aria-label", re.compile(r"with 11 nodes"), timeout=8000)
+        assert not page.errors
         browser.close()

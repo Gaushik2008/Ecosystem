@@ -54,6 +54,7 @@ if(i.k==='planner'){const c=check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),
 r.append(name,info,date,sel,del);if(DETAILS[i.k])r.append(details(i));return r}
 function render(){vitals();
 $('#nav').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const q=items.filter(i=>!closed(i)&&(k==='planner'?i.d&&days(i.d)<=0:i.k===k)).length,b=btn(v,()=>go(k));if(q)b.append(el('em',q));b.setAttribute('aria-current',k===tab);return b}));
+if(tab==='graph'&&!G.loaded){G.loaded=true;loadReal()}
 const hq=tab==='hq';$('.app').classList.toggle('wide',!hq);$('.app').dataset.tab=tab;$('.core').hidden=!hq;const bd=$('#board');bd.hidden=hq;if(hq)return;
 if(tab==='dash'){renderDash(bd);return}
 if(tab==='graph'){renderGraph(bd);return}
@@ -115,9 +116,10 @@ card('2027 GOAL','',field(D.goal,'The one thing for 2027',v=>{D.goal=v;dsave()})
 card('THE WEEK','full',week),card('CONSISTENCY · 16 WEEKS','full',heat));
 bd.replaceChildren(g);bd.scrollTop=top}
 let confirmDel=-1;
-const G={src:'work',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0};
+const G={src:'work',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0,real:{memories:[],projects:[]}};
 const PAL=['#6f9fd8','#8b93c9','#6db0b4','#b9a37a','#b58a9c','#8fa98a','#9aa7b8','#c2906f'];
-function workGraph(){const nodes=[{id:'me',label:'Gaushik',r:13,c:'#fff',info:'You'}],links=[],tags={};
+function workGraph(){return linkReal(baseGraph())}
+function baseGraph(){const nodes=[{id:'me',label:'Gaushik',r:13,c:'#fff',info:'You'}],links=[],tags={};
 Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name],n)=>{const a=items.filter(i=>i.k===k),done=a.filter(closed).length;nodes.push({id:k,label:name,r:9,c:PAL[n],info:`${done} of ${a.length} complete`});links.push(['me',k,'area']);
 a.forEach(i=>{const p=i.st/(ST[k].length-1);nodes.push({id:i.id,label:i.t,r:6,c:PAL[n],p,info:ST[k][i.st]+(i.d?' · '+when(i.d):''),late:i.d&&!closed(i)&&days(i.d)<0});links.push([k,i.id,'contains']);
 (i.t.match(/#[\w-]+/g)||[]).forEach(t=>{const id=t.toLowerCase();if(!tags[id]){tags[id]=1;nodes.push({id,label:t,r:5,c:'#8fa6c8',info:'Tag'})}links.push([i.id,id,'tagged'])})})});
@@ -139,6 +141,17 @@ const deg=new Map(),end=v=>String(v&&typeof v==='object'?v.id:v);es.forEach(e=>[
 const keep=raw.slice().sort((a,b)=>(deg.get(String(b.id))||0)-(deg.get(String(a.id))||0)).slice(0,1200),ids=new Set(keep.map(n=>String(n.id)));
 return{total:raw.length,nodes:keep.map(n=>{const d=deg.get(String(n.id))||0,cm=Number.isInteger(n.community)?n.community:0;return{id:String(n.id),label:String(n.label||n.id),r:Math.min(11,2.5+Math.sqrt(d)),c:PAL[Math.abs(cm)%PAL.length],info:[n.community_name||'Community '+cm,n.source_file,d+' links'].filter(Boolean).join(' · ')}}),
 links:es.map(e=>[end(e.source),end(e.target),String(e.relation||'')]).filter(e=>ids.has(e[0])&&ids.has(e[1]))}}
+/* saved memories and registered repositories, linked to tracker items by name */
+function linkReal(g){const ids=new Set(g.nodes.map(n=>n.id)),add=n=>{if(!ids.has(n.id)){ids.add(n.id);g.nodes.push(n)}},low=s=>s.toLowerCase();
+const named=items.filter(i=>i.t.length>=3);
+G.real.projects.forEach(p=>{const id='repo:'+p.name;add({id,label:p.name,r:6,c:'#d6c38a',info:'Registered repository · '+p.path+(p.exists?'':' (missing)')});g.links.push(['me',id,'repository']);
+named.filter(i=>low(i.t)===low(p.name)||(i.x?.repo&&low(i.x.repo).includes(low(p.name)))).forEach(i=>g.links.push([i.id,id,'repository']))});
+if(G.real.memories.length){add({id:'memory',label:'Memory',r:9,c:'#c9a0dc',info:G.real.memories.length+' saved memories'});g.links.push(['me','memory','area'])}
+G.real.memories.forEach(m=>{const id='mem:'+m.memory_id,text=low(m.content);add({id,label:m.content.length>48?m.content.slice(0,47)+'…':m.content,r:4,c:'#c9a0dc',info:m.category+' · '+(m.project?'project '+m.project:'global')});
+let linked=false;if(m.project&&ids.has('repo:'+m.project)){g.links.push([id,'repo:'+m.project,'about']);linked=true}
+named.forEach(i=>{if(text.includes(low(i.t))){g.links.push([id,i.id,'mentions']);linked=true}});if(!linked)g.links.push(['memory',id,'contains'])});return g}
+async function loadReal(){if(!TOKEN)return;try{const[m,p]=await Promise.all([api('/memory/search?limit=100&q='),api('/projects')]);
+G.real={memories:m.body.entries||[],projects:p.body.projects||[]};if(tab==='graph'&&G.src==='work')render()}catch{}}
 function renderGraph(bd){const data=G.src==='ext'&&G.ext?G.ext:G.src==='sample'?sampleGraph():workGraph(),run=++G.run;
 const map=new Map(data.nodes.map((n,i)=>{const key=G.src+n.id;let p=G.pos.get(key);if(!p){const a=i*2.39996,r=14*Math.sqrt(i);const h=1-2*(i+.5)/data.nodes.length,q=Math.sqrt(1-h*h),R0=30*Math.cbrt(data.nodes.length);p={x:-h*R0*2.6,y:Math.cos(a)*q*R0*.6,z:Math.sin(a)*q*R0*.6,vx:0,vy:0,vz:0};G.pos.set(key,p)}return[n.id,Object.assign(n,{s:p,nb:[]})]}));
 const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([B,rel]);B.nb.push([A,rel]);return[A,B]}),N=data.nodes;
