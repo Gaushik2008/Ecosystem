@@ -207,6 +207,14 @@ unverified rather than receiving a fabricated pass.
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
 avatar/voice IPC wiring, real desktop/browser environment and live provider inference are not verified in this slice.
+![JARVIS Command Centre](docs/screenshots/hq-home-1440.png)
+
+The Command Centre can also plan and run **multi-step workflows** with per-step approvals
+([guide](docs/guides/WORKFLOWS.md)), listen through **local speech recognition**
+([voice](docs/guides/VOICE.md)), drive DO.IT's EMO robot ([DO.IT](docs/guides/DESKTOP_ASSISTANT.md)),
+and search memory semantically ([benchmark](docs/engineering/MEMORY_BENCHMARK.md)).
+Status per requirement: [JARVIS_PROGRESS.md](docs/engineering/JARVIS_PROGRESS.md).
+
 The **JARVIS Command Centre** (`/hq`, linked from the dashboard) keeps projects,
 hackathons, internships, planner tasks, the personal dashboard and the focus timer
 in the local database, imports any older browser-only data once, updates every open

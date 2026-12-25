@@ -195,17 +195,20 @@ class Runner:
 
     # scheduling -----------------------------------------------------------------
     def _loop(self) -> None:
+        idle_wait = 1.0
         while not self.closed.is_set():
-            self.wake.wait(1.0)
+            # Event-driven: actions and finished steps call wake.set(); the timeout is only a safety net.
+            self.wake.wait(idle_wait)
             self.wake.clear()
             if self.closed.is_set():
                 return  # never schedule after shutdown
             try:
-                for wf in self.list():
-                    if wf["state"] in ("running", "awaiting_approval"):
-                        self._schedule(wf["id"])
+                active = [wf for wf in self.list() if wf["state"] in ("running", "awaiting_approval")]
+                for wf in active:
+                    self._schedule(wf["id"])
+                idle_wait = 1.0 if active else 30.0
             except Exception:  # noqa: BLE001 - a failed pass is retried on the next wake
-                pass
+                idle_wait = 1.0
 
     def _schedule(self, wid: str) -> None:
         with self.lock:
@@ -279,7 +282,10 @@ class Runner:
                 state = "cancelled" if detail["state"] == "cancelled" else "failed"
         except Exception as exc:  # noqa: BLE001 - every failure is recorded on the step
             note = str(exc)[:300]
-        self._update_step(wid, planned["id"], state=state, note=note, output=output, task_id=task_id)
+        try:
+            self._update_step(wid, planned["id"], state=state, note=note, output=output, task_id=task_id)
+        except Exception:  # noqa: BLE001 - storage gone (shutdown); recovery marks the step interrupted
+            return
         self.wake.set()
 
     def _update_step(self, wid, step_id, **fields):

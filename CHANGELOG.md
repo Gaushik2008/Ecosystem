@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-25 — JARVIS Command Centre completion
+
+### Added
+
+- Command Centre (`/hq`, from `jarvis (9).html`) backed by the execution database
+  (schema 4): tracker, personal dashboard, focus timer with history, live updates over
+  `/v1/events`, measured vitals, event-driven core states, a System tab, detail fields
+  for hackathons and internships, and a knowledge graph linked to memories and repositories.
+- Agent execution through the existing approval gate, and multi-step workflows
+  (`hq_workflows`): per-step scopes, plan and step approvals, pause, resume, cancel,
+  retry, crash recovery, verified results.
+- Recurring tasks, opt-in reminders with quiet hours, health alerts and a daily briefing.
+- Hybrid semantic memory with local embeddings, temporal intent, explicit supersession,
+  and a dev/held-out benchmark (held-out recall@1 0.909, recall@3 1.0, MRR 0.944).
+- Local speech recognition with whisper.cpp (shared with DO.IT): push-to-talk, voice
+  activity detection, microphone selection, an optional wake word, and the browser
+  recogniser as a consented fallback.
+- `jarvis` launcher verbs `tasks`, `models`, `logs` and `eco <cmd>`.
+- `scripts/clean_install_e2e.py` (also a CI job), `scripts/perf_measure.py`, and the
+  memory benchmarks.
+
+### Fixed
+
+- The dashboard removes its discovery file on SIGTERM.
+- The workflow runner no longer polls every second when idle (idle CPU 0.2 % → ~0 %).
+- The schema-4 migration copies event columns by name.
+- The command-bar allowlist compares subcommands case-exactly.
+
 ## 2026-12-23 — Hackathon readiness pass
 
 ### Added

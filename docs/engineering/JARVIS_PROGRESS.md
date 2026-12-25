@@ -1,38 +1,37 @@
 # JARVIS implementation — progress tracker
 
-Updated 2026-12-25. **Verified** = implemented, with automated evidence against real
-components (test doubles are named where used). **Partial** = gaps listed.
-**Existing** = present before this brief, reused, not re-verified end to end here.
+Updated 2026-12-25 (final completion sprint). **Verified** = implemented and exercised
+against real components; test doubles are named where used. **Partial** = gaps listed.
 
 ## Verification snapshot
 
 | Check | Result |
 | --- | --- |
-| Python suite (3.10) | 827 passed, 25 skipped (opt-in browser/real-model tests) |
-| Chromium browser tests | 23 passed (`test_hq_browser.py`, `test_dashboard_browser.py`, `test_dashboard_responsive.py`) |
+| Ecosystem Python suite (3.10) | 844 passed, 31 skipped (opt-in browser, real-model and real-speech tests) |
+| Opt-in real tests | Chromium 18 + speech 6 + memory benchmarks: all pass with `ECOSYSTEM_BROWSER_TEST=1 ECOSYSTEM_ASR_TEST=1 ECOSYSTEM_EMBED_TEST=1` |
 | Node adapter tests | 12 passed |
-| DesktopAssistant suite | 474 passed, including a live-dashboard integration test |
-| Clean install / upgrade / restart / uninstall | `scripts/clean_install_e2e.py` passes locally; CI job `clean-install` added |
-| Memory benchmark (real `nomic-embed-text`) | hybrid recall@1 0.792, recall@3 0.958, MRR 0.883 vs keyword 0.292 / 0.500 / 0.404 |
-| Independent security review | No critical or high findings; the medium finding (migration copied columns by position) is fixed |
-| Remote branches | All Ecosystem remote branches have 0 commits missing from `main` |
+| DesktopAssistant suite | 475 passed |
+| DO.IT on the real desktop session | `scripts/e2e-electron-ecosystem.cjs` passes (see phase 3) |
+| Clean install / upgrade / restart / uninstall | `scripts/clean_install_e2e.py` passes locally and in CI (`clean-install` job) |
+| Memory benchmark v2, held-out | recall@1 0.909, recall@3 1.000, MRR 0.944, abstention 7/7, 0 leaks |
+| Independent security review | no critical or high findings; the medium finding is fixed (see phase 8) |
 
-## Phases
+## Requirements
 
-| # | Phase | Status | Source | Evidence | Limitations / blockers |
+| # | Requirement | Status | Source | Evidence | Limits / blockers |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Audit and preservation | Verified | — | Branch audit; backups `backup/pre-integration-20261225/*`, DesktopAssistant `backup/pre-sync-20261225-main` | DesktopAssistant branches `claude/privacy-local-voice`, `feat/offline-windows-stt`, `fix/full-sentence-listening`, `claude/jarvis-consent-alignment` each hold one older commit that conflicts with the rewritten main line; not reconciled (the privacy-panel UI from the first may be missing) |
-| 2 | DO.IT and EMO | Partial | DesktopAssistant `electron/integrations/ecosystem/globalEvents.js`, `src/web/app.js`, `src/web/emo.js` | EMO moods follow every Ecosystem task over `/v1/events` (working, approval, success, error, reconnecting, offline) without duplicate speech; fake-SSE and live-dashboard tests | Overlay, drag, resize, mute and the 20-state EMO machine predate this pass (existing); Electron UI not exercised in a real desktop session here |
-| 3 | Command Centre orchestration | Verified | `hq.js` (`orchestrate`), `local_api.py` | "run …", "analyse this project" create auto-routed approvals; exact scope shown; approve → real dispatch → result, cancel; deny runs nothing (Chromium test with a real executable) | Multi-step parallel workflows exist in `workflow.py`/`multi_agent.py` but are not started from the Command Centre |
-| 4 | Intelligent memory | Verified | `memory_semantic.py`, `memory.py`, `scripts/benchmark_memory.py` | Hybrid ranking, cache invalidation on correction, pruning on delete, offline fallback; benchmark above | No cross-device sync added; the newer-vs-older conflict query is still ranked second |
-| 5 | Proactive intelligence | Verified | `hq_reminders.py` | Recurring tasks survive restart (clean-install check), opt-in reminders with quiet hours and duplicate suppression, health alerts, briefing | Reminders inform only; no scheduled agent workflows |
-| 6 | Voice | Partial | `hq.js` voice block | Voice → intent → approval → real execution → spoken result (Chromium, with a stand-in for the browser speech API) | No local speech recognition or wake word in the Command Centre (DO.IT has its own); a real microphone was not tested |
-| 7 | Provider intelligence | Existing | `providers.py`, `router.py`, `nebius.py`, `usage.py` | Existing tests | No changes in this pass |
-| 8 | Dashboard completion | Verified | `hq.js`, `hq.css` | System tab (live tasks with cancel, providers, automation settings, focus history); every panel reads backend data; six viewports | Provider latency is not charted |
-| 9 | Security and privacy | Verified | review notes above | Auth on every new route, read-only command allowlist, no `innerHTML`, parameterized SQL, bounded inputs, versioned writes | Low findings left: session token in `sessionStorage` (mitigated by CSP), activity events return their `detail` |
-| 10 | Installation | Verified | `scripts/clean_install_e2e.py` | Upgrade from schema 3 preserves memory; restart recovery; launcher; uninstall keeps data; SIGTERM removes stale discovery | Docker could not be used (no socket permission); the check uses a fresh venv and empty HOME instead |
-| 11 | Testing | Verified | `tests/` | Counts above | macOS CI jobs were cancelled while waiting for a runner, with no steps run |
-| 12 | Release readiness | Partial | this file, `MEMORY_BENCHMARK.md`, `DASHBOARD_API.md` | — | Architecture diagrams, user guide and hackathon materials not refreshed in this pass |
+| 1 | Multi-step workflows | Verified | `hq_workflows.py`, `hq.js` | `tests/test_hq_workflows.py` with real dispatched processes: dependency order, write-step checkpoints, failure blocking, retry, pause/resume, cancel, crash recovery, tampered scope refused, HTTP; Chromium end-to-end | Steps in one project run sequentially (workspace lock); the planner has offline templates of up to 5 steps |
+| 2 | Native voice | Partial | `voice_local.py`, `hq.js` | Real whisper.cpp on a real recording; Chromium feeding that recording as the microphone through getUserMedia, VAD, WAV encoding and transcription; silence handling | No test with a physical microphone and a person speaking; wake word untested with live speech; no Piper (browser speech synthesis is used) |
+| 3 | DO.IT and EMO | Verified, not published | DesktopAssistant `globalEvents.js`, `scripts/e2e-electron-ecosystem.cjs` | Real Electron app and real dashboard on the desktop session: launch, EMO working/success/reconnecting/offline/error, dashboard restart with a new token, window move/size, clean close | **DesktopAssistant was archived on GitHub (read-only) at 06:04 UTC on 2026-12-25**; 2 verified commits remain local. No mouse drag test on the overlay; no window screenshot on this compositor |
+| 4 | Memory accuracy | Verified | `memory_semantic.py`, `memory.py` | Benchmark above; temporal intent and supersession tests | Chat recall uses a precision-first 0.5 threshold (see MEMORY_BENCHMARK.md) |
+| 5 | DesktopAssistant branches | Blocked | — | Four older branches each hold one commit that conflicts with the rewritten main line; PR #2 is open | Repository archived; reconciling needs it unarchived |
+| 6 | Dashboard | Verified | `hq.js`, `hq.css` | Every panel reads backend data; close-button overlap bug fixed; 6 viewports; reduced-motion handling inherited from the design | Not re-audited for keyboard-only navigation of the canvas graph |
+| 7 | Nebius | Not verified live | `nebius.py` | Offline contract tests only | No Nebius API key is configured on this machine; live use needs your credentials and would spend credits |
+| 8 | Security | Verified | review notes | Independent review: no critical or high findings; migration columns by name; allowlist case-exact; voice audio stays local; workflow approvals never cover write steps | Low findings accepted: token in sessionStorage (CSP mitigates), activity `detail` returned to authenticated clients |
+| 9 | Performance | Verified | `scripts/perf_measure.py`, `PERFORMANCE.md` | Idle CPU 0.2 % → 0.0–0.03 %, 33 MB RSS, warm semantic search 50–80 ms, 11 s of speech in 1.9–4.4 s | Measured with another local model loaded; end-to-end voice latency with a person not measured |
+| 10 | Installation | Verified | `scripts/clean_install_e2e.py` | Upgrade from schema 3 preserves memory; restart recovery; launcher keeps OpenJarvis verbs; uninstall keeps data | Docker unusable (no socket permission; not changed). macOS CI jobs were cancelled while waiting for a runner, so macOS is not verified |
+| 11 | Documentation | Verified | `CHANGELOG.md`, `docs/guides/*`, `MEMORY_BENCHMARK.md`, `PERFORMANCE.md`, screenshots in `docs/screenshots/` | — | README architecture diagram not redrawn |
+| 12 | Testing | Verified | `tests/` | Counts above | — |
 
-Not claimed: wake-word activation, local speech recognition in the Command Centre,
-cross-device memory sync, or a 10/10 rating.
+Not claimed: physical-microphone verification, live Nebius inference, published
+DesktopAssistant changes, macOS support, or a 10/10 rating.
