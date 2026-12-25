@@ -248,3 +248,35 @@ def test_command_centre_reports_when_no_agent_is_available(hub):
         expect(page.locator("#ans h2")).to_have_text("Agent task not started")
         expect(page.locator("#ans")).to_contain_text("No eligible foreground provider")
         browser.close()
+
+
+def test_recurring_task_reminders_and_briefing(hub):
+    from datetime import date
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import hq_reminders
+    today = date.today().isoformat()
+    hq_store.save_state([{"id": "gym", "k": "planner", "t": "Gym session", "d": today, "st": 0}], None, 0)
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        page.get_by_role("button", name="Planner").click()
+        page.locator("#board details summary").first.click()
+        page.get_by_label("Repeat").select_option("daily")
+        _eventually(page, lambda: hq_store.get_state()["items"][0].get("x") == {"repeat": "daily"})
+        page.get_by_role("button", name="Mark Gym session done").click()
+        _eventually(page, lambda: len(hq_store.get_state()["items"]) == 2)
+        expect(page.locator("#board")).to_contain_text("Gym session", timeout=8000)
+        _say(page, "quiet hours 3 to 4")
+        _say(page, "reminders on")
+        expect(page.locator("#say")).to_contain_text("Reminders on", timeout=8000)
+        hq_store.save_state(hq_store.get_state()["items"] + [{"id": "r1", "k": "planner", "t": "Pay rent", "d": today, "st": 0}],
+                            None, hq_store.get_state()["version"])
+        page.wait_for_timeout(300)
+        hq_reminders.update_settings({"health": False, "quiet_start": 3, "quiet_end": 3})
+        assert any("Pay rent" in t for t in hq_reminders.tick())
+        expect(page.locator("#log")).to_contain_text("reminder · Task “Pay rent” is due today", timeout=8000)
+        _say(page, "briefing")
+        expect(page.locator("#ans h2")).to_have_text("Briefing")
+        expect(page.locator("#ans")).to_contain_text("Pay rent")
+        assert not page.errors
+        browser.close()

@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_store, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -158,6 +158,8 @@ class DashboardServer(ThreadingHTTPServer):
         self.closed = threading.Event()
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         super().__init__(("127.0.0.1", port), Handler)
+        threading.Thread(target=hq_reminders.loop, args=(self.closed,), daemon=True,
+                         name="hq-reminders").start()
         self.authority = f"127.0.0.1:{self.server_port}"
         self.origin = f"http://{self.authority}"
 
@@ -367,6 +369,10 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, hq_store.activity()
             if path == "/v1/hq/vitals":
                 return 200, hq_store.vitals()
+            if path == "/v1/hq/reminders":
+                return 200, hq_reminders.settings()
+            if path == "/v1/hq/briefing":
+                return 200, hq_reminders.briefing()
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
@@ -571,6 +577,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise SessionError(400, "Unexpected or missing JSON fields.")
                 try:
                     return 200, hq_store.timer_action(data["action"], data.get("minutes"))
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/reminders":
+                try:
+                    return 200, hq_reminders.update_settings(self._body())
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
             if path == "/v1/hq/command":

@@ -28,12 +28,12 @@ const closed=i=>(i.k==='planner'&&i.st===1)||(i.k==='agent'&&i.st===3)||(i.k==='
 const DATED={hack:[['submission','submission']],intern:[['interview','interview'],['followup','follow-up']]};
 const upcoming=()=>items.flatMap(i=>[i,...(DATED[i.k]||[]).filter(([f])=>i.x?.[f]).map(([f,n])=>({...i,t:i.t+' · '+n,d:i.x[f]}))]).filter(i=>i.d&&!closed(i)).sort((a,b)=>a.d.localeCompare(b.d));
 /* per-kind details persisted with the item (server validates the same keys) */
-const DETAILS={project:[['repo','Repository','url'],['progress','Progress / milestones'],['note','Notes']],agent:[['repo','Repository','url'],['note','Notes']],
+const DETAILS={planner:[['repeat','Repeat','select'],['note','Notes']],project:[['repo','Repository','url'],['progress','Progress / milestones'],['note','Notes']],agent:[['repo','Repository','url'],['note','Notes']],
 hack:[['link','Link','url'],['team','Team'],['round','Round'],['submission','Submission due','date'],['result','Result'],['note','Notes']],
 intern:[['company','Company'],['role','Role'],['link','Application link','url'],['applied','Applied on','date'],['interview','Interview','date'],['followup','Follow up','date'],['note','Notes']]};
 const openDetails=new Set();
 function details(i){const box=el('details'),sum=el('summary','Details');box.open=openDetails.has(i.id);box.ontoggle=()=>box.open?openDetails.add(i.id):openDetails.delete(i.id);box.append(sum);const g=el('div',null,'xgrid');
-for(const[f,label,type]of DETAILS[i.k]){const l=el('label',label),inp=el('input');inp.type=type||'text';inp.maxLength=1000;inp.value=i.x?.[f]||'';if(type==='date')inp.style.colorScheme='dark';
+for(const[f,label,type]of DETAILS[i.k]){const l=el('label',label),inp=el(type==='select'?'select':'input');if(type==='select')['','daily','weekdays','weekly','monthly'].forEach(o=>inp.add(new Option(o||'Never',o)));else inp.type=type||'text';if(type!=='select')inp.maxLength=1000;inp.value=i.x?.[f]||'';if(type==='date')inp.style.colorScheme='dark';
 inp.onchange=()=>{i.x={...(i.x||{}),[f]:inp.value.trim()};if(!i.x[f])delete i.x[f];if(!Object.keys(i.x).length)delete i.x;save();vitals()};l.append(inp);g.append(l)}
 box.append(g);return box}
 const when=d=>{const n=days(d);return n<0?`${-n}d late`:n===0?'today':n===1?'tomorrow':`in ${n}d`};
@@ -349,6 +349,10 @@ if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`O
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
 if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)){log('> '+raw.trim());return voice.stop()}
 if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
+if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const on=q.endsWith('on');if(on&&window.Notification&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
+return api('/hq/reminders','POST',{enabled:on}).then(r=>say(on?`Reminders on. Quiet from ${r.body.quiet_start}:00 to ${r.body.quiet_end}:00.`:'Reminders off.')).catch(e=>say(e.message))}
+{const qh=q.match(/^quiet hours? (\d{1,2})(?::00)? ?(?:to|-) ?(\d{1,2})(?::00)?$/);if(qh){log('> '+raw.trim());return api('/hq/reminders','POST',{quiet_start:+qh[1],quiet_end:+qh[2]}).then(()=>say(`Quiet hours ${qh[1]}:00 to ${qh[2]}:00.`)).catch(e=>say(e.message))}}
+if(/^(briefing|daily briefing|brief me|good morning)$/.test(q)){log('> '+raw.trim());return api('/hq/briefing').then(r=>{answer('Briefing',r.body.lines);say(r.body.lines.slice(0,2).join(' '))}).catch(e=>say(e.message))}
 if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
 {const m=raw.trim().match(/^(?:run|do|agent|execute)[:,]?\s+(.{3,})$/i);const fixed=/^(analy[sz]e this project|run (the )?(project )?tests|review recent changes)$/i.test(q)?raw.trim():null;
 if((m&&!/^(timer|focus)\b/i.test(m[1]))||fixed){log('> '+raw.trim());return orchestrate(fixed||m[1])}}
@@ -404,10 +408,11 @@ function core(override){const busy=liveTasks.size,name=override||(voice.listenin
 if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
-if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
+if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
 return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
 function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
+if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.');if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
 async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
 online=true;core();const rd=r.body.getReader(),dec=new TextDecoder();let buf='';

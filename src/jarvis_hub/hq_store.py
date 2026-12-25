@@ -14,7 +14,7 @@ from jarvis_hub import db
 # Status labels live in hq.js; the server only needs how many each kind has.
 STATUS_COUNT = {"planner": 2, "agent": 4, "project": 4, "hack": 5, "intern": 6}
 EXTRA_KEYS = {
-    "planner": {"note"},
+    "planner": {"note", "repeat"},
     "agent": {"repo", "note"},
     "project": {"repo", "note", "progress"},
     "hack": {"link", "team", "round", "result", "submission", "note"},
@@ -62,6 +62,8 @@ def validate_item(raw: Any) -> dict:
     if not isinstance(extra, dict) or set(extra) - EXTRA_KEYS[kind] or not all(
             isinstance(v, str) and len(v) <= MAX_EXTRA for v in extra.values()):
         raise ValueError("Invalid details for this item kind.")
+    if extra.get("repeat") not in (None, "", "daily", "weekdays", "weekly", "monthly"):
+        raise ValueError("Repeat must be daily, weekdays, weekly or monthly.")
     return {"id": raw["id"], "k": kind, "t": title.strip(), "d": _date(raw.get("d", "")),
             "st": status, "dn": _date(raw.get("dn", "")), "x": {k: v for k, v in extra.items() if v}}
 
@@ -174,6 +176,10 @@ def save_state(items: Any, dash: Any, base_version: Any) -> dict:
         _, version = _doc(conn, "state")
         if base_version != version:
             raise Conflict(_read(conn))
+        from jarvis_hub.hq_reminders import recurrences
+        items = items + recurrences(items, date.today())  # next occurrence of completed recurring tasks
+        if len(items) > MAX_ITEMS:
+            raise ValueError(f"At most {MAX_ITEMS} items.")
         changes = _write_items(conn, items, now)
         old_dash, _ = _doc(conn, "dash")
         if dash is not None and dash != old_dash:
