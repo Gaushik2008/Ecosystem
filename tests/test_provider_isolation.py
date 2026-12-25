@@ -89,6 +89,7 @@ def test_omega_config_is_bound_and_rechecked(tmp_path, monkeypatch):
     binary.chmod(0o700)
     spec = tmp_path / "agent.json"
     spec.write_text("{}")
+    spec.chmod(0o600)  # group-writable specs are refused; do not depend on the runner umask
     monkeypatch.setenv("JARVIS_HUB_OMEGA_BINARY", str(binary))
     monkeypatch.setenv("JARVIS_HUB_OMEGA_SPEC", str(spec))
     plan = providers.build_plan("omega", "summarize project", str(tmp_path))
