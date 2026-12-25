@@ -31,6 +31,63 @@ The intended workflow is understand → plan → authorize → route → execute
 
 **Implementation status:** This is the product direction, not a claim that full computer control, a graphical dashboard, direct DO.IT integration or all listed providers are already implemented. The current verified release is described below.
 
+## Optional Nebius Token Factory reasoning
+
+Use local Ollama for everyday chat and explicit memory recall; Nebius is
+**disabled by default** and never an automatic fallback. Enable it only for
+a potentially paid reasoning or validated review-only planning turn. The
+dashboard, CLI and authenticated companion contract use per-request consent,
+bounded completion tokens and persistent daily/monthly request allowances.
+Cloud prompts do not include saved memory, prior turns or files; cloud turns do not trigger automatic memory extraction. Nebius plans
+reuse the existing dependency validator and cannot execute any step.
+Local provider execution and approval policies are unchanged.
+
+```bash
+jarvis-hub nebius status  # always local; no key or network call required
+jarvis-hub evaluate       # 2,080 synthetic offline software contract checks
+# After configuring a key/model and enabling the adapter:
+jarvis-hub nebius models --approve
+jarvis-hub nebius connect --approve
+jarvis-hub nebius ask "List three risks of an in-memory queue" --approve --stream
+jarvis-hub nebius plan "Implement pagination for a sample API" --approve --json
+```
+
+See [Nebius setup, cost/privacy boundaries and demo checklist](docs/engineering/NEBIUS_TOKEN_FACTORY.md)
+and [Nebius integration guide](docs/NEBIUS_INTEGRATION.md).
+The allowance is not a guaranteed dollar limit; live account inference must
+be verified before presenting the integration as working with a real model.
+
+## Local AI, profiles and usage
+
+```bash
+jarvis-hub profile                 # hybrid (default), hackathon or local
+jarvis-hub local status --json     # hardware, Ollama state, recommendation
+jarvis-hub local warmup            # load the recommended model into memory
+jarvis-hub local unload            # release a loaded model
+jarvis-hub costs [--json]          # local tokens + estimated cloud cost
+```
+
+Operating profiles keep the cloud boundary honest: `local` refuses hosted
+inference before any request; `hackathon` allows only direct Nebius Token
+Factory hosts; `hybrid` is local first with per-request consent. Usage and
+estimated cost live in `model-usage.json`; the strict request allowance file
+`nebius-budget.json` is unchanged. Configuration variables are listed in
+[`.env.example`](.env.example).
+
+## Documentation
+
+- [Implementation audit](docs/IMPLEMENTATION_AUDIT.md)
+- [Feature matrix](docs/FEATURE_MATRIX.md)
+- [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Verification report](docs/VERIFICATION_REPORT.md)
+- [Hackathon readiness](docs/HACKATHON_READINESS.md)
+- [Nebius integration](docs/NEBIUS_INTEGRATION.md) and [Token Factory notes](docs/engineering/NEBIUS_TOKEN_FACTORY.md)
+- [Local AI guide](docs/LOCAL_AI.md)
+- [Demo script](docs/DEMO_SCRIPT.md)
+- [Judge Q&A](docs/JUDGE_QA.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Privacy](docs/PRIVACY.md) and [Security policy](SECURITY.md)
+
 ## Agency Agents specialists
 
 Ecosystem includes a curated catalog of 15 specialist roles from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents), pinned to commit [`dca2ec4`](https://github.com/msitarzewski/agency-agents/tree/dca2ec4dfad654e7e0b355786aa79566ecdeb7d1). The original MIT-licensed Markdown definitions and provenance manifest are shipped with the Python package; none of the upstream installers or automation scripts are executed. Ecosystem uses short, reviewed role guidance instead of injecting raw upstream Markdown into a live model.
@@ -813,15 +870,49 @@ Example files in `config/`:
 
 ---
 
+### Explicit NVIDIA NIM cloud chat
+
+The standalone adapter uses NVIDIA's hosted chat-completions endpoint. It is
+**not** an automatic routing fallback, coding tool runner, or multi-agent backend.
+To configure it, set `NVIDIA_API_KEY` in your environment using your preferred
+secret-management method and choose an available model ID from the NVIDIA catalog
+(`JARVIS_HUB_NIM_MODEL`). Never commit API keys.
+
+```bash
+export JARVIS_HUB_NIM_MODEL='your-provider/model-id'
+jarvis-hub nim status
+jarvis-hub nim chat "Explain a binary search" --approve
+jarvis-hub nim acceptance --approve --json
+```
+
+- `status` is an offline configuration check, not proof of live inference.
+- `--approve` authorizes one network request and possible provider charges.
+  Only the supplied text is sent, without memory, workspace files or tools.
+  Use `--stdin` instead of a prompt argument to avoid putting prompt text in shell history.
+- Obvious sensitive input is refused; detection is heuristic, so do not send
+  private information. HTTP redirects are rejected and failures are not retried.
+- The adapter limits prompt length, response size, output tokens and socket
+  timeout. This is a completed-response CLI, not token-by-token streaming or a
+  hard real-time deadline. A truncated or tool-call response is not success.
+- Local HTTP fixture tests do not establish model availability or live account access.
+
+### Offline behavioral evaluation
+
+Run `jarvis-hub evaluate` for per-category counts, or use `--json` to inspect each
+scenario. The 1,000 synthetic probes use real policy and planning assertions rather
+than unconditional success, without writing to the user memory database. They do
+not measure live model accuracy, microphone quality or agent task completion.
+
 ## 12. Known limitations
 
-- **Multi-agent collaboration helper:** `multi_agent.execute_collaboration` requires a caller-supplied verified launcher (the shape of `dispatch.RunResult`). Without one it returns `unsupported` and executes nothing; the connected specialist path is the Agency Agents team runner in `agency.py`.
+- **Multi-agent collaboration helper:** `multi-agent run` executes real specialist stages through the existing workflow engine (approvals, checkpoints, dependency-aware artifact handoffs, deterministic artifact verification, bounded retries and `--step-timeout 1-600`). It needs `--execute`, `JARVIS_HUB_ALLOW_RUN=1` and a fresh relative `--artifact-dir`. The legacy `execute_collaboration(..., launch=...)` callback remains for tests; without `execute=True` it returns `unsupported` and runs nothing.
 - **MCP configuration mutations:** `/settings set|reset`, `/projects add|use|remove`, `/agents use|auto`, `/models use|auto` and `/memory save|delete` called through `ecosystem_command` require both `confirm: true` and `JARVIS_HUB_ALLOW_RUN=1`. This is a gate, not a human approval channel; keep the MCP server disabled for untrusted clients.
-- **Live inference:** OpenJarvis runs were verified with the local Ollama model. Live `fcc-claude -p` and Freebuff SDK account runs remain unverified.
+- **Live inference:** Ollama, OpenJarvis (local Ollama model) and Codex live acceptance checks passed on the owner laptop. A real four-specialist Codex workflow produced verified artifacts and passing tests. OpenJarvis stage execution exceeded 300s on the local model and failed honestly at its bound. FCC/Claude Code was blocked by upstream HTTP 529 and a model-mapping error; Freebuff needs `CODEBUFF_API_KEY`; NVIDIA NIM standalone chat is implemented and fixture-tested, but live inference remains unverified; Nebius Token Factory is implemented with consent gating and fixture-tested, but no live Nebius key was available in this environment; Codex uses `--sandbox workspace-write --skip-git-repo-check --ignore-user-config` and its own sign-in.
+- **Multi-agent cancellation and long stages:** cancellation, timeouts and failure propagation are implemented and tested; choose `--step-timeout` up to 600s for slow local providers.
 - **Native chat streaming:** OpenJarvis chat prints a completed tool observation and final answer. Token-by-token streaming is not added; `platform_run` returns the real bounded provider output after completion.
 - **Keyword analysis** can misroute oddly phrased tasks. Treat the ranking as a second opinion.
 - **Scores are heuristics**, not measurements.
-- **DO.IT is hand-off only** until it gets an inbound endpoint.
+- **DO.IT desktop companion:** the DesktopAssistant branch `doit-ecosystem-integration-202612` now connects through the authenticated loopback dashboard with shared sessions, approvals, cancel, offline fallback and session recovery. A real Electron acceptance run passed. Voice uses the existing desktop speech stack; live microphone recognition was not exercised in the acceptance run. The branch is not merged into DO.IT main yet.
 - **Freebuff CLI has no headless mode**; automation needs its SDK and an API key.
 - **Free tiers change.** FCC's providers and Freebuff's terms and regions can change at any time.
 - **FCC is an independent project**, not affiliated with or endorsed by Anthropic.
@@ -983,3 +1074,10 @@ independent OpenJarvis steps in explicitly reviewed working directories.
 [Workspace locks](docs/engineering/WORKSPACE_LOCKS.md) protect cooperating
 launches that share a state directory. They cannot confine writes to a folder.
 Use isolated projects and check for surviving processes after a crash.
+
+### Optional Omega backend (experimental, explicit foreground only)
+
+Ecosystem can delegate a task to a locally installed [Omega](https://github.com/future-agi/omega)
+agent spec without replacing OpenJarvis or the other providers. See
+[the Omega integration guide](docs/engineering/OMEGA_INTEGRATION.md) for requirements,
+the approval flow, and current limits. Omega is not automatically recommended or started.

@@ -80,7 +80,7 @@ def load(path):
                 or not all(isinstance(item, str) for item in fallback)
                 or len(set(fallback)) != len(fallback)
                 or not set(fallback) <= set(policy["providers"])
-                or not set(policy["providers"]) <= set(PROVIDERS)):
+                or not set(policy["providers"]) <= set(PROVIDERS) - {"omega"}):
             raise ValueError("Invalid provider fallback allowlist.")
         if policy["fallback"] and policy["max_retries"] < 1:
             raise ValueError("Provider fallback requires a retry budget.")
@@ -104,6 +104,8 @@ def scope(policy, steps, timeout):
     # newly published artifact. Do not allow a workflow to claim it was reviewed.
     if policy.get("review", "disabled") != "disabled":
         raise ValueError("Workflow model review is not available until its approval and artifact gates are verified.")
+    if "omega" in policy.get("providers", ()):
+        raise ValueError("Omega is explicit foreground only; workflow execution is not supported.")
     if "review" in policy.get("fallback_providers", ()):
         raise ValueError("The isolated reviewer cannot be a task fallback provider.")
     if len(steps) > policy["max_steps"] or len(steps) * timeout > policy["max_seconds"]:
@@ -118,17 +120,19 @@ def scope(policy, steps, timeout):
         if (analysis.sensitive or set(analysis.needs) - set(policy["categories"])
                 or proposal.action != "launch" or proposal.platform not in policy["providers"]
                 or not plan or plan.platform_id != proposal.platform or plan.mode != "headless"
-                or plan.stdin is not None or plan.env_extra or not plan.cwd
+                or plan.stdin is not None or not plan.cwd
                 or not os.path.isdir(plan.cwd) or os.path.realpath(plan.cwd) not in policy["directories"]):
             raise ValueError("Step outside approved policy.")
         directory = Path(plan.cwd).resolve(strict=True)
         identity = directory.stat()
         if policy["version"] < 3:
             prompt = ["--", step.task] if step.task.startswith("-") else [step.task]
-            allowed_argv = [["jarvis", "ask", *prompt]]
+            base = ["jarvis", "--quiet", "ask", "--no-context", "--persona", "none",
+                    "--tools", "file_read,file_write,apply_patch"]
+            allowed_argv = [base + list(prompt)]
             model = _selected_model()
             if model:
-                allowed_argv.append(["jarvis", "ask", "-m", model, *prompt])
+                allowed_argv.append(base + ["-m", model] + list(prompt))
             if plan.argv not in allowed_argv:
                 raise ValueError("Unexpected provider command.")
             approved = {"openjarvis"}
@@ -147,11 +151,10 @@ def scope(policy, steps, timeout):
                 raise ValueError("Fallback provider lacks required capabilities.")
             candidate = plan if pid == proposal.platform else build_plan(pid, step.task, str(directory))
             candidate.expected_artifact = plan.expected_artifact
-            if (candidate.mode != provider.mode or not candidate.argv or candidate.stdin is not None
-                    or candidate.env_extra and pid == proposal.platform):
+            if (candidate.mode != provider.mode or not candidate.argv or candidate.stdin is not None):
                 raise ValueError("Unsupported provider execution plan.")
             # Include env_extra in fingerprint for BOTH primary and fallback providers
-            env_hash = hashlib.sha256(json.dumps(candidate.env_extra, sort_keys=True).encode()).hexdigest()
+            env_hash = candidate.private_binding()
             binary = shutil.which(candidate.argv[0])
             if not binary or not os.path.isabs(binary):
                 if pid == proposal.platform:

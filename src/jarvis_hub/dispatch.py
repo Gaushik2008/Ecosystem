@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready
+from jarvis_hub.providers import PROVIDERS, RUNNER, LaunchPlan, build_plan, node_runtime, sdk_ready, launch_environment, omega_plan_current
 from jarvis_hub.storage import LockBusy
 from jarvis_hub.verification import ArtifactCheck, VerificationError
 from jarvis_hub.workspace import workspace_lock
@@ -145,7 +145,9 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
         if plan.cancelled and plan.cancelled():
             raise _Cancelled
         lock_fds = []
-        with workspace_lock(workdir, inherited_fds=lock_fds if os.name == "posix" else None) as target:
+        with workspace_lock(workdir, inherited_fds=lock_fds if os.name == "posix" else None) as target, launch_environment(plan, target) as extra:
+            if plan.platform_id == "omega" and not omega_plan_current(plan):
+                return RunResult(False, "", "Omega configuration changed or is invalid.", error_code="invalid_configuration")
             check = ArtifactCheck(target, plan.expected_artifact) if plan.expected_artifact is not None else None
             if plan.cancelled and plan.cancelled():
                 raise _Cancelled
@@ -154,7 +156,7 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
                 [os.path.abspath(exe), *plan.argv[1:]],
                 stdin=subprocess.PIPE if plan.stdin is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
-                cwd=target, env=_clean_env(plan.env_extra), start_new_session=os.name == "posix",
+                cwd=target, env=_clean_env(extra), start_new_session=os.name == "posix",
                 **process_options,
             )
             out, err = _communicate(proc, plan.stdin, timeout, plan.cancelled)
@@ -177,4 +179,6 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     if proc.returncode != 0:
         return RunResult(False, out, err or f"Exit code {proc.returncode}",
                          error_code="task_failure", exit_code=proc.returncode)
+    if plan.platform_id == "omega" and not out.strip():
+        return RunResult(False, "", "Omega returned no answer.", error_code="invalid_output", exit_code=proc.returncode)
     return RunResult(True, out, exit_code=proc.returncode, verification=evidence)

@@ -171,6 +171,8 @@ class ToolService:
                 raise SessionError(400, "Invalid session identifier.")
             if self.sessions is None or not self.sessions.has(session_id):
                 raise SessionError(404, "Session not found.")
+            if self.sessions.is_temporary(session_id):
+                raise SessionError(400, "Temporary conversations cannot create persistent tool records.")
         prepared = self.engine.prepare(tool, arguments)
         with self._lock:
             if self._closed:

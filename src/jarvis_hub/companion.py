@@ -138,14 +138,22 @@ class CompanionClient:
     def get_session(self, session_id: str):
         return self._call("/sessions/" + self._id(session_id))
 
-    def submit(self, session_id: str, text: str, *, mode: str = "plan", use_memory: bool = False):
+    def submit(self, session_id: str, text: str, *, mode: str = "plan", use_memory: bool = False,
+               allow_cloud: bool = False):
         """Voice/typed input defaults to planning, never external execution."""
         if type(use_memory) is not bool or (use_memory and mode != "chat"):
             raise ValueError("Memory recall requires explicit local chat.")
+        if type(allow_cloud) is not bool or allow_cloud != (mode in ("nebius", "nebius_plan", "nebius_stream")):
+            raise ValueError("Nebius requires explicit per-request cloud consent.")
         payload = {"text": text, "mode": mode}
+        if allow_cloud:
+            payload["allow_cloud"] = True
         if use_memory:
             payload["use_memory"] = True
         return self._call("/sessions/" + self._id(session_id) + "/turns", "POST", payload)
+
+    def nebius_status(self):
+        return self._call("/nebius/status")
 
     @staticmethod
     def _memory_id(value: str) -> str:

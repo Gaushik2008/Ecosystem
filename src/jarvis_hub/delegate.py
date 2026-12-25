@@ -52,9 +52,9 @@ def propose(task: str, cwd: str, *, client: str | None = None, no_llm: bool = Fa
     probes["freebuff"] = sdk_ready
     if host in ("openjarvis", "freebuff"):
         probes[host] = lambda: True
-    rec = router.recommend(task, probes=probes, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
-                           use_llm=False if no_llm else None)
     preferred = _selected_provider() if preferred_provider is None else preferred_provider
+    rec = router.recommend(task, probes=probes, overrides_path=os.environ.get("JARVIS_HUB_OVERRIDES"),
+                           use_llm=False if no_llm else None, include_omega=preferred == "omega")
     if preferred not in (None, "", "auto") and preferred not in {s.profile.id for s in rec.ranked}:
         return Proposal(rec, "unavailable", f"Selected provider is unknown: {preferred}. Use /agents auto or /agents use <id>.")
     if rec.analysis.sensitive:
@@ -92,6 +92,8 @@ def propose(task: str, cwd: str, *, client: str | None = None, no_llm: bool = Fa
         if not os.path.isdir(cwd):
             return Proposal(rec, "unavailable", f"Working directory does not exist: {cwd}")
         plan = build_plan(pid, task, cwd)
+        if not plan.argv:
+            return Proposal(rec, "unavailable", plan.instructions, pid)
         if client is not None:
             followup = (f"Ask for approval. Only after approval, call platform_run with platform={pid}, "
                         "the same task and directory, and confirm=true.")

@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -44,7 +44,11 @@ ID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 TERMINAL_TASKS = set(db.TASK_TERMINAL) | {"succeeded", "failed", "cancelled", "interrupted"}
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-          "/style.css": ("style.css", "text/css; charset=utf-8")}
+          "/style.css": ("style.css", "text/css; charset=utf-8"),
+          "/hud.js": ("hud.js", "text/javascript; charset=utf-8"),
+          "/hq": ("hq.html", "text/html; charset=utf-8"),
+          "/hq.js": ("hq.js", "text/javascript; charset=utf-8"),
+          "/hq.css": ("hq.css", "text/css; charset=utf-8")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
        "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")
@@ -284,6 +288,24 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     raise SessionError(503, "Local Ollama model discovery unavailable.") from None
                 return 200, {**info, "version": 1}
+            if path == "/v1/nebius/status":
+                return 200, {"version": 1, **nebius.status()}
+            if path == "/v1/costs":
+                from jarvis_hub import usage
+                try:
+                    summary = usage.summary()
+                except usage.UsageError:
+                    raise SessionError(503, "Local usage ledger is unavailable.") from None
+                return 200, {"version": 1, **summary, "nebius": nebius.status()}
+            if path == "/v1/profile":
+                from jarvis_hub import operating_profile
+                try:
+                    return 200, operating_profile.info()
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/local/status":
+                from jarvis_hub import local_ai
+                return 200, local_ai.status()
             if path == "/v1/agency":
                 from jarvis_hub import agency
                 return 200, {"version": 1, "agents": agency.public_list()}
@@ -297,6 +319,22 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {"version": 1, **memory.list_page()}
             if match := re.fullmatch(r"/v1/memory/page/([0-9]{1,6})", path):
                 return 200, {"version": 1, **memory.list_page(int(match[1]))}
+            if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")", path):
+                entry = memory.get_memory(match[1])
+                if entry is None:
+                    raise SessionError(404, "Memory not found.")
+                return 200, {"version": 1, **entry.to_dict()}
+            if path == "/v1/memory/search":
+                from urllib.parse import parse_qs, urlparse
+                params = parse_qs(urlsplit(self.path).query)
+                query = params.get("q", [""])[0]
+                scope = params.get("scope", [None])[0]
+                project = params.get("project", [None])[0]
+                limit = int(params.get("limit", ["20"])[0])
+                return 200, {"version": 1, "entries": [e.to_dict() for e in memory.retrieve_memories(
+                    query=query, scope=scope, project=project, limit=limit)]}
+            if path == "/v1/memory/extraction":
+                return 200, {"version": 1, "enabled": preferences.memory_extraction()}
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
@@ -398,8 +436,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/projects":
                 return 201, api.add_project(self._body())
             if path == "/v1/sessions":
-                _expect(self._body())
-                return 201, sessions.create()
+                data = self._body()
+                if not isinstance(data, dict) or set(data) - {"temporary"}:
+                    raise SessionError(400, "Unexpected JSON fields.")
+                temporary = data.get("temporary", False)
+                if type(temporary) is not bool:
+                    raise SessionError(400, "Temporary must be true or false.")
+                return 201, sessions.create(temporary=temporary)
             if path == "/v1/memory":
                 data = self._body()
                 _expect(data, "content", "category", "scope", "project")
@@ -417,29 +460,71 @@ class Handler(BaseHTTPRequestHandler):
                 return 201, entry.to_dict()
             if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")/correct", path):
                 data = self._body()
-                _expect(data, "content")
+                if not isinstance(data, dict) or "content" not in data or set(data) - {"content", "expected_updated_at"}:
+                    raise SessionError(400, "Unexpected or missing JSON fields.")
                 if not isinstance(data["content"], str) or len(data["content"]) > memory.MAX_CHAT_CONTENT:
                     raise SessionError(400, "Provide up to 4096 characters.")
+                expected = data.get("expected_updated_at")
+                if expected is not None and (isinstance(expected, bool) or not isinstance(expected, (int, float))):
+                    raise SessionError(400, "Invalid expected version.")
                 try:
-                    entry = memory.correct_memory(match[1], data["content"])
+                    entry = memory.correct_memory(match[1], data["content"], expected_updated_at=expected)
+                except memory.MemoryConflictError as exc:
+                    return 409, {"error": "Memory changed since it was read.", "current": exc.entry.to_dict()}
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
                 return 200, entry.to_dict()
+            if path == "/v1/memory/consolidate":
+                data = self._body()
+                scope = data.get("scope", "global")
+                project = data.get("project")
+                removed = memory.consolidate(scope=scope, project=project)
+                return 200, {"version": 1, "removed": removed}
+            if path == "/v1/memory/export":
+                data = self._body()
+                entries = memory.export_memories(
+                    scope=data.get("scope"), project=data.get("project"),
+                    category=data.get("category"))
+                return 200, {"version": 1, "entries": entries}
+            if path == "/v1/memory/conflicts":
+                data = self._body()
+                _expect(data, "content", "scope", "project")
+                conflicts = memory.find_conflicts(
+                    data["content"], scope=data["scope"], project=data["project"])
+                return 200, {"version": 1, "conflicts": [e.to_dict() for e in conflicts]}
+            if path == "/v1/memory/extract":
+                data = self._body()
+                _expect(data, "text", "scope", "project", "opt_in", "persist")
+                if type(data["opt_in"]) is not bool or type(data["persist"]) is not bool:
+                    raise SessionError(400, "Extraction consent and persistence must be booleans.")
+                result = memory.extract_memories(
+                    data["text"], scope=data["scope"], project=data["project"],
+                    opt_in=data["opt_in"], persist=data["persist"])
+                return 200, {"version": 1, **result}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/turns", path):
                 data = self._body()
-                allowed = {"text", "mode", "specialist", "use_memory"}
+                allowed = {"text", "mode", "specialist", "use_memory", "allow_cloud"}
                 if not isinstance(data, dict) or not {"text", "mode"} <= data.keys() or data.keys() - allowed:
                     raise SessionError(400, "Unexpected or missing JSON fields.")
                 if "specialist" in data and not isinstance(data["specialist"], str):
                     raise SessionError(400, "Invalid specialist identifier.")
                 return 202, sessions.submit(match[1], data["text"], data["mode"],
-                                            data.get("specialist"), data.get("use_memory", False))
+                                            data.get("specialist"), data.get("use_memory", False),
+                                            data.get("allow_cloud", False))
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/stop", path):
                 data = self._body()
                 _expect(data, "turn_id")
                 if not isinstance(data["turn_id"], str):
                     raise SessionError(400, "Invalid turn identifier.")
                 return 200, sessions.stop(match[1], data["turn_id"])
+            if path == "/v1/memory/extraction":
+                data = self._body()
+                _expect(data, "enabled")
+                try:
+                    enabled = preferences.set_memory_extraction(data["enabled"])
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 200, {"version": 1, "enabled": enabled}
             if path == "/v1/projects/select":
                 data = self._body()
                 _expect(data, "name")
@@ -707,7 +792,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._check_host()
             parsed = urlsplit(self.path)
-            if parsed.scheme or parsed.netloc or parsed.query or parsed.fragment or self.path != parsed.path:
+            if parsed.scheme or parsed.netloc or parsed.fragment:
+                raise SessionError(400, "Invalid request path.")
+            # Only the read-only memory search route accepts query parameters.
+            # Every other route requires the exact path with no query string.
+            if parsed.query and not (method in ("GET", "HEAD") and parsed.path == "/v1/memory/search"):
+                raise SessionError(400, "Invalid request path.")
+            expected_path = parsed.path + (("?" + parsed.query) if parsed.query else "")
+            if self.path != expected_path:
                 raise SessionError(400, "Invalid request path.")
             path = parsed.path
             if method in ("GET", "HEAD") and path in ASSETS:

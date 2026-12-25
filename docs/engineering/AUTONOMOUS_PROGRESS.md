@@ -368,3 +368,21 @@ in hosted CI. Live Ollama/FCC/Freebuff, full DO.IT voice IPC flow, source
 evidence and durable conversation memory remain unverified or unimplemented;
 scoped dashboard executions and shared task/conversation state are now
 delivered and covered by deterministic fixture tests. See [API guide](DASHBOARD_API.md).
+
+## 2026-12-20 continuous directive session
+
+- Verified baseline: 616 passed, 0 skipped (with node 22 PATH and ECOSYSTEM_BROWSER_TEST=1; chromium installed).
+- Investigated earlier "2 skipped": caused by default Node v12 and missing playwright chromium; not a regression.
+- OpenJarvis allowed_dirs verified adversarially: file_read/write outside, symlink traversal, ../ traversal all denied.
+- Noted: OpenJarvis allowed_dirs is application-level enforcement, not OS sandboxing. Codex uses OS sandbox (workspace-write).
+- P4 memory: added dedup on save, find_duplicates, consolidate, find_conflicts, extract_memories (opt-in), filter_for_disclosure, temporary_session_id, expanded sensitive patterns, hybrid temporal ranking, new categories (goal, task_outcome).
+- Commit: e8e0536.
+- DesktopAssistant baseline: 404 passed.
+
+## 2026-12-20 second session
+
+- Added unified memory API endpoints: search, consolidate, export, conflicts, extract.
+- Added companion client methods in Ecosystem runner and DesktopAssistant client.
+- Added evaluation harness with 1000 distinct scenarios and reporting (tests/test_evaluation.py).
+- Full suite: 615 passed, 4 skipped (without browser env); 618 expected with browser env.
+- Commits: f0c7018, 5011a83, 9174b3c.

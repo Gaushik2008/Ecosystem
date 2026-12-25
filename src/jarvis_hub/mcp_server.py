@@ -339,7 +339,7 @@ def call_tool(name: str, args: Dict[str, Any], *, client: str = "") -> Dict[str,
         if plan.argv:
             from jarvis_hub import tasks
             params = (plan.platform_id, plan.argv, plan.cwd, task,
-                      [plan.mode, plan.stdin, plan.env_extra, 600, plan.expected_artifact])
+                      [plan.mode, plan.stdin, plan.private_binding(), 600, plan.expected_artifact])
             try:
                 with tasks.foreground(*params) as (task_id, digest):
                     tasks.transition(task_id, "awaiting_approval")

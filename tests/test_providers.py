@@ -36,6 +36,10 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
     elif pid == "desktop_assistant":
         assert provider.capabilities == {"handoff"} and plan.argv is None
         assert provider.available() is None
+    elif pid == "omega":
+        assert plan.argv is None  # option-like input must not launch
+        assert "foreground" in provider.capabilities
+        assert "background" not in provider.capabilities
     elif pid == "review":
         # Review provider requires JARVIS_HUB_REVIEW_BINARY to be configured.
         # Without it, argv is None but capabilities include review.
@@ -132,7 +136,7 @@ print(json.dumps([sys.argv[1:], sys.stdin.read(), os.getcwd(),
         assert argv == [str(providers.RUNNER)]
         assert json.loads(stdin) == {"prompt": task, "cwd": str(tmp_path)}
     else:
-        assert argv == ["ask" if pid == "openjarvis" else "-p", "--", task]
+        assert argv == (["--quiet", "ask", "--no-context", "--persona", "none", "--tools", "file_read,file_write,apply_patch", "--", task] if pid == "openjarvis" else ["-p", "--", task])
         assert stdin == ""
 
 
@@ -180,7 +184,9 @@ def test_codex_detects_cli_not_python_sdk_and_does_not_claim_model(monkeypatch):
     assert not PROVIDERS["codex"].available(lambda _: False)
     monkeypatch.setattr(providers, "_selected_model", lambda: "qwen-local")
     plan = build_plan("codex", "Review tests")
-    assert plan.argv == ["codex", "exec", "Review tests"]
+    assert plan.argv == ["codex", "exec", "--ignore-user-config",
+                         "--config", 'approval_policy="never"',
+                         "--sandbox", "workspace-write", "--skip-git-repo-check", "Review tests"]
     assert "qwen-local" not in plan.instructions and not plan.verified
 
 
@@ -191,3 +197,28 @@ def test_freebuff_refuses_old_node_before_launch(tmp_path, monkeypatch):
     plan = build_plan("freebuff", "test", str(tmp_path))
     result = run_plan(plan)
     assert not result.ok and result.error_code == "provider_unavailable"
+
+
+def test_openjarvis_config_is_escaped_private_and_launch_scoped(tmp_path, monkeypatch):
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib
+    from pathlib import Path
+    workspace = tmp_path / 'a "quoted" workspace'
+    workspace.mkdir()
+    monkeypatch.setattr(providers, "_selected_model", lambda: None)
+    plan = providers._openjarvis_plan("check", str(workspace))
+    payload = plan.isolated_config
+    assert tomllib.loads(payload)["security"]["allowed_dirs"] == [str(workspace)]
+    with providers.launch_environment(plan, str(workspace)) as env:
+        path = Path(env["OPENJARVIS_CONFIG"])
+        assert path.read_text() == payload
+        if os.name == "posix":
+            assert path.stat().st_mode & 0o777 == 0o600
+            assert path.parent.stat().st_mode & 0o777 == 0o700
+        with providers.launch_environment(plan, str(workspace)) as other:
+            assert other["OPENJARVIS_CONFIG"] != str(path)
+    assert not path.exists()
+    with pytest.raises(ValueError):
+        providers._isolated_openjarvis_config(str(workspace), "fixture:cloud")

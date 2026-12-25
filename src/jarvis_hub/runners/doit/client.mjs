@@ -173,10 +173,12 @@ export function createCompanion({ port, token }) {
     createSession: () => call("/sessions", "POST", {}),
     listSessions: () => call("/sessions"),
     getSession: session => call("/sessions/" + id(session)),
-    submit: (session, text, mode = "plan", useMemory = false) => {
+    submit: (session, text, mode = "plan", useMemory = false, allowCloud = false) => {
       if (typeof useMemory !== "boolean" || (useMemory && mode !== "chat")) throw new Error("Memory recall requires explicit local chat.");
-      return call("/sessions/" + id(session) + "/turns", "POST", useMemory ? {text, mode, use_memory:true} : {text, mode});
+      if (typeof allowCloud !== "boolean" || allowCloud !== (["nebius","nebius_plan","nebius_stream"].includes(mode))) throw new Error("Nebius requires explicit per-request cloud consent.");
+      return call("/sessions/" + id(session) + "/turns", "POST", {...(useMemory ? {text, mode, use_memory:true} : {text, mode}), ...(allowCloud ? {allow_cloud:true} : {})});
     },
+    nebiusStatus: () => call("/nebius/status"),
     listMemory: (page = 0) => {
       if (!Number.isInteger(page) || page < 0 || page > 999999) throw new Error("Invalid memory page.");
       return call("/memory/page/" + page);
@@ -185,6 +187,12 @@ export function createCompanion({ port, token }) {
       call("/memory", "POST", {content, category, scope:project === null ? "global" : "project", project}),
     correctMemory: (memory, content) => call("/memory/" + memoryId(memory) + "/correct", "POST", {content}),
     deleteMemory: memory => call("/memory/" + memoryId(memory), "DELETE"),
+    getMemory: memory => call("/memory/" + memoryId(memory)),
+    searchMemory: (query, scope = null, project = null, limit = 20) => call("/memory/search?q=" + encodeURIComponent(String(query || "")) + (scope ? "&scope=" + encodeURIComponent(scope) : "") + (project ? "&project=" + encodeURIComponent(project) : "") + "&limit=" + limit),
+    consolidateMemory: (scope = "global", project = null) => call("/memory/consolidate", "POST", {scope, project}),
+    exportMemory: (scope = null, project = null, category = null) => call("/memory/export", "POST", {scope, project, category}),
+    memoryConflicts: (content, scope = "global", project = null) => call("/memory/conflicts", "POST", {content, scope, project}),
+    extractMemory: (text, scope = "global", project = null, optIn = false, persist = false) => call("/memory/extract", "POST", {text, scope, project, opt_in: optIn, persist}),
     stop: (session, turn) => call("/sessions/" + id(session) + "/stop", "POST", {turn_id:id(turn)}),
     overview: () => call("/overview"),
     health: () => call("/health"),
