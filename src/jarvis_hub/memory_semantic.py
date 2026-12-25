@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 import urllib.request
 from typing import Callable, Optional
@@ -18,7 +19,10 @@ from typing import Callable, Optional
 from jarvis_hub import memory
 
 DEFAULT_MODEL = "nomic-embed-text"
-WEIGHTS = {"semantic": 0.6, "keyword": 0.3, "recency": 0.1}
+ABSTAIN_SCORE = 0.5  # tuned on the v2 dev split only
+# Tuned on the v2 dev split only. Time preference comes from explicit "now"/"before" wording
+# (see _apply_time), not from a blanket recency boost.
+WEIGHTS = {"semantic": 0.75, "keyword": 0.25, "recency": 0.0}
 MAX_BATCH = 64
 MAX_RESPONSE = 16 * 1024 * 1024
 Embedder = Callable[[list], list]
@@ -53,6 +57,22 @@ def ollama_embedder(texts: list, *, query: bool = False) -> list:  # noqa: ARG00
     if len(vectors) != len(texts) or not all(isinstance(v, list) and v for v in vectors):
         raise EmbeddingUnavailable("Embedding response did not match the request.")
     return vectors
+
+
+_CURRENT = re.compile(r"\b(now|currently|current|these days|nowadays|at the moment|today|latest|still|anymore|any more)\b", re.I)
+_PAST = re.compile(r"\b(before|previously|used to|earlier|formerly|originally|in the past|old|prior)\b", re.I)
+TOPIC_SIMILARITY = 0.55  # tuned on dev pairs: same subject 0.57-0.69, unrelated <= 0.53
+TOPIC_MARGIN = 0.12      # and must match the query almost as well to compete on time
+
+
+def temporal_intent(query: str) -> Optional[str]:
+    """'current', 'past' or None. Only explicit wording changes the time preference."""
+    past, current = bool(_PAST.search(query)), bool(_CURRENT.search(query))
+    return "past" if past and not current else "current" if current else None
+
+
+def _superseded(entry) -> bool:
+    return any(t.startswith("superseded-by:") for t in entry.tags)
 
 
 def _disabled(texts, **_):
@@ -101,6 +121,33 @@ def _vectors(entries, embed: Embedder, model: str) -> dict:
         conn.close()
 
 
+def _apply_time(results: list, intent: str, vectors: dict, semantic: bool) -> list:
+    """Within the group of memories about the same subject as the best match, order by
+    time: newest first for "now" questions, oldest first for "before" questions.
+    Explicitly superseded memories lose to their replacement for current questions
+    and stay eligible for historical ones."""
+    for r in results:
+        if _superseded(r["entry"]):
+            r["score"] = round(r["score"] * (0.5 if intent == "current" else 1.15), 4)
+    results.sort(key=lambda r: r["score"], reverse=True)
+    if not results or not semantic:
+        return results
+    top = results[0]
+    anchor = vectors.get(top["entry"].memory_id)
+    def same_topic(r):
+        vec = vectors.get(r["entry"].memory_id)
+        return (r is top or (anchor is not None and vec is not None
+                and sum(a * b for a, b in zip(anchor, vec)) >= TOPIC_SIMILARITY
+                and r["parts"]["semantic"] >= top["parts"]["semantic"] - TOPIC_MARGIN))
+    group = [r for r in results if same_topic(r)]
+    rest = [r for r in results if not same_topic(r)]
+    if intent == "current":  # replacements before what they replaced, then newest first
+        group.sort(key=lambda r: (_superseded(r["entry"]), -r["entry"].updated_at))
+    else:  # what was replaced first, then oldest first
+        group.sort(key=lambda r: (not _superseded(r["entry"]), r["entry"].updated_at))
+    return group + rest
+
+
 def prune_orphans() -> int:
     """Drop cached vectors of deleted memories (all scopes, expired included)."""
     live = {e.memory_id for e in memory.retrieve_memories(limit=10**6, include_expired=True)}
@@ -126,7 +173,7 @@ def search(query: str, *, limit: int = 10, embed: Optional[Embedder] = None, min
         embed = _disabled
     embed = embed or ollama_embedder
     model = model_name() if embed is ollama_embedder else getattr(embed, "model", "custom")
-    semantic, note, sims = True, "", {}
+    semantic, note, sims, vectors = True, "", {}, {}
     try:
         vectors = _vectors(candidates, embed, model)
         qvec = _norm(embed([query], query=True)[0])
@@ -143,4 +190,7 @@ def search(query: str, *, limit: int = 10, embed: Optional[Embedder] = None, min
             results.append({"entry": e, "score": round(score, 4),
                             "parts": {"semantic": round(sem, 4), "keyword": round(kw, 4), "recency": round(rec, 4)}})
     results.sort(key=lambda r: (r["score"], r["entry"].updated_at), reverse=True)
+    intent = temporal_intent(query)
+    if intent:
+        results = _apply_time(results, intent, vectors, semantic)
     return {"semantic": semantic, "model": model if semantic else None, "note": note, "results": results[:limit]}

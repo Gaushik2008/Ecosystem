@@ -83,3 +83,40 @@ def test_benchmark_with_the_real_local_model(tmp_path):
     assert report["hybrid"], report["note"]
     assert report["hybrid"]["mrr"] > report["keyword"]["mrr"] + 0.2
     assert report["hybrid"]["recall@3"] >= 0.85
+
+
+@pytest.mark.parametrize("query,intent", [
+    ("Where do I live now?", "current"), ("Do I still play football?", "current"),
+    ("Where did I live before moving?", "past"), ("What phone did I use previously?", "past"),
+    ("What is my dog called?", None), ("Which database was it before, and what is it now?", "current"),
+])
+def test_temporal_intent(query, intent):
+    assert ms.temporal_intent(query) == intent
+
+
+def test_superseded_memory_loses_for_current_questions_but_answers_historical_ones():
+    emb = FakeEmbedder()
+    old = memory.save_memory("I live in Chennai.", dedup=False)
+    new = memory.save_memory("Moved to Bengaluru.", dedup=False)
+    conn = memory._connect()
+    conn.execute("UPDATE memory_entries SET updated_at=? WHERE memory_id=?", (time.time() + 3600, old.memory_id))
+    conn.commit()  # the outdated record is even the most recently touched one
+    conn.close()
+    memory.supersede_memory(old.memory_id, new.memory_id)
+    now = [r["entry"].memory_id for r in ms.search("which city do I live in now", embed=emb, min_score=0)["results"]]
+    before = [r["entry"].memory_id for r in ms.search("which city did I live in before", embed=emb, min_score=0)["results"]]
+    assert now[0] == new.memory_id and before[0] == old.memory_id
+    with pytest.raises(ValueError):
+        memory.supersede_memory(old.memory_id, old.memory_id)
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_EMBED_TEST") != "1", reason="Real-model held-out benchmark (opt-in)")
+def test_heldout_benchmark_targets():
+    env = {**os.environ, "PYTHONPATH": str(Path(ms.__file__).parents[1])}
+    script = Path(__file__).parents[1] / "scripts" / "benchmark_memory_v2.py"
+    out = subprocess.run([sys.executable, str(script), "--split", "heldout", "--json"], env=env,
+                         capture_output=True, text=True, timeout=900)
+    r = json.loads(out.stdout)
+    h = r["hybrid"]
+    assert r["sensitive_rejected"] and h["leaks"] == 0 and h["abstain_accuracy"] == 1.0
+    assert h["recall@1"] >= 0.90 and h["recall@3"] >= 0.95 and h["mrr"] >= 0.90

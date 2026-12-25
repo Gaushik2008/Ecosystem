@@ -75,3 +75,13 @@ def test_recall_is_opt_in_and_user_authored_only(hub, fake_ollama):
 def test_claude_website_readiness_never_contacts_network(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("network probe"))
     assert providers.PROVIDERS["claude_website"].available() is None
+
+
+def test_supersede_api(hub):
+    old = memory.save_memory("Phone is a Redmi.", dedup=False)
+    new = memory.save_memory("Phone is a Pixel now.", dedup=False)
+    assert request(hub, f"/v1/memory/{old.memory_id}/supersede", "POST", {"by": new.memory_id}, auth=False)[0] == 401
+    code, body, _ = request(hub, f"/v1/memory/{old.memory_id}/supersede", "POST", {"by": new.memory_id})
+    assert code == 200 and f"superseded-by:{new.memory_id}" in body["tags"]
+    assert request(hub, f"/v1/memory/{old.memory_id}/supersede", "POST", {"by": "../x"})[0] == 400
+    assert request(hub, f"/v1/memory/{old.memory_id}/supersede", "POST", {"by": "0" * 16})[0] == 404

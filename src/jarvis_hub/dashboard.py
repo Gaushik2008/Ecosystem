@@ -527,6 +527,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
                 return 200, entry.to_dict()
+            if match := re.fullmatch(r"/v1/memory/(" + MEMORY_ID + ")/supersede", path):
+                data = self._body()
+                _expect(data, "by")
+                if not isinstance(data["by"], str) or not re.fullmatch(MEMORY_ID, data["by"]):
+                    raise SessionError(400, "Provide the id of the replacing memory.")
+                try:
+                    return 200, memory.supersede_memory(match[1], data["by"]).to_dict()
+                except ValueError as exc:
+                    raise SessionError(404 if "not found" in str(exc) else 400, str(exc)) from None
             if path == "/v1/memory/consolidate":
                 data = self._body()
                 scope = data.get("scope", "global")

@@ -515,6 +515,29 @@ def correct_memory(memory_id: str, new_content: str, *, source: str = "user",
         conn.close()
 
 
+def supersede_memory(old_id: str, new_id: str) -> MemoryEntry:
+    """Mark an older memory as replaced by a newer one. It stays available for
+    historical questions but ranks below its replacement for current ones."""
+    if old_id == new_id:
+        raise ValueError("A memory cannot supersede itself.")
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        old = conn.execute("SELECT * FROM memory_entries WHERE memory_id=?", (old_id,)).fetchone()
+        new = conn.execute("SELECT 1 FROM memory_entries WHERE memory_id=?", (new_id,)).fetchone()
+        if old is None or new is None:
+            raise ValueError("Memory not found.")
+        tags = [t for t in json.loads(old["tags"] or "[]") if not t.startswith("superseded-by:")]
+        tags.append("superseded-by:" + new_id)
+        conn.execute("UPDATE memory_entries SET tags=?, updated_at=updated_at WHERE memory_id=?",
+                     (json.dumps(tags[-20:]), old_id))
+        entry = _row_to_entry(conn.execute("SELECT * FROM memory_entries WHERE memory_id=?", (old_id,)).fetchone())
+        conn.commit()
+        return entry
+    finally:
+        conn.close()
+
+
 def get_memory(memory_id: str) -> Optional[MemoryEntry]:
     """Return one memory entry by ID, or None."""
     conn = _connect()
