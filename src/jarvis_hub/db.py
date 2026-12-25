@@ -26,7 +26,7 @@ from typing import Any, Iterator
 
 from jarvis_hub.storage import default_state_dir
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_FOREGROUND_TASKS = 200
 MAX_BACKGROUND_TASKS = 200
 MAX_DURABLE_PAYLOADS = 32
@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS review_evidence (
 
 CREATE TABLE IF NOT EXISTS runtime_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    entity_type TEXT NOT NULL CHECK (entity_type IN ('task', 'workflow', 'supervisor', 'migration')),
+    entity_type TEXT NOT NULL CHECK (entity_type IN ('task', 'workflow', 'supervisor', 'migration', 'hq')),
     entity_id TEXT NOT NULL,
     category TEXT NOT NULL,
     state TEXT,
@@ -235,6 +235,35 @@ CREATE TABLE IF NOT EXISTS legacy_imports (
     source TEXT PRIMARY KEY,
     fingerprint TEXT NOT NULL,
     imported_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hq_items (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    due TEXT NOT NULL DEFAULT '',
+    status INTEGER NOT NULL,
+    done_on TEXT NOT NULL DEFAULT '',
+    extra_json TEXT,
+    position INTEGER NOT NULL,
+    created_ts REAL NOT NULL,
+    updated_ts REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hq_documents (
+    name TEXT PRIMARY KEY,
+    body_json TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated_ts REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hq_focus_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_ts REAL NOT NULL,
+    ended_ts REAL NOT NULL,
+    planned_seconds INTEGER NOT NULL,
+    focused_seconds INTEGER NOT NULL,
+    completed INTEGER NOT NULL
 );
 """
 
@@ -308,7 +337,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             required_tables = {"schema_migrations", "tasks", "task_payloads", "task_attempts",
                                "approval_bindings", "execution_ownership", "workflows",
                                "workflow_steps", "workflow_dependencies", "workflow_artifacts",
-                               "review_evidence", "runtime_events", "legacy_imports"}
+                               "review_evidence", "runtime_events", "legacy_imports",
+                               "hq_items", "hq_documents", "hq_focus_sessions"}
             if max_ver == SCHEMA_VERSION and required_tables <= tables:
                 conn.execute("COMMIT")
                 return
@@ -335,11 +365,31 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                 (3, "review_evidence", now_iso()),
             )
+        _allow_hq_events(conn)
+        if not conn.execute("SELECT 1 FROM schema_migrations WHERE version = 4").fetchone():
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (4, "personal_command_centre", now_iso()),
+            )
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+
+
+def _allow_hq_events(conn: sqlite3.Connection) -> None:
+    """Schema 4: SQLite cannot relax a CHECK in place, so copy event rows, ids included."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name='runtime_events'").fetchone()[0]
+    if "'hq'" in sql:
+        return
+    create = _SCHEMA_SQL[_SCHEMA_SQL.index("CREATE TABLE IF NOT EXISTS runtime_events"):]
+    create = create[:create.index(");") + 2].replace("IF NOT EXISTS runtime_events", "runtime_events_v4")
+    conn.execute(create)
+    conn.execute("INSERT INTO runtime_events_v4 SELECT * FROM runtime_events")
+    conn.execute("DROP TABLE runtime_events")
+    conn.execute("ALTER TABLE runtime_events_v4 RENAME TO runtime_events")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_events_entity ON runtime_events (entity_type, entity_id, id)")
 
 
 def verify_integrity(conn: sqlite3.Connection) -> None:

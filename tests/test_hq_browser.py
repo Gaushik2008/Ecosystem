@@ -1,0 +1,140 @@
+"""Opt-in real Chromium checks for the JARVIS Command Centre (/hq) against the real loopback API."""
+import os
+import uuid
+
+import pytest
+
+from jarvis_hub import db, hq_store
+from test_dashboard import hub  # noqa: F401
+
+pytestmark = pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                                reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+
+LEGACY = [{"id": "legacy1", "k": "project", "t": "BriefReady", "d": "", "st": 1},
+          {"id": "legacy2", "k": "hack", "t": "Titan Watch Face", "d": "2099-01-10", "st": 0}]
+
+
+def _browser(api):
+    return api.chromium.launch(executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+                               args=["--disable-background-networking", "--disable-component-update"])
+
+
+def _open(browser, hub, size=(1440, 900), legacy=False):
+    import json
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+    page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+               else route.abort())
+    page.errors = []
+    page.on("pageerror", lambda error: page.errors.append(str(error)))
+    if legacy:
+        page.add_init_script(f"if(!localStorage.getItem('jarvis-hq-imported'))"
+                             f"localStorage.setItem('halcyon-hq-v1', {json.dumps(json.dumps(LEGACY))})")
+    page.goto(f"{hub.origin}/hq#token={hub.token}")
+    _ready(page)
+    return page
+
+
+def _ready(page):
+    from playwright.sync_api import expect
+    expect(page.locator("#sysvitals")).to_be_attached(timeout=15000)
+    expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
+
+
+def _eventually(check, timeout=8):
+    import time
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "condition not reached"
+        time.sleep(0.05)
+
+
+def _say(page, text):
+    page.locator("#in").fill(text)
+    page.locator("#in").press("Enter")
+
+
+def test_command_centre_persists_syncs_and_reacts(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub, legacy=True)
+        assert hub.token not in page.url
+        # Browser data migrates once, without duplicates on reload.
+        expect(page.locator("#log")).to_contain_text("migrated 2 browser entries")
+        _say(page, "task revise DSA today")
+        expect(page.locator("#log")).to_contain_text("added · revise DSA")
+        _eventually(lambda: [i["t"] for i in hq_store.get_state()["items"]]
+                    == ["BriefReady", "Titan Watch Face", "revise DSA"])
+        expect(page.locator("#log")).to_contain_text("added · revise DSA")
+        expect(page.locator("#due")).to_contain_text("Titan Watch Face")
+
+        other = _open(browser, hub)
+        page.reload()
+        _ready(page)
+        assert [i["t"] for i in hq_store.get_state()["items"]].count("BriefReady") == 1
+
+        # A change in one window reaches the other through the event stream.
+        _say(page, "project Orbit 27")
+        expect(other.locator("#log")).to_contain_text("added · Orbit 27", timeout=8000)
+        other.get_by_role("button", name="Projects").click()
+        expect(other.locator("#board")).to_contain_text("Orbit 27")
+
+        # The focus timer is server-held: it survives a refresh and appears in other windows.
+        _say(page, "timer 25")
+        expect(page.locator("#timer")).to_contain_text("T- 2")
+        expect(page.locator("#mode")).to_have_text("Focus")
+        page.reload()
+        expect(page.locator("#timer")).to_contain_text("T- 2", timeout=15000)
+        expect(other.locator("#timer")).to_contain_text("T- 2", timeout=8000)
+        _say(page, "pause")
+        expect(page.locator("#timer")).to_contain_text("PAUSED")
+        _say(page, "reset")
+        expect(page.locator("#timer")).to_have_text("")
+        assert hq_store.timer_state()["history"][0]["completed"] == 0
+
+        # The core reflects real task state from the runtime event stream.
+        task = str(uuid.uuid4())
+        with db.connect() as conn:
+            db.record_event(conn, "task", task, "state", state="running")
+        expect(page.locator("#mode")).to_have_text("Executing", timeout=8000)
+        with db.connect() as conn:
+            db.record_event(conn, "task", task, "state", state="failed")
+        expect(page.locator("#mode")).to_have_text("Error", timeout=8000)
+
+        # Slash commands reach the Ecosystem command engine; mutations are refused.
+        _say(page, "/help")
+        expect(page.locator("#ans")).to_be_visible()
+        _say(page, "/settings set x y")
+        expect(page.locator("#say")).to_contain_text("read-only", timeout=8000)
+
+        # Mission vitals show measured values.
+        expect(page.locator("#sysvitals")).to_contain_text("Agents:")
+        assert not page.errors and not other.errors
+        browser.close()
+
+
+def test_without_token_shows_offline_instead_of_fake_data(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = browser.new_page()
+        page.goto(f"{hub.origin}/hq")
+        expect(page.locator("#mode")).to_have_text("Offline")
+        expect(page.locator("#say")).to_contain_text("Not connected", timeout=8000)
+        assert page.locator("#board .row").count() == 0
+        browser.close()
+
+
+@pytest.mark.parametrize("size", [(1366, 768), (1440, 900), (1920, 1080), (2560, 1440), (768, 1024), (390, 844)])
+def test_no_horizontal_overflow(hub, size):
+    from playwright.sync_api import sync_playwright
+    hq_store.save_state([{"id": f"i{n}", "k": "planner", "t": "A long task title " * 8, "d": "2099-01-01", "st": 0}
+                         for n in range(12)], None, 0)
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub, size)
+        for tab in ("Home", "Planner", "Hackathons"):
+            page.get_by_role("button", name=tab).first.click()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (size, tab)
+        assert not page.errors
+        browser.close()

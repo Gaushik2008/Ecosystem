@@ -21,6 +21,6 @@ def test_missing_workflow_artifacts_table_is_recreated(tmp_path):
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         versions = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
         assert "workflow_artifacts" in tables
-        assert versions == {1, 2, 3}
+        assert versions == set(range(1, db.SCHEMA_VERSION + 1))
         kept = conn.execute("SELECT id FROM tasks").fetchall()
         assert [row[0] for row in kept] == ["00000000-0000-4000-8000-000000000001"]

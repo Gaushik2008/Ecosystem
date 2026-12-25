@@ -10,10 +10,18 @@ const ST={planner:['To do','Done'],agent:['Idea','Building','Testing','Live'],pr
 const KEY='halcyon-hq-v1';let tab='hq',items=[];
 const uid=()=>Date.now().toString(36)+R().toString(36).slice(2,6);
 const item=(k,t,d='',st=0)=>({id:uid(),k,t,d,st});
-function seed(){return[item('agent','ResearchAgent'),item('project','BriefReady'),item('project','AdaptiveLearn AI'),item('project','CampaignIQ'),item('project','Orbit 27'),item('project','M.I.L.O'),item('hack','Titan Watch Face Design Challenge 2026'),item('planner','Set real statuses and deadlines in JARVIS')]}
 function valid(a){return Array.isArray(a)&&a.every(i=>i&&ST[i.k]&&typeof i.t==='string'&&typeof i.id==='string'&&typeof i.d==='string'&&Number.isInteger(i.st)&&ST[i.k][i.st])}
-try{const a=JSON.parse(localStorage.getItem(KEY));items=valid(a)?a:seed();items.forEach(i=>i.t=i.t.replace('in HALCYON','in JARVIS'))}catch{items=seed()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch{say('I could not save here. Use copy backup.')}}
+/* backend: items, dashboard and timer persist in the local Ecosystem server */
+const TOKEN=(()=>{const h=new URLSearchParams(location.hash.slice(1)).get('token');if(h){sessionStorage.setItem('ecosystem-token',h);history.replaceState(null,'',location.pathname)}return h||sessionStorage.getItem('ecosystem-token')||''})();
+let version=0,ready=false,saving=null,dirty=false,online=false;
+async function api(path,method='GET',data){const o={method,headers:{Authorization:'Bearer '+TOKEN},cache:'no-store'};if(data!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(data)}
+const r=await fetch('/v1'+path,o),j=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(new Error('Session expired. Reopen JARVIS from the assistant page.'),{status:401});if(!r.ok&&r.status!==409)throw Object.assign(new Error(j.error||'Request failed.'),{status:r.status});return{status:r.status,body:j}}
+function adopt(st){version=st.version;items=st.items;if(st.dash&&dvalid(st.dash))D=st.dash;render()}
+async function pull(){adopt((await api('/hq')).body)}
+function save(){if(!ready)return;dirty=true;if(!saving)saving=flush()}
+async function flush(){try{while(dirty){dirty=false;const r=await api('/hq/state','POST',{items,dash:D,base_version:version});
+if(r.status===409){adopt(r.body.state);say('Another window changed this first. Your last change was not saved; please redo it.');log('save conflict · reloaded');dirty=false}else version=r.body.version}}
+catch(e){say(e.message+' Changes are not saved.');log('save failed');dirty=false}finally{saving=null}}
 const iso=(d=new Date())=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const days=d=>Math.round((Date.parse(d)-Date.parse(iso()))/864e5);
 const closed=i=>(i.k==='planner'&&i.st===1)||(i.k==='agent'&&i.st===3)||(i.k==='project'&&i.st===3)||(i.k==='hack'&&i.st>=3)||(i.k==='intern'&&i.st>=4);
@@ -49,14 +57,14 @@ list('OVERDUE',all.filter(i=>i.d&&i.d<t&&!closed(i)));list('TODAY',all.filter(i=
 else{const a=items.filter(i=>i.k===tab).sort(by);a.length?bd.append(...a.map(row)):bd.append(el('p','Nothing here yet. Add your first entry.'))}
 if(tab==='planner'){const tools=el('div',null,'tools'),box=el('textarea');box.hidden=true;box.setAttribute('aria-label','Backup text');
 tools.append(btn('Copy backup',()=>{box.hidden=false;box.value=JSON.stringify({items,dash:D});box.select();navigator.clipboard?.writeText(box.value).then(()=>say('Backup copied.'),()=>say('Copy the selected text.'))}),
-btn('Restore',()=>{if(box.hidden||!box.value.trim()){box.hidden=false;box.value='';say('Paste your backup, then press restore again.');return}try{const j=JSON.parse(box.value),a=Array.isArray(j)?j:j.items;if(!valid(a)||(j.dash&&!dvalid(j.dash)))throw 0;items=a;if(j.dash){D=j.dash;localStorage.setItem(DKEY,JSON.stringify(D))}save();render();say('Backup restored.')}catch{say('That is not a valid backup.')}}));
+btn('Restore',()=>{if(box.hidden||!box.value.trim()){box.hidden=false;box.value='';say('Paste your backup, then press restore again.');return}try{const j=JSON.parse(box.value),a=Array.isArray(j)?j:j.items;if(!valid(a)||(j.dash&&!dvalid(j.dash)))throw 0;items=a;if(j.dash)D=j.dash;save();render();say('Backup restored.')}catch{say('That is not a valid backup.')}}));
 bd.append(tools,box)}}
 const DKEY='jarvis-dash-v1';
 const blank=()=>({top:{},water:{},sleep:{},focus:{},mood:{},energy:{},line:{},pages:{},book:'',goal:'',wheel:[5,5,5,5,5,5],habits:['Code for 1 hour','Solve a DSA problem','Move for 30 minutes','Plan tomorrow'].map(n=>({n,days:{}}))});
 const obj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 function dvalid(d){return obj(d)&&['top','water','sleep','focus','mood','energy','line','pages'].every(k=>obj(d[k]))&&Object.values(d.top).every(a=>Array.isArray(a)&&a.every(x=>obj(x)&&typeof x.t==='string'))&&typeof d.book==='string'&&typeof d.goal==='string'&&Array.isArray(d.wheel)&&d.wheel.length===6&&d.wheel.every(n=>n>=1&&n<=10)&&Array.isArray(d.habits)&&d.habits.every(h=>obj(h)&&typeof h.n==='string'&&obj(h.days))}
-let D=blank();try{const d=JSON.parse(localStorage.getItem(DKEY));if(dvalid(d))D=d}catch{}
-function dsave(){try{localStorage.setItem(DKEY,JSON.stringify(D))}catch{say('I could not save here. Use copy backup.')}render()}
+let D=blank();
+function dsave(){save();render()}
 const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
 const streak=h=>{let n=h.days[ago(0)]?0:1,c=0;while(h.days[ago(n)]){c++;n++}return c};
 const WD=['sun','mon','tue','wed','thu','fri','sat'];
@@ -191,19 +199,19 @@ cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:
 const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom);const show=btn('Controls',()=>{G.panel=true;g.classList.remove('solo')});show.className='show';wrap.append(show);
 requestAnimationFrame(draw)}
 function go(k){tab=k;render()}
-addEventListener('storage',e=>{if(e.key===KEY){try{const a=JSON.parse(e.newValue);if(valid(a)){items=a;render()}}catch{}}});
-let end=0;
-function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;say('Timer complete. Take a breath.');log('timer finished');glitch()}}}
+
+let end=0,timerPaused=null;
+function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;syncTimer()}}else if(timerPaused!=null){const s=Math.ceil(timerPaused);$('#timer').textContent='PAUSED '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}}
 setInterval(tick,500);tick();let today=iso();setInterval(()=>{if(today!==iso()){today=iso();render()}},6e4);
 function glitch(){document.body.classList.remove('glitch');void document.body.offsetWidth;document.body.classList.add('glitch')}
 function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;glitch()}
 function run(raw){const q=raw.trim().toLowerCase();if(!q)return;log('> '+raw.trim());let m;
-if(m=q.match(/^timer\s*(\d+)?/)){const n=Math.min(999,+(m[1]||5));end=Date.now()+n*6e4;tick();say(`Timer set for ${n} minutes.`)}
+if(m=q.match(/^timer\s*(\d+)?/)){const n=Math.max(1,Math.min(999,+(m[1]||5)));timer('start',n).then(()=>say(`Focus timer running for ${n} minutes.`))}
 else if(m=raw.trim().match(/^(task|agent|project|hack(?:athon)?|intern(?:ship)?)\s+(.+)/i)){const w=m[1].toLowerCase(),k=w==='task'?'planner':w.startsWith('hack')?'hack':w.startsWith('intern')?'intern':w;let t=m[2],d='';const x=t.match(/\s+(today|tomorrow|\d{4}-\d\d-\d\d)$/i);if(x){const v=x[1].toLowerCase();d=v==='today'?iso():v==='tomorrow'?iso(new Date(Date.now()+864e5)):v;t=t.slice(0,x.index)}add(k,t,d);say('Added to '+TABS[k].toLowerCase()+'.')}
 else if(q==='today'||q==='plan'){go('planner');const n=upcoming().filter(i=>days(i.d)<=0).length;say(`${n} item${n===1?'':'s'} due today or overdue.`)}
 else if(Object.values(TABS).some(v=>v.toLowerCase()===q)){const k=Object.keys(TABS).find(k=>TABS[k].toLowerCase()===q);go(k);say(TABS[k]+' open.')}
 else if(q.includes('focus')){mode('focus','Focus');say('Focus mode engaged. Distractions dimmed.')}
-else if(q.includes('normal')||q.includes('reset')){mode('','Standby');end=0;$('#timer').textContent='';say('All systems back to standby.')}
+else if(q.includes('normal')||q.includes('reset')){(end||timerPaused!=null?timer('stop'):Promise.resolve()).then(()=>{mode('','Standby');say('All systems back to standby.')})}
 else if(q.includes('time'))say('It is '+new Date().toLocaleTimeString()+'.');
 else if(/^(hi|hello|hey)\b/.test(q))say('Hello. Jarvis online and listening.');
 else if(q.includes('help'))say('Try: task, agent, project, hack or intern followed by a name. Add today, tomorrow or a date. Also: today, projects, focus, timer 25, reset. Keys 1 to 8 switch tabs.');
@@ -316,6 +324,8 @@ items.push(item(k,name,d));return TABS[k]+': '+name+(d?' · '+when(d):'')}
 function organise(text){const parts=text.split(/\n|;|\.\s+|\s+(?:and then|then|also)\s+|,\s*(?=(?:i |need |call |submit |finish|apply|drank |slept |read |done |remind ))/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);
 if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`Organised ${out.length} ${out.length===1?'thing':'things'}.`);answer('Filed',out)}
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
+if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
+if(/^(pause|resume|stop)( timer| focus)?$/.test(q)){log('> '+raw.trim());const a=q.split(' ')[0];return timer(a).then(()=>say({pause:'Focus paused.',resume:'Focus resumed.',stop:'Focus session stopped.'}[a]))}
 if(/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)){log('> '+raw.trim());
  if(/sample/.test(q)&&/graph/.test(q)){G.src='sample';G.cam=null;return go('graph')}
  if(/code graph/.test(q)){G.src='ext';G.cam=null;go('graph');if(!G.ext)answer('Code graph',['Say "import graph" to load graphify-out/graph.json.']);return}
@@ -326,4 +336,40 @@ if(/^(timer|focus$|normal|reset|hi\b|hello|hey\b|help|time$|today$|plan$)/.test(
 log('> '+raw.trim());organise(raw)};
 $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
 {const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
-items.forEach(i=>{if(closed(i))i.dn=i.dn||iso()});render();
+async function command(text){core('Thinking');try{const r=(await api('/hq/command','POST',{text})).body;answer(text,r.text.split('\n').filter(Boolean).slice(0,40));say(r.ok?'Done.':'That command did not succeed.')}catch(e){say(e.message)}finally{core()}}
+async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
+async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
+let timerView=null;
+function showTimer(t){const was=timerView;timerView=t;const skew=Date.now()/1e3-t.server_time;
+end=t.active&&!t.paused?(t.ends_ts+skew)*1e3:0;timerPaused=t.active&&t.paused?t.remaining_seconds:null;if(!t.active)$('#timer').textContent='';
+if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session complete. Take a breath.');glitch()}core();tick()}
+/* activity log and assistant state from real runtime events */
+const TASK_STATE={running:'Executing',launching:'Executing',queued:'Planning',pending:'Awaiting approval',succeeded:'Task completed',failed:'Error',timed_out:'Error',interrupted:'Error',cancelled:'Standby'};
+let flash=null,flashTimer=0,coreName='';
+function core(override){const busy=liveTasks.size,name=override||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':'Standby');
+if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
+const liveTasks=new Set();
+function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
+if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
+return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
+function onEvent(e,live){log(describe(e));if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
+if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
+if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
+async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
+online=true;core();const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let k;while((k=buf.indexOf('\n\n'))>=0){const block=buf.slice(0,k);buf=buf.slice(k+2);
+const data=block.split('\n').filter(l=>l.startsWith('data: ')).map(l=>l.slice(6)).join('');if(data){try{const e=JSON.parse(data);cursor=Math.max(cursor,e.seq||0);onEvent(e,true)}catch{}}}}}catch{}
+online=false;core();await new Promise(r=>setTimeout(r,3000));try{await pull();await syncTimer()}catch{}}}
+/* mission vitals: measured host and agent state next to the tracker counts */
+async function systemVitals(){try{const v=(await api('/hq/vitals')).body,m=v.health.memory,dk=v.health.disk.used_percent;
+const rows=[['CPU load',v.cpu_load_percent],['Memory',m?m.used_percent:null],['Disk',dk]].map(([n,p])=>{const d=el('div',null,'m'),h=el('div'),tr=el('div',null,'track'),f=el('i');h.append(el('span',n),el('span',p==null?'n/a':p+'%'));f.style.width=(p||0)+'%';tr.append(f);d.append(h,tr);return d});
+const a=el('p',null,'tag');a.textContent=`Agents: ${v.running} running · ${v.queued} queued · ${v.failed} failed · ${v.succeeded} done`;
+let box=$('#sysvitals');if(!box){box=el('div');box.id='sysvitals';$('#meters').after(box)}box.replaceChildren(...rows,a)}catch{}}
+async function boot(){if(!TOKEN){online=false;core();say('Not connected. Open JARVIS from the assistant page to load your data.');log('no session token');return}
+try{let st=(await api('/hq')).body;
+const old=JSON.parse(localStorage.getItem(KEY)||'null'),oldDash=JSON.parse(localStorage.getItem(DKEY)||'null');
+if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){const r=(await api('/hq/import','POST',{items:valid(old)?old.map(i=>({id:i.id,k:i.k,t:i.t.replace('in HALCYON','in JARVIS').trim(),d:i.d,st:i.st,...(/^\d{4}-\d\d-\d\d$/.test(i.dn||'')?{dn:i.dn}:{})})).filter(i=>i.t&&i.t.length<=300&&!/[\x00-\x1f]/.test(i.t)&&/^[A-Za-z0-9_-]{1,40}$/.test(i.id)&&(!i.d||/^\d{4}-\d\d-\d\d$/.test(i.d))):[],dash:dvalid(oldDash)?oldDash:null})).body;
+localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
+ready=true;adopt(st);const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
+catch(e){say(e.message);log('backend unavailable')}}
+render();boot();

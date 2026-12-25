@@ -72,6 +72,13 @@ deterministic offline planner and works without Ollama.
 | GET | `/v1/health` | Authenticated health: version, loopback/auth flags, DB presence/readability, run gate, approval/task counts |
 | GET | `/v1/diagnostics` | Authenticated diagnostics: existing `doctor` checks, provider readiness, Node/Python runtime, supervisor state, aggregate metrics; no secret values or token |
 | GET | `/v1/overview` | Safe overview metadata for the dashboard |
+| GET | `/v1/hq` | Command Centre tracker items, personal dashboard document and state version |
+| POST | `/v1/hq/state` | `{"items":[…],"dash":{…}\|null,"base_version":n}`; validated full replace, `409` with the current state if `base_version` is stale |
+| POST | `/v1/hq/import` | `{"items":[…],"dash":…}`; idempotent one-way import of browser `localStorage` data, never overwrites server records |
+| GET, POST | `/v1/hq/timer` | Persistent focus timer; POST `{"action":"start","minutes":25}`, `pause`, `resume` or `stop`; completed and stopped sessions are kept as history |
+| GET | `/v1/hq/activity` | Latest 40 runtime events and the SSE cursor for `/v1/events` |
+| GET | `/v1/hq/vitals` | Measured load, memory and disk (null when unavailable) and task counts by state |
+| POST | `/v1/hq/command` | `{"text":"/tasks"}`; read-only Ecosystem slash commands only (status, tasks, agents, models, projects, memory search …) |
 | GET | `/v1/providers` | Provider discovery/readiness, capabilities, selected provider; probes never claim verified inference |
 | GET | `/v1/providers/{id}` | One provider with pros/cons/best-for and readiness |
 | POST | `/v1/providers/select` | `{"provider":"openjarvis"}` or `null` for automatic; preference only |
@@ -137,6 +144,29 @@ appears in `plan`, with `source:"nebius"`, `executable:false` and approval
 required for every step; rejected suggestions use a labeled offline preview.
 Stop is cooperative and cannot guarantee that upstream billing stops.
 See [Token Factory setup and limitations](NEBIUS_TOKEN_FACTORY.md).
+
+## JARVIS Command Centre (`/hq`)
+
+`/hq` is the JARVIS Command Centre from `jarvis (9).html`. It reuses the
+dashboard token (same tab, or `/hq#token=…`). Projects, agents, hackathons,
+internships, planner tasks, the personal dashboard and the focus timer are stored
+in the execution database (schema 4: `hq_items`, `hq_documents`,
+`hq_focus_sessions`), not in the browser. Saves send the whole tracker with the
+version they started from; a stale save is refused with `409` and the page reloads
+the authoritative state, so two windows cannot silently overwrite each other.
+
+Existing browser data (`halcyon-hq-v1`, `jarvis-dash-v1`) is imported once. The
+import skips items whose id, or kind, title and date, already exist, and only fills
+an empty server dashboard; the browser copy is left in place as a backup. No sample
+records are seeded.
+
+Every change is a `hq` runtime event, so `/v1/events` updates the activity log and
+other windows live. The animated core shows `Offline` when the event stream is
+down, `Executing` while a task runs, `Planning`/`Awaiting approval`/`Task completed`/
+`Error` briefly after those task transitions, `Thinking` while a command runs,
+`Focus` during a focus session and `Standby` otherwise. Hackathon and internship
+items accept optional details (`x`: link, team, round, result, company, role,
+interview, follow-up dates and notes).
 
 ## Personal memory
 

@@ -145,8 +145,8 @@ def test_schema_one_database_migrates_transactionally(artifact_flow):
         conn.execute("DROP TABLE review_evidence")
         conn.execute("DELETE FROM schema_migrations WHERE version IN (2, 3)")
     with db.connect() as conn:
-        # Should migrate to current schema version (3) and recreate all tables
-        assert conn.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1").fetchone()[0] == 3
+        # Should migrate to the current schema version and recreate all tables
+        assert conn.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1").fetchone()[0] == db.SCHEMA_VERSION
         assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='workflow_artifacts'").fetchone()
         assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='review_evidence'").fetchone()
 

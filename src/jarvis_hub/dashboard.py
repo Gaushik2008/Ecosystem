@@ -27,7 +27,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_store, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -65,6 +65,25 @@ def _unique(items):
 
 def _reject_constant(value):
     raise ValueError("Non-finite JSON value.")
+
+
+# The command bar is not an approval channel: only inspection commands run there.
+_READ_ONLY_ACTIONS = {"help": {""}, "status": {""}, "doctor": {""}, "agents": {"", "list"},
+                      "models": {"", "list"}, "tasks": {"", "list", "show"}, "workflows": {"", "list", "show"},
+                      "projects": {"", "list"}, "history": {""}, "logs": {""}, "settings": {"", "show"},
+                      "services": {"", "status"}, "memory": {"", "list", "search"}, "agency": {"", "list"}}
+
+
+def _read_only_command(text):
+    import shlex
+    try:
+        parts = shlex.split(text.strip()) if len(text) <= 512 else []
+    except ValueError:
+        return False
+    if not parts or not parts[0].startswith("/"):
+        return False
+    action = parts[1].lower() if len(parts) > 1 else ""
+    return action in _READ_ONLY_ACTIONS.get(parts[0][1:].lower(), ())
 
 
 def _expect(data, *keys):
@@ -340,6 +359,14 @@ class Handler(BaseHTTPRequestHandler):
                     query=query, scope=scope, project=project, limit=limit)]}
             if path == "/v1/memory/extraction":
                 return 200, {"version": 1, "enabled": preferences.memory_extraction()}
+            if path == "/v1/hq":
+                return 200, hq_store.get_state()
+            if path == "/v1/hq/timer":
+                return 200, hq_store.timer_state()
+            if path == "/v1/hq/activity":
+                return 200, hq_store.activity()
+            if path == "/v1/hq/vitals":
+                return 200, hq_store.vitals()
             if path == "/v1/sessions":
                 return 200, {"sessions": sessions.list()}
             if match := re.fullmatch(r"/v1/sessions/(" + ID + ")/work", path):
@@ -522,6 +549,37 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data["turn_id"], str):
                     raise SessionError(400, "Invalid turn identifier.")
                 return 200, sessions.stop(match[1], data["turn_id"])
+            if path == "/v1/hq/state":
+                data = self._body()
+                _expect(data, "items", "dash", "base_version")
+                try:
+                    return 200, hq_store.save_state(data["items"], data["dash"], data["base_version"])
+                except hq_store.Conflict as exc:
+                    return 409, {"error": str(exc), "state": exc.state}
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/import":
+                data = self._body()
+                _expect(data, "items", "dash")
+                try:
+                    return 200, hq_store.import_browser(data["items"], data["dash"])
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/timer":
+                data = self._body()
+                if not isinstance(data, dict) or not {"action"} <= set(data) <= {"action", "minutes"}:
+                    raise SessionError(400, "Unexpected or missing JSON fields.")
+                try:
+                    return 200, hq_store.timer_action(data["action"], data.get("minutes"))
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/command":
+                data = self._body()
+                _expect(data, "text")
+                if not isinstance(data["text"], str) or not _read_only_command(data["text"]):
+                    raise SessionError(400, "The command bar runs read-only commands such as /status, /tasks, "
+                                            "/agents or /models. Change settings in the assistant view.")
+                return 200, ecosystem.run_command(data["text"], client="dashboard")
             if path == "/v1/memory/extraction":
                 data = self._body()
                 _expect(data, "enabled")

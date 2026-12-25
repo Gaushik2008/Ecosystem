@@ -207,6 +207,11 @@ unverified rather than receiving a fabricated pass.
 The Python and Electron main-process companion clients speak the same backend,
 so the dashboard and DO.IT share conversation and task state. The actual DO.IT
 avatar/voice IPC wiring, real desktop/browser environment and live provider inference are not verified in this slice.
+The **JARVIS Command Centre** (`/hq`, linked from the dashboard) keeps projects,
+hackathons, internships, planner tasks, the personal dashboard and the focus timer
+in the local database, imports any older browser-only data once, updates every open
+window live, and drives its animated core from real task events. See
+[the API guide](docs/engineering/DASHBOARD_API.md#jarvis-command-centre-hq).
 The **Memory** workspace stores explicitly saved facts, preferences and project
 decisions across dashboard restarts. Search, edit or delete them any time, save a
 sent message with **Save as memory**, and opt in
