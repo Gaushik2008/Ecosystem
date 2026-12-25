@@ -165,3 +165,28 @@ def test_internship_details_persist_and_feed_the_radar(hub):
         expect(page.get_by_label("Role")).to_have_value("ML intern")
         assert not page.errors
         browser.close()
+
+
+def test_natural_language_and_voice_controls(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        sent = []
+        page.on("request", lambda r: sent.append(r.post_data) if r.url.endswith("/v1/hq/command") else None)
+        _say(page, "show my running agents")
+        expect(page.locator("#ans h2")).to_have_text("/tasks")
+        _say(page, "check repository status")
+        expect(page.locator("#ans h2")).to_have_text("/status")
+        _say(page, "start a 25 minute focus session")
+        expect(page.locator("#timer")).to_contain_text("T- 2")
+        _eventually(page, lambda: hq_store.timer_state()["planned_seconds"] == 1500)
+        voice = page.get_by_role("button", name="Voice off")
+        expect(voice).to_have_attribute("aria-pressed", "false")
+        _say(page, "unmute")
+        expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")
+        _say(page, "stop speaking")
+        _say(page, "mute")
+        expect(page.get_by_role("button", name="Voice off")).to_be_visible()
+        assert len(sent) == 2 and not page.errors
+        browser.close()

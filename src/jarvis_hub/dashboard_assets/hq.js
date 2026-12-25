@@ -334,7 +334,15 @@ items.push(item(k,name,d));return TABS[k]+': '+name+(d?' · '+when(d):'')}
 function organise(text){const parts=text.split(/\n|;|\.\s+|\s+(?:and then|then|also)\s+|,\s*(?=(?:i |need |call |submit |finish|apply|drank |slept |read |done |remind ))/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);
 if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`Organised ${out.length} ${out.length===1?'thing':'things'}.`);answer('Filed',out)}
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
+if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)){log('> '+raw.trim());return voice.stop()}
+if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
 if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
+{const NL=[[/\b(running|active) (agents|tasks)\b|\bwhat(?:'s| is) running\b|\bagent status\b/,'/tasks'],[/\b(show|list|which|available) (local )?models?\b|\bmodels? available\b/,'/models'],
+[/\b(system|ecosystem|service|repo|repository) status\b|\bstatus check\b|\bhealth check\b/,'/status'],[/\b(run )?diagnostics\b|\bdoctor\b/,'/doctor'],[/\b(recent|show) (errors|logs)\b|\breview (recent )?errors\b/,'/logs'],
+[/\b(show|list) (my )?workflows\b/,'/workflows'],[/\b(registered|code) projects\b|\b(list|show) repositor(y|ies)\b/,'/projects']];
+const hit=NL.find(([re])=>re.test(q));if(hit){log('> '+raw.trim());return command(hit[1])}
+const fm=q.match(/\b(?:start|begin)\b.*?\b(\d{1,3})[- ]?min(?:ute)?s?\b.*\b(?:focus|timer|session)\b|\bfocus (?:for )?(\d{1,3}) ?min/);
+if(fm){log('> '+raw.trim());return oldRun('timer '+(fm[1]||fm[2]))}}
 if(/^(pause|resume|stop)( timer| focus)?$/.test(q)){log('> '+raw.trim());const a=q.split(' ')[0];return timer(a).then(()=>say({pause:'Focus paused.',resume:'Focus resumed.',stop:'Focus session stopped.'}[a]))}
 if(/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)){log('> '+raw.trim());
  if(/sample/.test(q)&&/graph/.test(q)){G.src='sample';G.cam=null;return go('graph')}
@@ -356,7 +364,7 @@ if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session compl
 /* activity log and assistant state from real runtime events */
 const TASK_STATE={running:'Executing',launching:'Executing',queued:'Planning',pending:'Awaiting approval',succeeded:'Task completed',failed:'Error',timed_out:'Error',interrupted:'Error',cancelled:'Standby'};
 let flash=null,flashTimer=0,coreName='';
-function core(override){const busy=liveTasks.size,name=override||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':'Standby');
+function core(override){const busy=liveTasks.size,name=override||(voice.listening?'Listening':voice.speaking?'Speaking':'')||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':'Standby');
 if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
@@ -382,4 +390,18 @@ if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){c
 localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
 ready=true;adopt(st);const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
 catch(e){say(e.message);log('backend unavailable')}}
+/* voice: opt-in, half-duplex (never listens while speaking), one utterance at a time */
+const voice=(()=>{const tts=window.speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const v={on:localStorage.getItem('jarvis-voice')==='on',speaking:false,listening:false,rec:null};
+v.speak=t=>{if(!v.on||!tts||!t)return;tts.cancel();const u=new SpeechSynthesisUtterance(t);u.onstart=()=>{v.speaking=true;core()};u.onend=u.onerror=()=>{v.speaking=false;core()};tts.speak(u)};
+v.stop=()=>{tts?.cancel();v.speaking=false;v.rec?.abort();v.listening=false;core();return 'stopped'};
+v.setOn=on=>{v.on=on;localStorage.setItem('jarvis-voice',on?'on':'off');if(!on)v.stop();toggle.textContent=on?'Voice on':'Voice off';toggle.setAttribute('aria-pressed',on);say(on?'Voice replies on.':'Voice muted.')};
+const chips=$('.chips'),toggle=el('button',v.on?'Voice on':'Voice off');toggle.type='button';toggle.setAttribute('aria-pressed',v.on);toggle.onclick=()=>v.setOn(!v.on);chips.append(toggle);
+if(SR){const mic=el('button','Talk');mic.type='button';mic.setAttribute('aria-label','Push to talk');mic.title="Uses your browser's speech recognition service";
+mic.onclick=()=>{if(v.listening){v.rec?.stop();return}if(!localStorage.getItem('jarvis-mic-ok')){if(!confirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?"))return;localStorage.setItem('jarvis-mic-ok','1')}
+tts?.cancel();v.speaking=false;const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
+r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value='';run(t)}};r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('Voice input unavailable: '+e.error+'.')};
+r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic)}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});return v})();
+{const baseSay=say;say=function(t){baseSay(t);voice.speak(t)}}
 render();boot();
