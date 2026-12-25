@@ -389,6 +389,12 @@ if [ "$1" = "dashboard" ]; then
   shift
   exec jarvis-hub dashboard "$@"
 fi
+# Ecosystem verbs that OpenJarvis does not define; every other verb stays OpenJarvis.
+case "$1" in
+  tasks) shift; exec jarvis-hub tasks "$@" ;;
+  models|logs) exec jarvis-hub command "/$1" "${{@:2}}" ;;
+  eco) shift; exec jarvis-hub "$@" ;;
+esac
 if [ "$1" = "chat" ]; then
   exec "$PYTHON" "$BRIDGE" --real "$REAL_JARVIS" "$@"
 fi

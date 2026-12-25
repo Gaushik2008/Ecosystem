@@ -38,14 +38,17 @@ def _ready(page):
     from playwright.sync_api import expect
     expect(page.locator("#sysvitals")).to_be_attached(timeout=15000)
     expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
+    expect(page.locator("#boot")).to_have_count(0, timeout=15000)  # people cannot interact under the boot overlay
 
 
-def _eventually(check, timeout=8):
+def _eventually(page, check, timeout=8):
+    """Poll with page.wait_for_timeout, not time.sleep: sync Playwright runs route
+    handlers only inside Playwright calls, so sleeping would stall routed requests."""
     import time
     deadline = time.monotonic() + timeout
     while not check():
         assert time.monotonic() < deadline, "condition not reached"
-        time.sleep(0.05)
+        page.wait_for_timeout(50)
 
 
 def _say(page, text):
@@ -63,7 +66,7 @@ def test_command_centre_persists_syncs_and_reacts(hub):
         expect(page.locator("#log")).to_contain_text("migrated 2 browser entries")
         _say(page, "task revise DSA today")
         expect(page.locator("#log")).to_contain_text("added · revise DSA")
-        _eventually(lambda: [i["t"] for i in hq_store.get_state()["items"]]
+        _eventually(page, lambda: [i["t"] for i in hq_store.get_state()["items"]]
                     == ["BriefReady", "Titan Watch Face", "revise DSA"])
         expect(page.locator("#log")).to_contain_text("added · revise DSA")
         expect(page.locator("#due")).to_contain_text("Titan Watch Face")
@@ -136,5 +139,29 @@ def test_no_horizontal_overflow(hub, size):
         for tab in ("Home", "Planner", "Hackathons"):
             page.get_by_role("button", name=tab).first.click()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (size, tab)
+        assert not page.errors
+        browser.close()
+
+
+def test_internship_details_persist_and_feed_the_radar(hub):
+    from playwright.sync_api import expect, sync_playwright
+    hq_store.save_state([{"id": "in1", "k": "intern", "t": "Acme", "d": "", "st": 1}], None, 0)
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        page.get_by_role("button", name="Internships").click()
+        page.locator("#board details summary").first.click()
+        page.get_by_label("Role").fill("ML intern")
+        page.get_by_label("Role").press("Tab")
+        page.get_by_label("Interview").fill("2099-03-04")
+        page.get_by_label("Interview").press("Tab")
+        _eventually(page, lambda: hq_store.get_state()["items"][0].get("x") == {"role": "ML intern", "interview": "2099-03-04"})
+        expect(page.locator("#board details").first).to_have_attribute("open", "")
+        expect(page.locator("#due")).to_contain_text("Acme · interview")
+        page.reload()
+        _ready(page)
+        page.get_by_role("button", name="Internships").click()
+        page.locator("#board details summary").first.click()
+        expect(page.get_by_label("Role")).to_have_value("ML intern")
         assert not page.errors
         browser.close()

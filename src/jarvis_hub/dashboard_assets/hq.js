@@ -25,7 +25,17 @@ catch(e){say(e.message+' Changes are not saved.');log('save failed');dirty=false
 const iso=(d=new Date())=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const days=d=>Math.round((Date.parse(d)-Date.parse(iso()))/864e5);
 const closed=i=>(i.k==='planner'&&i.st===1)||(i.k==='agent'&&i.st===3)||(i.k==='project'&&i.st===3)||(i.k==='hack'&&i.st>=3)||(i.k==='intern'&&i.st>=4);
-const upcoming=()=>items.filter(i=>i.d&&!closed(i)).sort((a,b)=>a.d.localeCompare(b.d));
+const DATED={hack:[['submission','submission']],intern:[['interview','interview'],['followup','follow-up']]};
+const upcoming=()=>items.flatMap(i=>[i,...(DATED[i.k]||[]).filter(([f])=>i.x?.[f]).map(([f,n])=>({...i,t:i.t+' · '+n,d:i.x[f]}))]).filter(i=>i.d&&!closed(i)).sort((a,b)=>a.d.localeCompare(b.d));
+/* per-kind details persisted with the item (server validates the same keys) */
+const DETAILS={project:[['repo','Repository','url'],['progress','Progress / milestones'],['note','Notes']],agent:[['repo','Repository','url'],['note','Notes']],
+hack:[['link','Link','url'],['team','Team'],['round','Round'],['submission','Submission due','date'],['result','Result'],['note','Notes']],
+intern:[['company','Company'],['role','Role'],['link','Application link','url'],['applied','Applied on','date'],['interview','Interview','date'],['followup','Follow up','date'],['note','Notes']]};
+const openDetails=new Set();
+function details(i){const box=el('details'),sum=el('summary','Details');box.open=openDetails.has(i.id);box.ontoggle=()=>box.open?openDetails.add(i.id):openDetails.delete(i.id);box.append(sum);const g=el('div',null,'xgrid');
+for(const[f,label,type]of DETAILS[i.k]){const l=el('label',label),inp=el('input');inp.type=type||'text';inp.maxLength=1000;inp.value=i.x?.[f]||'';if(type==='date')inp.style.colorScheme='dark';
+inp.onchange=()=>{i.x={...(i.x||{}),[f]:inp.value.trim()};if(!i.x[f])delete i.x[f];if(!Object.keys(i.x).length)delete i.x;save();vitals()};l.append(inp);g.append(l)}
+box.append(g);return box}
 const when=d=>{const n=days(d);return n<0?`${-n}d late`:n===0?'today':n===1?'tomorrow':`in ${n}d`};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 const btn=(t,f)=>{const b=el('button',t);b.type='button';b.onclick=f;return b};
@@ -41,7 +51,7 @@ const sel=el('select');sel.setAttribute('aria-label','Status of '+i.t);ST[i.k].f
 const date=el('input');date.type='date';date.value=i.d;date.setAttribute('aria-label','Date for '+i.t);date.onchange=()=>{i.d=date.value;save();render()};
 const del=btn('✕',()=>{const at=items.indexOf(i);items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='UNDO DELETE: '+i.t;clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}});del.setAttribute('aria-label','Delete '+i.t);
 if(i.k==='planner'){const c=check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),()=>{i.st=i.st?0:1;save();render()});r.classList.add('task');r.append(c)}
-r.append(name,info,date,sel,del);return r}
+r.append(name,info,date,sel,del);if(DETAILS[i.k])r.append(details(i));return r}
 function render(){vitals();
 $('#nav').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const q=items.filter(i=>!closed(i)&&(k==='planner'?i.d&&days(i.d)<=0:i.k===k)).length,b=btn(v,()=>go(k));if(q)b.append(el('em',q));b.setAttribute('aria-current',k===tab);return b}));
 const hq=tab==='hq';$('.app').classList.toggle('wide',!hq);$('.app').dataset.tab=tab;$('.core').hidden=!hq;const bd=$('#board');bd.hidden=hq;if(hq)return;

@@ -411,6 +411,19 @@ jarvis-hub install-launcher
 # jarvis-hub install-launcher --real-jarvis /path/to/OpenJarvis/.venv/bin/jarvis
 ```
 
+The launcher adds only verbs OpenJarvis does not define. OpenJarvis's own `status`, `stop`,
+`agents`, `memory`, `doctor` and `config` stay untouched; use `jarvis eco …` for the Ecosystem ones:
+
+| Command | Runs |
+| --- | --- |
+| `jarvis` / `jarvis chat` | OpenJarvis chat with the Ecosystem overview and slash commands |
+| `jarvis dashboard` | `jarvis-hub dashboard` (assistant at `/`, Command Centre at `/hq`) |
+| `jarvis tasks …` | `jarvis-hub tasks …` |
+| `jarvis models`, `jarvis logs` | `/models`, `/logs` Ecosystem commands |
+| `jarvis eco <cmd> …` | any `jarvis-hub` command, e.g. `jarvis eco doctor`, `jarvis eco status` |
+
+Re-run `jarvis-hub install-launcher` after upgrading to pick up new verbs.
+
 Install-to-launch flow: install Ecosystem, run `install-openjarvis`, run `install-launcher`, set optional
 providers, then type `jarvis`:
 

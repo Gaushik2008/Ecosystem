@@ -377,3 +377,26 @@ def test_overview_counts_all_review_evidence(monkeypatch):
     finally:
         raw.close()
     assert "Review evidence: 25" in ecosystem.overview()
+
+
+def test_launcher_routes_only_ecosystem_verbs(tmp_path):
+    import subprocess
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, tag in (("jarvis-hub", "hub"), ("real-jarvis", "openjarvis")):
+        stub = bin_dir / name
+        stub.write_text(f'#!/bin/sh\necho "{tag} $*"\n', encoding="utf-8")
+        stub.chmod(0o755)
+    target = tmp_path / "jarvis"
+    openjarvis_integration.install_launcher(str(target), str(bin_dir / "real-jarvis"), str(tmp_path / "c.toml"))
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)}
+    run = lambda *args: subprocess.run([str(target), *args], env=env, capture_output=True, text=True,
+                                       timeout=10).stdout.strip()
+    assert run("tasks", "list") == "hub tasks list"
+    assert run("models") == "hub command /models"
+    assert run("logs") == "hub command /logs"
+    assert run("eco", "doctor") == "hub doctor"
+    assert run("dashboard", "--port", "0") == "hub dashboard --port 0"
+    # OpenJarvis's own verbs keep working unchanged.
+    for verb in ("status", "stop", "agents", "memory", "doctor", "config"):
+        assert run(verb) == f"openjarvis {verb}"
