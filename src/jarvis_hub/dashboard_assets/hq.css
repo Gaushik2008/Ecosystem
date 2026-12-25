@@ -241,3 +241,6 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
  .app .board .graph{height:auto;min-height:0}.app .graph .gwrap{position:relative;height:70vh}
  .app .graph .gside{position:static;width:auto;max-height:none;margin-top:12px}.app .graph.solo .gside{display:none}
 }
+
+.app .gwrap,.app .gwrap:hover{background:radial-gradient(ellipse at 50% 45%,#12102b,#04050d 75%)!important}
+@media(max-width:920px){.app .graph .gwrap{height:calc(100dvh - 220px);min-height:440px}}
