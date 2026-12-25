@@ -80,7 +80,7 @@ const total=tasks.length+D.habits.length,done=tasks.filter(i=>i.st).length+D.hab
 const ring=el('div',null,'ring');ring.style.setProperty('--v',pct);ring.append(el('b',pct+'%'));
 const h=now.getHours(),hero=card(now.toLocaleDateString('en-IN',{weekday:'long'}).toUpperCase(),'wide hero',line((()=>{const d=el('div');d.append(el('div',now.toLocaleDateString('en-IN',{day:'numeric',month:'short'}).toUpperCase(),'date'),el('div',(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Gaushik.'),el('small',`${done} of ${total} done today · ${days('2027-01-01')>0?days('2027-01-01')+' days to 2027':'2027 is on'}`));return d})(),ring));
 const dump=el('textarea');dump.placeholder='One thought per line\nrevise DSA tomorrow\ncall team fri 7pm';dump.setAttribute('aria-label','Brain dump');dump.value=window.jdraft||'';dump.oninput=()=>window.jdraft=dump.value;
-const sort=btn('Sort into planner',()=>{const l=dump.value.split('\n').filter(x=>x.trim());if(!l.length)return;l.forEach(x=>{const[n,d]=parseLine(x);items.push(item('planner',n,d))});window.jdraft='';save();render();say(`Sorted ${l.length} into your planner.`)});
+const sort=btn('Give it to Jarvis',()=>{const l=dump.value.split('\n').filter(x=>x.trim());if(!l.length)return;window.jdraft='';organise(dump.value)});
 const top3=card('TOP 3','',...[0,1,2].map(n=>{const e=tp[n]||{t:'',done:false},put=o=>{const a=[0,1,2].map(i=>tp[i]||{t:'',done:false});a[n]={...e,...o};D.top[t]=a;dsave()};return line(check(e.done,'Priority '+(n+1)+' done',()=>put({done:!e.done})),field(e.t,'Priority '+(n+1),v=>put({t:v})))}));
 const plan=card("TODAY'S PLAN",'',...(tasks.length?tasks.map(i=>line(check(!!i.st,i.t,()=>{i.st=i.st?0:1;save();render()}),el('span',i.t,i.st?'off':''),el('small',i.d<t?'late':''))):[el('p','Clear. Add a thought above.')]),field('','Add to today',v=>{if(v.trim()){const[n,d]=parseLine(v);add('planner',n,d)}}));
 const water=el('div',null,'tank'),fill=el('i');fill.style.height=Math.min(100,(+D.water[t]||0)/8*100)+'%';water.append(fill);
@@ -97,7 +97,7 @@ card('2027 GOAL','',field(D.goal,'The one thing for 2027',v=>{D.goal=v;dsave()})
 card('THE WEEK','full',week),card('CONSISTENCY · 16 WEEKS','full',heat));
 bd.replaceChildren(g);bd.scrollTop=top}
 let confirmDel=-1;
-const G={src:'sample',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0};
+const G={src:'work',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0};
 const PAL=['#6f9fd8','#8b93c9','#6db0b4','#b9a37a','#b58a9c','#8fa98a','#9aa7b8','#c2906f'];
 function workGraph(){const nodes=[{id:'me',label:'Gaushik',r:13,c:'#fff',info:'You'}],links=[],tags={};
 Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name],n)=>{const a=items.filter(i=>i.k===k),done=a.filter(closed).length;nodes.push({id:k,label:name,r:9,c:PAL[n],info:`${done} of ${a.length} complete`});links.push(['me',k,'area']);
@@ -127,8 +127,8 @@ const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([
 const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Use the search box to find one.`);
 const side=el('div',null,'card gside'),detail=el('div');
 const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();if(!n){detail.append(el('small','Tap a node to see its details and connections.'));return}
-detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
-const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;
+answer(n.label,[n.info,...n.nb.slice(0,8).map(([m])=>m.label)]);detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
+const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say(`Loaded ${G.ext.nodes.length} of ${G.ext.total} nodes.`)}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
 const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
 const bar=line(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}),btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()),btn('Hide panel',()=>{G.panel=false;g.classList.add('solo')}));bar.classList.add('gbar');
@@ -136,7 +136,7 @@ side.append(bar,file,search,detail);
 if(G.src==='work')Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name])=>{const a=items.filter(i=>i.k===k),pc=a.length?Math.round(a.reduce((s,i)=>s+(closed(i)?1:i.st/(ST[k].length-1)),0)/a.length*100):0,tr=el('div',null,'track'),f=el('i');f.style.width=pc+'%';tr.append(f);side.append(line(el('span',name),el('small',pc+'%')),tr)});
 if(G.src==='sample')side.append(el('small',`Sample data: ${N.length} nodes, ${E.length} links. None of it is your own.`));
 side.append(el('small','Drag to rotate. Scroll or pinch to fly in and through. Shift-drag to slide.'),el('small',G.src==='sample'?'Switch to My work to see your own entries.':G.src==='work'?'The ring on a node shows its progress. Red means overdue. Add #tags to names to connect items.':'Made by Graphify: run /graphify . in your project, then import graphify-out/graph.json.'));
-const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph');g.append(wrap,side);g.classList.toggle('solo',!G.panel);bd.replaceChildren(g);pick(map.get(G.sel));
+const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph');g.append(wrap,side);g.classList.add('solo');bd.replaceChildren(g);pick(map.get(G.sel));
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const TINT=['#a78bfa','#5fe3e8','#8b7bff','#67c8ff','#c4a6ff','#7cf0d6','#b18cff','#7dd3fc'];
 const centre=['me','core'].includes(N[0]?.id)?N[0]:null,groups=new Map();N.forEach(n=>{if(n!==centre)(groups.get(n.c)||groups.set(n.c,[]).get(n.c)).push(n)});
@@ -255,3 +255,75 @@ addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b||calm)re
 if(b.classList.contains('ck')&&b.getAttribute('aria-pressed')==='false'){for(let i=0;i<14;i++){const s=document.createElement('i'),a=i/14*TAU,d=30+R()*30;s.className='spark';s.style.cssText=`left:${e.clientX}px;top:${e.clientY}px;background:${['#27b4ff','#6c7bff','#fff'][i%3]}`;document.body.append(s);s.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(0)`,opacity:0}],{duration:650,easing:'cubic-bezier(.1,.8,.3,1)'}).onfinish=()=>s.remove()}return}
 const r=b.getBoundingClientRect(),w=document.createElement('i');w.className='rip';w.style.left=e.clientX-r.left+'px';w.style.top=e.clientY-r.top+'px';b.append(w);w.animate([{transform:'scale(0)',opacity:.45},{transform:'scale(18)',opacity:0}],{duration:600}).onfinish=()=>w.remove()},true);
 })();
+/* Jarvis brain: local, rule-based. Sorts what you say, answers questions, scores life balance. */
+const AREA=['BODY','MIND','SKILLS','CAREER','PEOPLE','FUN'];
+const WORDS=[/\b(gym|run|walk|exercise|workout|move|yoga|doctor|sleep|water|cycle)\b/i,/\b(plan|meditate|journal|relax|pray|reflect|therapy)\b/i,/\b(code|dsa|study|revise|learn|read|course|practi[cs]e|exam|assignment|lab|record)\b/i,/\b(resume|intern\w*|apply|hackathon|project|portfolio|linkedin|submit|pitch|ppt|interview|build|deploy)\b/i,/\b(call|meet|friends?|family|mom|mum|dad|team|visit|birthday|wish)\b/i,/\b(game|play|movie|music|cricket|football|minecraft|trip|draw|fun)\b/i];
+const areasOf=t=>WORDS.flatMap((r,i)=>r.test(t)?[i]:[]);
+function balance(){const week=[0,1,2,3,4,5,6].map(ago),avg=(m,goal)=>week.reduce((s,k)=>s+Math.min(1,(+m[k]||0)/goal),0)/7,pts=[0,0,0,0,0,0],why=AREA.map(()=>[]);
+const give=(i,n,w)=>{if(n>0){pts[i]+=n;why[i].push(w)}};
+give(0,avg(D.water,8)*3,'water');give(0,avg(D.sleep,8)*3,'sleep');give(1,avg(D.mood,5)*3,'mood');give(1,avg(D.energy,5)*2,'energy');give(1,week.filter(k=>D.line[k]).length/7*2,'journal');give(2,avg(D.focus,120)*4,'focus');give(2,avg(D.pages,20)*2,'reading');
+D.habits.forEach(h=>{const n=week.filter(k=>h.days[k]).length;areasOf(h.n).forEach(a=>give(a,n/7*3,h.n))});
+items.filter(i=>closed(i)&&week.includes(i.dn)).forEach(i=>{const a=i.k==='planner'?areasOf(i.t):[3];a.forEach(x=>give(x,2,i.t))});
+week.forEach(k=>(D.top[k]||[]).filter(e=>e.done&&e.t).forEach(e=>areasOf(e.t).forEach(a=>give(a,1.5,e.t))));
+items.filter(i=>(i.k==='intern'&&i.st>0)||(i.k==='hack'&&i.st>0&&i.st<3)).forEach(i=>give(3,1,i.t));
+return{score:pts.map(p=>Math.max(1,Math.min(10,Math.round(1+p)))),why}}
+wheel=function(){const{score,why}=balance(),c=el('canvas');c.className='w';c.style.height='190px';
+requestAnimationFrame(()=>{if(!c.clientWidth)return;const[x,w,h]=fit(c),r=h/2-22,pt=(i,k)=>[w/2+Math.cos(i*TAU/6-TAU/4)*r*k,h/2+Math.sin(i*TAU/6-TAU/4)*r*k],poly=k=>{x.beginPath();AREA.forEach((_,i)=>x[i?'lineTo':'moveTo'](...pt(i,k(i))));x.closePath()};
+x.strokeStyle=col();x.globalAlpha=.25;[.33,.66,1].forEach(k=>{poly(()=>k);x.stroke()});x.globalAlpha=.35;x.fillStyle=col();poly(i=>score[i]/10);x.fill();x.globalAlpha=1;x.stroke();x.fillStyle='#cfe8ff';x.font="10px system-ui";x.textAlign='center';x.textBaseline='middle';AREA.forEach((n,i)=>x.fillText(n,...pt(i,1.2)))});
+return[c,...AREA.map((n,i)=>{const tr=el('div',null,'track'),f=el('i');f.style.width=score[i]*10+'%';tr.append(f);const l=line(el('small',n),tr,el('small',score[i]+'/10'));l.classList.add('bal');l.title=why[i].length?'From: '+[...new Set(why[i])].join(', '):'Nothing logged in the last 7 days';return l}),el('small','Updates from the last 7 days of what you tick and log.')]};
+const baseSave=save;save=function(){items.forEach(i=>{if(closed(i))i.dn=i.dn||iso();else delete i.dn});baseSave()};
+
+function answer(title,rows){const a=$('#ans');a.replaceChildren(el('h2',title),btn('✕',()=>a.hidden=true),...(rows.length?rows:['Nothing found.']).map(r=>el('p',r)));a.hidden=false}
+const KIND={task:'planner',agent:'agent',project:'project',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};
+const label=i=>i.t+' · '+ST[i.k][i.st]+(i.d&&!closed(i)?' · '+when(i.d):'');
+const tokens=s=>s.toLowerCase().split(/[^a-z0-9.]+/).filter(w=>w.length>2&&!/^(the|for|and|with|done|finished|completed|did|have|has|was|today|task|project|hackathon|internship)$/.test(w));
+function match(text,list,name){const q=tokens(text);let best=null,top=0;list.forEach(x=>{const n=tokens(name(x)),hit=q.filter(w=>n.includes(w)).length,s=hit/Math.max(q.length,1);if(s>top){top=s;best=x}});return top>=.5?best:null}
+function ask(q){let list=null,title='';
+if(/balance/.test(q)){const{score,why}=balance();return answer('Life balance',AREA.map((n,i)=>n+' '+score[i]+'/10'+(why[i].length?' · '+[...new Set(why[i])].slice(0,3).join(', '):'')))}
+if(/habit|streak/.test(q))return answer('Habits',D.habits.map(h=>(h.days[iso()]?'✓ ':'○ ')+h.n+' · '+streak(h)+'d streak'));
+if(/water|sleep|focus|mood|energy|pages/.test(q)){const t=iso();return answer('Today',['Water '+(D.water[t]||0)+'/8','Sleep '+(D.sleep[t]||0)+'h','Focus '+(D.focus[t]||0)+'m','Pages '+(D.pages[t]||0),'Mood '+(D.mood[t]||'not set'),'Energy '+(D.energy[t]||'not set')])}
+const kind=Object.keys(KIND).find(k=>new RegExp('\\b'+k+'s?\\b').test(q));
+if(/overdue|late/.test(q)){list=upcoming().filter(i=>days(i.d)<0);title='Overdue'}
+else if(/today/.test(q)){list=upcoming().filter(i=>days(i.d)<=0);title='Due today'}
+else if(/tomorrow/.test(q)){list=upcoming().filter(i=>days(i.d)===1);title='Tomorrow'}
+else if(/week|deadline|due|upcoming/.test(q)){list=upcoming().filter(i=>days(i.d)<=(/week/.test(q)?7:30));title='Coming up'}
+if(kind){list=(list||items).filter(i=>i.k===KIND[kind]);title=title||TABS[KIND[kind]]}
+if(!list){if(/pending|open|left|everything|\ball\b/.test(q)){list=items.filter(i=>!closed(i));title='Still open'}else{const w=tokens(q.replace(/^(what|show|list|find|fetch|get|search|when|which|how)\b( is| are| me| my| about)*/,''));list=items.filter(i=>w.some(x=>i.t.toLowerCase().includes(x)));title='Matches';if(G.find&&tab==='graph'&&w.length&&G.find(w.join(' ')))return}}
+answer(title,list.map(label))}
+function file(raw){let t=raw.trim().replace(/^(i need to|i have to|i want to|i should|need to|have to|remind me to|remember to|please)\s+/i,''),m;const low=t.toLowerCase(),day=iso(),num=r=>{const x=low.match(r);return x?+x[1]:null};
+const log1=(map,v,max,add1,name)=>{map[day]=Math.min(max,add1?(+map[day]||0)+v:v);return name+' '+map[day]};
+if((m=num(/(?:drank|water)\D{0,6}(\d+)/))!=null||(m=num(/(\d+)\s*(?:glass|glasses)\b/))!=null)return log1(D.water,m,20,true,'Water');
+if((m=num(/(?:slept|sleep for)\D{0,6}(\d+(?:\.\d+)?)/))!=null)return log1(D.sleep,m,16,false,'Sleep hours');
+if((m=num(/(?:focused|studied|coded)\D{0,8}(\d+(?:\.\d+)?)\s*h/))!=null)return log1(D.focus,m*60,720,true,'Focus minutes');
+if((m=num(/(?:focused|studied|coded)\D{0,8}(\d+)\s*m/))!=null)return log1(D.focus,m,720,true,'Focus minutes');
+if((m=num(/read\s+(\d+)\s*pages?/))!=null)return log1(D.pages,m,999,true,'Pages');
+if((m=num(/^(?:my )?mood\D{0,4}([1-5])\b/))!=null)return log1(D.mood,m,5,false,'Mood');
+if((m=num(/^(?:my )?energy\D{0,4}([1-5])\b/))!=null)return log1(D.energy,m,5,false,'Energy');
+if(m=t.match(/^(?:note|journal)\s*:?\s+(.+)/i)){D.line[day]=m[1];return'Journal saved'}
+if(m=t.match(/^(?:2027 )?goal\s*:?\s+(.+)/i)){D.goal=m[1];return'Goal set'}
+if(m=t.match(/^(?:i )?(?:have |just )?(?:done|finished|completed|did|submitted|applied to|applied for)\s+(.+)/i)){const w=m[1],h=match(w,D.habits,x=>x.n),applied=/applied/i.test(t),sent=/submitted/i.test(t),i=match(w,items.filter(x=>!closed(x)),x=>x.t);
+ if(i){i.st=i.k==='intern'?(applied?1:i.st):i.k==='hack'?3:ST[i.k].length-1;return'Updated '+i.t+' to '+ST[i.k][i.st]}
+ if(h){h.days[day]=1;return'Ticked habit: '+h.n}
+ const n=item(applied?'intern':sent?'hack':'planner',w,'',1);items.push(n);return'Logged as '+ST[n.k][1].toLowerCase()+': '+w}
+let k=null;if(m=t.match(/^(task|agent|project|hack(?:athon)?|intern(?:ship)?)\s*:?\s+(.+)/i)){k=KIND[m[1].toLowerCase()];t=m[2]}
+k=k||(/intern(ship)?\b/i.test(t)?'intern':/hackathon/i.test(t)?'hack':/\b(project idea|app idea|new project)\b/i.test(t)?'project':'planner');
+t=t.replace(/\b(sun|mon|tues?|wednes|thurs?|fri|satur)day\b/gi,x=>x.slice(0,3));
+const dated=/\b(today|tonight|tomorrow|sun|mon|tue|wed|thu|fri|sat|\d{4}-\d\d-\d\d)\b/i.test(t);
+let[name,d]=parseLine(t.replace(/\btonight\b/i,'today'));name=name.replace(/\s+(on|by|due|before)$/i,'').replace(/\s{2,}/g,' ');
+if(!dated&&k!=='planner')d='';
+if(items.some(i=>i.k===k&&i.t.toLowerCase()===name.toLowerCase()))return'Already there: '+name;
+items.push(item(k,name,d));return TABS[k]+': '+name+(d?' · '+when(d):'')}
+function organise(text){const parts=text.split(/\n|;|\.\s+|\s+(?:and then|then|also)\s+|,\s*(?=(?:i |need |call |submit |finish|apply|drank |slept |read |done |remind ))/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);
+if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`Organised ${out.length} ${out.length===1?'thing':'things'}.`);answer('Filed',out)}
+const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
+if(/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)){log('> '+raw.trim());
+ if(/sample/.test(q)&&/graph/.test(q)){G.src='sample';G.cam=null;return go('graph')}
+ if(/code graph/.test(q)){G.src='ext';G.cam=null;go('graph');if(!G.ext)answer('Code graph',['Say "import graph" to load graphify-out/graph.json.']);return}
+ const t=Object.keys(TABS).find(k=>new RegExp('^show( me)?( my| the)? '+TABS[k].toLowerCase()+'$').test(q));if(t){$('#ans').hidden=true;go(t);say(TABS[t]+' open.');return}
+ return ask(q)}
+if(q==='import graph'){go('graph');return document.querySelector('.gside input[type=file]').click()}
+if(/^(timer|focus$|normal|reset|hi\b|hello|hey\b|help|time$|today$|plan$)/.test(q)||Object.values(TABS).some(v=>v.toLowerCase()===q)){if(q==='help')answer('You can say',['revise DSA tomorrow; hackathon X friday','done revise DSA · slept 7 hours · drank 2 glasses','read 10 pages · mood 4 · note: good day','what is due this week? · show projects · find Python','timer 25 · import graph']);return oldRun(raw)}
+log('> '+raw.trim());organise(raw)};
+$('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
+{const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
+items.forEach(i=>{if(closed(i))i.dn=i.dn||iso()});render();
