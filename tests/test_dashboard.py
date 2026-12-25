@@ -74,6 +74,8 @@ def test_loopback_auth_and_browser_boundaries(hub):
     assert headers.get("Access-Control-Allow-Origin") is None
     assert request(hub, "/app.js", auth=False)[0] == 200
     assert request(hub, "/style.css", auth=False)[0] == 200
+    for path in ("/hud.js", "/hq", "/hq.js", "/hq.css"):
+        assert request(hub, path, auth=False)[0] == 200
     assert request(hub, "/v1/overview", auth=False)[0] == 401
     assert request(hub, "/v1/sessions", headers={"Authorization": "Bearer wrong"})[0] == 401
     assert request(hub, "/", headers={"Host": "attacker.invalid"})[0] == 403
