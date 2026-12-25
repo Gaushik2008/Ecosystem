@@ -36,6 +36,10 @@ def test_registry_plans_match_capabilities(pid, tmp_path, monkeypatch):
     elif pid == "desktop_assistant":
         assert provider.capabilities == {"handoff"} and plan.argv is None
         assert provider.available() is None
+    elif pid == "omega":
+        assert plan.argv is None  # option-like input must not launch
+        assert "foreground" in provider.capabilities
+        assert "background" not in provider.capabilities
     elif pid == "review":
         # Review provider requires JARVIS_HUB_REVIEW_BINARY to be configured.
         # Without it, argv is None but capabilities include review.

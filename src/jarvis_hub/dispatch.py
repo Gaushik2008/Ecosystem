@@ -179,4 +179,6 @@ def _execute(plan: LaunchPlan, cwd: Optional[str], timeout: float) -> RunResult:
     if proc.returncode != 0:
         return RunResult(False, out, err or f"Exit code {proc.returncode}",
                          error_code="task_failure", exit_code=proc.returncode)
+    if plan.platform_id == "omega" and not out.strip():
+        return RunResult(False, "", "Omega returned no answer.", error_code="invalid_output", exit_code=proc.returncode)
     return RunResult(True, out, exit_code=proc.returncode, verification=evidence)

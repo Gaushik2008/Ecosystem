@@ -1074,3 +1074,10 @@ independent OpenJarvis steps in explicitly reviewed working directories.
 [Workspace locks](docs/engineering/WORKSPACE_LOCKS.md) protect cooperating
 launches that share a state directory. They cannot confine writes to a folder.
 Use isolated projects and check for surviving processes after a crash.
+
+### Optional Omega backend (experimental, explicit foreground only)
+
+Ecosystem can delegate a task to a locally installed [Omega](https://github.com/future-agi/omega)
+agent spec without replacing OpenJarvis or the other providers. See
+[the Omega integration guide](docs/engineering/OMEGA_INTEGRATION.md) for requirements,
+the approval flow, and current limits. Omega is not automatically recommended or started.

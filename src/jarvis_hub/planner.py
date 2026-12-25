@@ -84,7 +84,7 @@ def plan(goal: str) -> dict:
 
 
 _CAPABILITIES = {"coding", "refactor", "research", "quick_chat", "tool_use"}
-_PLATFORMS = {pid for pid, provider in PROVIDERS.items() if "foreground" in provider.capabilities}
+_PLATFORMS = {pid for pid, provider in PROVIDERS.items() if "foreground" in provider.capabilities and pid != "omega"}
 _STEP_KEYS = {"id", "description", "depends_on", "capabilities", "platform", "expected_output",
               "completion_criterion", "risk", "estimated_seconds"}
 _PROMPT = (
