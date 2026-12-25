@@ -99,6 +99,7 @@ when a step is ready to start.
 | Full suite after the change | 848 passed, 31 skipped |
 | Browser tests in real Chromium (`ECOSYSTEM_BROWSER_TEST=1`) | 24 passed, 1 skipped (needs the microphone speech fixture) |
 | Intermittent failure seen once earlier | Not reproduced: 5 full runs, 4 of them two at a time at load average about 15, all passed. The failing test was never captured, so the cause is still unknown |
+| CI on the first push (`430dd1a`) | Failed in 1 of 8 jobs (Python 3.11): `test_http_api_requires_auth_and_validates` saw a workflow from the previous test. Cause: the workflow scheduler thread was not joined on shutdown, so a pass still in flight saved into the next test's database. Fixed with `Runner.stop()`, called on dashboard shutdown. This race existed before and is a plausible, unproven cause of the earlier intermittent failure |
 | Workflow failure recovery, crash recovery, changed-scope refusal | Pass (`tests/test_hq_workflows.py`) |
 | Browser automation security (approved origin, private profile, approvals) | Pass (`tests/test_local_api.py`, `tests/test_dashboard_browser.py`) |
 | Memory privacy | Pass (`tests/test_memory*.py`; DO.IT 483 Node tests) |

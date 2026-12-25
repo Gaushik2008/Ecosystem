@@ -49,6 +49,7 @@ def runner():
     r = hq_workflows.Runner(api, closed, poll=0.05)
     yield r
     closed.set()
+    r.stop()
     api.close()
 
 
@@ -221,7 +222,7 @@ def test_crash_recovery_pauses_instead_of_rerunning(agent):
     first.approve(wf["id"], wf["plan_digest"])
     wait(first, wf["id"], lambda w: any(s["state"] == "running" for s in w["steps"]))
     closed.set()  # simulate the dashboard stopping mid-step
-    time.sleep(0.2)
+    first.stop()
     stop_second = threading.Event()
     second = hq_workflows.Runner(LocalApi(Sessions()), stop_second, poll=0.05)
     recovered = second.get(wf["id"])
@@ -230,6 +231,7 @@ def test_crash_recovery_pauses_instead_of_rerunning(agent):
     time.sleep(0.6)
     assert second.get(wf["id"])["state"] == "paused"  # nothing re-runs on its own
     stop_second.set()
+    second.stop()
 
 
 def test_changed_scope_is_not_run(agent, runner):

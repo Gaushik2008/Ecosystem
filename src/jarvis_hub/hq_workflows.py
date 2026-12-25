@@ -45,7 +45,14 @@ class Runner:
         self.wake = threading.Event()
         self.workers: dict[tuple[str, str], threading.Thread] = {}
         self._recover()
-        threading.Thread(target=self._loop, daemon=True, name="hq-workflows").start()
+        self.thread = threading.Thread(target=self._loop, daemon=True, name="hq-workflows")
+        self.thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Call after ``closed`` is set: wait for the scheduler and step threads, so nothing is saved later."""
+        self.wake.set()
+        for thread in [self.thread, *list(self.workers.values())]:
+            thread.join(timeout)
 
     # persistence ---------------------------------------------------------------
     def _load(self, wid: str) -> dict:

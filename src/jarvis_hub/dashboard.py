@@ -187,6 +187,7 @@ class DashboardServer(ThreadingHTTPServer):
 
     def server_close(self):
         self.closed.set()
+        self.workflows.stop()
         self.tools.close()
         self.api.close()
         self.sessions.close()
