@@ -208,3 +208,43 @@ def test_knowledge_graph_links_real_memories_and_repositories(hub, tmp_path):
         expect(page.locator("#kg")).to_have_attribute("aria-label", re.compile(r"with 11 nodes"), timeout=8000)
         assert not page.errors
         browser.close()
+
+
+def test_command_centre_runs_an_approved_agent_task(hub, tmp_path, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import ecosystem, preferences
+    from test_local_api import fake_provider
+    fake_provider(tmp_path, monkeypatch, output="fixture agent finished the analysis")
+    monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (pid == "openjarvis", False))
+    preferences.add_project(str(tmp_path), "demo")
+    preferences.use_project("demo")
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        # Deny path: nothing runs.
+        _say(page, "run summarize the README")
+        expect(page.locator("#ans h2")).to_have_text("Approve agent task")
+        expect(page.locator("#mode")).to_have_text("Awaiting approval")
+        page.get_by_role("button", name="Deny").click()
+        expect(page.locator("#say")).to_contain_text("Nothing ran", timeout=8000)
+        # Approve path: auto-routed to the detected provider, executed for real, result shown.
+        _say(page, "analyse this project")
+        expect(page.locator("#ans")).to_contain_text("openjarvis")
+        expect(page.locator("#ans")).to_contain_text(str(tmp_path.resolve()))
+        page.get_by_role("button", name="Approve and run").click()
+        expect(page.locator("#ans h2")).to_have_text("Agent task · succeeded", timeout=15000)
+        expect(page.locator("#ans")).to_contain_text("fixture agent finished the analysis")
+        expect(page.locator("#log")).to_contain_text("succeeded")
+        assert not page.errors
+        browser.close()
+
+
+def test_command_centre_reports_when_no_agent_is_available(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        _say(page, "do refactor the parser")
+        expect(page.locator("#ans h2")).to_have_text("Agent task not started")
+        expect(page.locator("#ans")).to_contain_text("No eligible foreground provider")
+        browser.close()

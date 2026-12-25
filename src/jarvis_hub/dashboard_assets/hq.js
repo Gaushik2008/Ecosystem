@@ -350,6 +350,8 @@ const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return
 if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)){log('> '+raw.trim());return voice.stop()}
 if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
 if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
+{const m=raw.trim().match(/^(?:run|do|agent|execute)[:,]?\s+(.{3,})$/i);const fixed=/^(analy[sz]e this project|run (the )?(project )?tests|review recent changes)$/i.test(q)?raw.trim():null;
+if((m&&!/^(timer|focus)\b/i.test(m[1]))||fixed){log('> '+raw.trim());return orchestrate(fixed||m[1])}}
 {const NL=[[/\b(running|active) (agents|tasks)\b|\bwhat(?:'s| is) running\b|\bagent status\b/,'/tasks'],[/\b(show|list|which|available) (local )?models?\b|\bmodels? available\b/,'/models'],
 [/\b(system|ecosystem|service|repo|repository) status\b|\bstatus check\b|\bhealth check\b/,'/status'],[/\b(run )?diagnostics\b|\bdoctor\b/,'/doctor'],[/\b(recent|show) (errors|logs)\b|\breview (recent )?errors\b/,'/logs'],
 [/\b(show|list) (my )?workflows\b/,'/workflows'],[/\b(registered|code) projects\b|\b(list|show) repositor(y|ies)\b/,'/projects']];
@@ -368,6 +370,27 @@ log('> '+raw.trim());organise(raw)};
 $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
 {const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
 async function command(text){core('Thinking');try{const r=(await api('/hq/command','POST',{text})).body;answer(text,r.text.split('\n').filter(Boolean).slice(0,40));say(r.ok?'Done.':'That command did not succeed.')}catch(e){say(e.message)}finally{core()}}
+/* agent execution: auto-routed, shown as an exact-scope approval, run only after the user approves */
+let runningTask=null;
+function panel(title,...nodes){const a=$('#ans');a.replaceChildren(el('h2',title),btn('✕',()=>a.hidden=true),...nodes);a.hidden=false;return a}
+function kv(k,v){const p=el('p');p.append(el('b',k+': '),document.createTextNode(String(v)));return p}
+async function orchestrate(task){flash='Planning';core();try{
+const r=await api('/approvals','POST',{platform:'auto',task});if(r.status!==201)throw new Error(r.body.error||'The task could not be prepared.');const ap=r.body,sc=ap.scope;flash=null;core('Awaiting approval');
+const rows=[kv('Task',sc.task),kv('Agent',sc.platform+(ap.route?' · fit '+ap.route.score+'/100':'')),kv('Directory',sc.cwd),kv('Timeout',sc.timeout+' s'),kv('Command',(sc.argv||[]).join(' ')),
+...(ap.route?[...ap.route.reasons,...ap.route.warnings].slice(0,4).map(x=>el('small',x)):[]),el('small','Runs with this agent\'s own permissions in that directory. Inference is not verified until the task finishes.')];
+const go=btn('Approve and run',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'+ap.id+'/approve','POST',{scope_digest:ap.scope_digest});
+const t=(await api('/tasks','POST',{approval_id:ap.id})).body;runningTask=t.id;showRun(sc,runningTask,t.state||'queued');const now=(await api('/tasks/'+t.id)).body;if(TERMINAL.includes(now.state))taskFinished(t.id,now.state)}catch(e){say(e.message);core()}}),
+no=btn('Deny',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'+ap.id+'/deny','POST',{})}catch{}$('#ans').hidden=true;say('Denied. Nothing ran.');core()});
+panel('Approve agent task',...rows,go,no);say('This needs your approval before anything runs.')}
+catch(e){flash=null;core();panel('Agent task not started',el('p',e.message));say(e.message)}}
+function showRun(sc,id,state){const cancel=btn('Cancel task',async()=>{cancel.disabled=true;try{await api('/tasks/'+id+'/cancel','POST',{})}catch(e){say(e.message)}});
+panel('Agent task · '+state,kv('Task',sc.task),kv('Agent',sc.platform),kv('Task id',id.slice(0,8)),cancel);say('Approved. Running on '+sc.platform+'.')}
+const TERMINAL=['succeeded','failed','cancelled','timed_out','interrupted','denied','unavailable'];
+async function taskFinished(id,state){if(id!==runningTask)return;runningTask=null;try{const d=(await api('/tasks/'+id)).body;
+const out=String(d.output||d.error||'').split('\n').filter(Boolean).slice(-20).map(x=>el('p',x));
+panel('Agent task · '+state,kv('Agent',d.platform||''),kv('Exit code',d.exit_code??'n/a'),...(d.verification?[kv('Verification',d.verification.status||JSON.stringify(d.verification))]:[]),
+...(d.artifacts&&d.artifacts.length?[kv('Artifacts',d.artifacts.length)]:[]),...(out.length?out:[el('p','No output was returned.')]));
+say(state==='succeeded'?'Task finished.':'Task '+state.replace('_',' ')+'.')}catch(e){say(e.message)}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
 let timerView=null;
@@ -383,7 +406,7 @@ const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
 if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
 return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
-function onEvent(e,live){log(describe(e));if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
+function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
 async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
