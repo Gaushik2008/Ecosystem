@@ -57,6 +57,29 @@ def _say(page, text):
     page.locator("#in").press("Enter")
 
 
+def _add(page, text):
+    """Add an entry by command: the Command Centre asks for what is missing, then asks before saving."""
+    from playwright.sync_api import expect
+    _say(page, text)
+    chat = page.locator("#chat")
+    expect(chat).to_be_visible()
+    for _ in range(6):
+        for name in ("Save", "No time", "No date"):
+            button = chat.get_by_role("button", name=name, exact=True)
+            if button.count():
+                button.click()
+                break
+        if chat.is_hidden():
+            return
+    raise AssertionError("the entry was not saved: " + chat.inner_text())
+
+
+def _edit(page, title):
+    """Open an entry's editor from the board."""
+    page.locator("#board .it .open", has_text=title).first.click()
+    return page.locator("dialog[aria-label='Edit entry']")
+
+
 def test_command_centre_persists_syncs_and_reacts(hub):
     from playwright.sync_api import expect, sync_playwright
     with sync_playwright() as api:
@@ -66,6 +89,12 @@ def test_command_centre_persists_syncs_and_reacts(hub):
         # Browser data migrates once, without duplicates on reload.
         expect(page.locator("#log")).to_contain_text("migrated 2 browser entries")
         _say(page, "task revise DSA today")
+        expect(page.locator("#chat")).to_contain_text("What time?")  # nothing is saved before the user confirms
+        assert len(hq_store.get_state()["items"]) == 2
+        page.keyboard.press("Escape")
+        expect(page.locator("#chat")).to_be_hidden()
+        assert len(hq_store.get_state()["items"]) == 2
+        _add(page, "task revise DSA today")
         expect(page.locator("#log")).to_contain_text("added · revise DSA")
         _eventually(page, lambda: [i["t"] for i in hq_store.get_state()["items"]]
                     == ["BriefReady", "Titan Watch Face", "revise DSA"])
@@ -78,7 +107,7 @@ def test_command_centre_persists_syncs_and_reacts(hub):
         assert [i["t"] for i in hq_store.get_state()["items"]].count("BriefReady") == 1
 
         # A change in one window reaches the other through the event stream.
-        _say(page, "project Orbit 27")
+        _add(page, "project Orbit 27")
         expect(other.locator("#log")).to_contain_text("added · Orbit 27", timeout=8000)
         other.get_by_role("button", name="Projects").click()
         expect(other.locator("#board")).to_contain_text("Orbit 27")
@@ -151,19 +180,38 @@ def test_internship_details_persist_and_feed_the_radar(hub):
         browser = _browser(api)
         page = _open(browser, hub)
         page.get_by_role("button", name="Internships").click()
-        page.locator("#board details summary").first.click()
-        page.get_by_label("Role").fill("ML intern")
-        page.get_by_label("Role").press("Tab")
-        page.get_by_label("Interview").fill("2099-03-04")
-        page.get_by_label("Interview").press("Tab")
-        _eventually(page, lambda: hq_store.get_state()["items"][0].get("x") == {"role": "ML intern", "interview": "2099-03-04"})
-        expect(page.locator("#board details").first).to_have_attribute("open", "")
+        editor = _edit(page, "Acme")
+        editor.get_by_label("Role", exact=True).fill("ML intern")
+        editor.get_by_label("Interview", exact=True).fill("2099-03-04")
+        editor.get_by_label("Priority").select_option("3")
+        editor.get_by_label("Time").fill("18:30")
+        editor.get_by_label("Link").fill("https://example.test/apply")
+        editor.get_by_label("Notes").fill("Bring the portfolio")
+        editor.get_by_placeholder("Add a step and press Enter").fill("Revise graphs")
+        editor.get_by_placeholder("Add a step and press Enter").press("Enter")
+        editor.get_by_role("button", name="Save").click()
+        _eventually(page, lambda: hq_store.get_state()["items"][0].get("x") == {
+            "role": "ML intern", "interview": "2099-03-04", "p": "3", "tm": "18:30", "link": "https://example.test/apply",
+            "note": "Bring the portfolio", "sub": '[{"t":"Revise graphs","done":false}]'})
         expect(page.locator("#due")).to_contain_text("Acme · interview")
+        expect(page.locator("#board .it.high")).to_contain_text("0/1")
         page.reload()
         _ready(page)
         page.get_by_role("button", name="Internships").click()
-        page.locator("#board details summary").first.click()
-        expect(page.get_by_label("Role")).to_have_value("ML intern")
+        editor = _edit(page, "Acme")
+        expect(editor.get_by_label("Role")).to_have_value("ML intern")
+        expect(editor.get_by_label("Notes")).to_have_value("Bring the portfolio")
+        expect(editor.get_by_label("Step", exact=True)).to_have_value("Revise graphs")
+        # Board view: moving a card to the next lane changes its status on the server.
+        editor.get_by_role("button", name="Cancel").click()
+        page.get_by_role("button", name="Board", exact=True).click()
+        page.get_by_role("button", name="Move Acme to Test").click()
+        _eventually(page, lambda: hq_store.get_state()["items"][0]["st"] == 2)
+        # Delete, then undo.
+        _edit(page, "Acme").get_by_role("button", name="Delete").click()
+        _eventually(page, lambda: hq_store.get_state()["items"] == [])
+        page.locator("#undo").click()
+        _eventually(page, lambda: [i["t"] for i in hq_store.get_state()["items"]] == ["Acme"])
         assert not page.errors
         browser.close()
 
@@ -186,9 +234,15 @@ def test_natural_language_and_voice_controls(hub):
         expect(voice).to_have_attribute("aria-pressed", "false")
         _say(page, "unmute")
         expect(page.get_by_role("button", name="Voice on")).to_have_attribute("aria-pressed", "true")
+        from jarvis_hub import voice_tts
+        assert voice_tts.settings()["enabled"] is True  # stored on the server, shared with DO.IT
+        page.reload()
+        _ready(page)
+        expect(page.get_by_role("button", name="Voice on")).to_be_visible()  # survives a reload
         _say(page, "stop speaking")
         _say(page, "mute")
         expect(page.get_by_role("button", name="Voice off")).to_be_visible()
+        assert voice_tts.settings()["enabled"] is False
         assert len(sent) == 2 and not page.errors
         browser.close()
 
@@ -260,12 +314,15 @@ def test_recurring_task_reminders_and_briefing(hub):
         browser = _browser(api)
         page = _open(browser, hub)
         page.get_by_role("button", name="Planner").click()
-        page.locator("#board details summary").first.click()
-        page.get_by_label("Repeat").select_option("daily")
+        editor = _edit(page, "Gym session")
+        editor.get_by_label("Repeat").select_option("d")
+        editor.get_by_role("button", name="Save").click()
         _eventually(page, lambda: hq_store.get_state()["items"][0].get("x") == {"repeat": "daily"})
         page.get_by_role("button", name="Mark Gym session done").click()
         _eventually(page, lambda: len(hq_store.get_state()["items"]) == 2)
-        expect(page.locator("#board")).to_contain_text("Gym session", timeout=8000)
+        # The next occurrence created by the server appears at once, without a refresh.
+        expect(page.locator("#board .it:not(.done)")).to_contain_text("Gym session", timeout=8000)
+        expect(page.locator("#board .it:not(.done)")).to_contain_text("Daily")
         _say(page, "quiet hours 3 to 4")
         _say(page, "reminders on")
         expect(page.locator("#say")).to_contain_text("Reminders on", timeout=8000)
@@ -304,6 +361,8 @@ def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypat
     monkeypatch.setattr(ecosystem, "_provider_ready", lambda pid: (pid == "openjarvis", False))
     preferences.add_project(str(tmp_path), "demo")
     preferences.use_project("demo")
+    from jarvis_hub import voice_tts
+    voice_tts.update_settings({"voice": "browser"})  # the stand-in speech synthesiser records what is said
     with sync_playwright() as api:
         browser = _browser(api)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -312,7 +371,7 @@ def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypat
         page.on("pageerror", lambda error: page.errors.append(str(error)))
         page.add_init_script(VOICE_DOUBLES)
         # This test covers the browser-recogniser fallback, used when no local engine is installed.
-        page.route("**/v1/voice/status", lambda route: route.fulfill(json={"available": False}))
+        page.route("**/v1/voice/status", lambda route: route.fulfill(json={**route.fetch().json(), "available": False}))
         page.on("dialog", lambda d: d.accept())  # one-time consent for the browser speech service
         page.goto(f"{hub.origin}/hq#token={hub.token}")
         _ready(page)
@@ -344,7 +403,56 @@ def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
         page.get_by_label("Quiet from (hour)").fill("21")
         page.get_by_label("Quiet from (hour)").press("Tab")
         _eventually(page, lambda: hq_reminders.settings()["enabled"] and hq_reminders.settings()["quiet_start"] == 21)
+        # Voice settings: the panel names the voice really in use and saves to the server.
+        from jarvis_hub import voice_tts
+        expect(page.locator("#vstate")).to_contain_text("Active voice: " + voice_tts.status()["label"])
+        expect(page.locator("#vstate")).not_to_contain_text("Exact Amelia")  # no cloud voice is configured here
+        page.get_by_label("Speaking rate").fill("1.5")
+        _eventually(page, lambda: voice_tts.settings()["rate"] == 1.5)
+        page.get_by_label("Fallback voice").select_option("none")
+        _eventually(page, lambda: voice_tts.settings()["fallback"] == "none")
+        expect(page.locator("#vstate")).to_contain_text("Active voice: Unavailable")
+        page.once("dialog", lambda d: d.dismiss())  # declining the cloud-speech warning changes nothing
+        page.get_by_label("Allow cloud speech").click()
+        page.wait_for_timeout(300)
+        assert voice_tts.settings()["cloud"] is False
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not page.errors
+        browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_TTS_TEST") != "1", reason="Enable with ECOSYSTEM_TTS_TEST=1 and the local voice")
+def test_typed_command_is_spoken_interrupted_and_yields_to_another_speaker(hub):
+    """Real Piper audio decoded and played by Chromium. Only the loudspeaker is not observed."""
+    from playwright.sync_api import expect, sync_playwright
+    from jarvis_hub import voice_tts
+    voice_tts.update_settings({"voice": "local"})
+    long_text = "This is a long spoken reply. " * 12
+    with sync_playwright() as api:
+        browser = api.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        page = _open(browser, hub)
+        with page.expect_response(lambda r: r.url.endswith("/v1/voice/speak")) as spoken:
+            _say(page, "unmute")  # the reply "Voice replies on." is spoken
+        assert spoken.value.status == 200 and spoken.value.headers["x-voice"] == "local"
+        assert spoken.value.headers["content-type"] == "audio/wav" and len(spoken.value.body()) > 20000
+        expect(page.locator("#mode")).to_have_text("Speaking", timeout=5000)
+        expect(page.locator("#mode")).not_to_have_text("Speaking", timeout=8000)  # ends by itself
+        # Escape interrupts at once.
+        page.evaluate("t => { voice.speak(t) }", long_text)
+        _eventually(page, lambda: page.evaluate("voice.playing") is True, 40)
+        page.keyboard.press("Escape")
+        expect(page.locator("#mode")).not_to_have_text("Speaking", timeout=500)
+        # Another speaker (DO.IT) takes over: this window goes quiet without being asked.
+        page.evaluate("t => { voice.speak(t) }", long_text)
+        _eventually(page, lambda: page.evaluate("voice.playing") is True, 40)
+        voice_tts.speak("DO.IT speaking now.", "doit")
+        expect(page.locator("#mode")).not_to_have_text("Speaking", timeout=3000)
+        assert page.evaluate("voice.playing") is False
+        # Mute is enforced by the server for every client.
+        voice_tts.update_settings({"enabled": False})
+        expect(page.get_by_role("button", name="Voice off")).to_be_visible(timeout=3000)
+        with pytest.raises(voice_tts.SpeechError):
+            voice_tts.speak("still muted", "doit")
         assert not page.errors
         browser.close()
 

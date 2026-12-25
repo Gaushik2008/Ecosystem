@@ -21,13 +21,13 @@ def test_state_round_trip_and_version_conflict():
     assert hq_store.get_state() == {"version": 0, "items": [], "dash": None}
     saved = hq_store.save_state([item(1, d="2027-01-05"), item(2, "hack", "Hack X", st=1,
                                                               x={"team": "Solo", "link": "https://x"})], dash(), 0)
-    assert saved == {"version": 1, "changed": 3}
+    assert saved == {"version": 1, "changed": 3, "spawned": 0}
     state = hq_store.get_state()
     assert [i["id"] for i in state["items"]] == ["id1", "id2"] and state["items"][1]["x"]["team"] == "Solo"
     with pytest.raises(hq_store.Conflict) as stale:
         hq_store.save_state([], None, 0)
     assert stale.value.state["version"] == 1 and len(stale.value.state["items"]) == 2
-    assert hq_store.save_state(state["items"], state["dash"], 1) == {"version": 1, "changed": 0}
+    assert hq_store.save_state(state["items"], state["dash"], 1) == {"version": 1, "changed": 0, "spawned": 0}
 
 
 @pytest.mark.parametrize("bad", [

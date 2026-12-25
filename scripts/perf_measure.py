@@ -6,10 +6,12 @@ embedding model and whisper.cpp build; they are reported as null when absent."""
 import argparse
 import json
 import os
+import resource
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -71,11 +73,43 @@ def main():
         get("/v1/hq")
         lat.append(time.perf_counter() - s)
     report["api_hq_read_ms_median"] = round(statistics.median(lat) * 1000, 1)
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={
+            "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+    short, long_ = "Good evening. Two deadlines are due this week.", "This is a longer spoken reply for timing. " * 5
+    if json.loads(post("/v1/voice/settings", {"enabled": True, "voice": "local", "fallback": "none"}))["active"] == "local":
+        times = []
+        for text in (short, short, short, long_):
+            s = time.perf_counter()
+            post("/v1/voice/speak", {"text": text, "owner": "perf"})
+            times.append(time.perf_counter() - s)
+        report["speech_output_ms_first_call"] = round(times[0] * 1000)  # includes loading the voice from disk
+        report["speech_output_ms_short_sentence"] = round(min(times[1:3]) * 1000)  # request to complete audio
+        report["speech_output_ms_210_characters"] = round(times[3] * 1000)
+        talking = threading.Thread(target=post, args=("/v1/voice/speak", {"text": long_, "owner": "perf"}))
+        talking.start()
+        lat = []
+        while talking.is_alive():
+            s = time.perf_counter()
+            get("/v1/hq")
+            lat.append(time.perf_counter() - s)
+            time.sleep(0.05)
+        report["api_hq_read_ms_median_during_speech"] = round(statistics.median(lat) * 1000, 1)
+        report["dashboard_rss_mb_after_speech"] = rss_mb(proc.pid)
+    else:
+        report["speech_output_ms_short_sentence"] = None
     proc.terminate()
     proc.wait(10)
-
     os.environ["JARVIS_HUB_HOME"] = home
     sys.path.insert(0, str(ROOT / "src"))
+    from jarvis_hub import voice_tts
+    if voice_tts.local_engine():
+        voice_tts.update_settings({"enabled": True, "voice": "local"})
+        voice_tts.speak(long_, "perf")
+        report["speech_output_peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024)
     from jarvis_hub import memory, memory_semantic, voice_local
     for i in range(50):
         memory.save_memory(f"Benchmark fact number {i} about project item {i * 7}.", dedup=False)

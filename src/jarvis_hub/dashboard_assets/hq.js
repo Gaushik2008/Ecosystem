@@ -18,9 +18,11 @@ async function api(path,method='GET',data){const o={method,headers:{Authorizatio
 const r=await fetch('/v1'+path,o),j=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(new Error('Session expired. Reopen JARVIS from the assistant page.'),{status:401});if(!r.ok&&r.status!==409)throw Object.assign(new Error(j.error||'Request failed.'),{status:r.status});return{status:r.status,body:j}}
 function adopt(st){version=st.version;items=st.items;if(st.dash&&dvalid(st.dash))D=st.dash;render()}
 async function pull(){adopt((await api('/hq')).body)}
+/* only the fields the server stores are sent; the planner's working copies stay in the page */
+const wire=i=>({id:i.id,k:i.k,t:i.t,d:i.d,st:i.st,...(i.dn?{dn:i.dn}:{}),...(i.x?{x:i.x}:{})});
 function save(){if(!ready)return;dirty=true;if(!saving)saving=flush()}
-async function flush(){try{while(dirty){dirty=false;const r=await api('/hq/state','POST',{items,dash:D,base_version:version});
-if(r.status===409){adopt(r.body.state);say('Another window changed this first. Your last change was not saved; please redo it.');log('save conflict · reloaded');dirty=false}else version=r.body.version}}
+async function flush(){let fresh=false;try{while(dirty){dirty=false;const r=await api('/hq/state','POST',{items:items.map(wire),dash:D,base_version:version});
+if(r.status===409){adopt(r.body.state);say('Another window changed this first. Your last change was not saved; please redo it.');log('save conflict · reloaded');dirty=false}else{version=r.body.version;fresh=r.body.spawned>0}}if(fresh)await pull()}
 catch(e){say(e.message+' Changes are not saved.');log('save failed');dirty=false}finally{saving=null}}
 const iso=(d=new Date())=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const days=d=>Math.round((Date.parse(d)-Date.parse(iso()))/864e5);
@@ -159,7 +161,7 @@ const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([
 const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Use the search box to find one.`);
 const side=el('div',null,'card gside'),detail=el('div');
 const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();if(!n){detail.append(el('small','Tap a node to see its details and connections.'));return}
-answer(n.label,[n.info,...n.nb.slice(0,8).map(([m])=>m.label)]);detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
+$('#ans')&&($('#ans').hidden=true);detail.append(el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)})))};
 const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say(`Loaded ${G.ext.nodes.length} of ${G.ext.total} nodes.`)}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
 const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
@@ -167,7 +169,7 @@ const bar=line(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;r
 side.append(bar,file,search,detail);
 if(G.src==='work')Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name])=>{const a=items.filter(i=>i.k===k),pc=a.length?Math.round(a.reduce((s,i)=>s+(closed(i)?1:i.st/(ST[k].length-1)),0)/a.length*100):0,tr=el('div',null,'track'),f=el('i');f.style.width=pc+'%';tr.append(f);side.append(line(el('span',name),el('small',pc+'%')),tr)});
 if(G.src==='sample')side.append(el('small',`Sample data: ${N.length} nodes, ${E.length} links. None of it is your own.`));
-side.append(el('small','Drag to rotate. Scroll or pinch to fly in and through. Shift-drag to slide.'),el('small',G.src==='sample'?'Switch to My work to see your own entries.':G.src==='work'?'The ring on a node shows its progress. Red means overdue. Add #tags to names to connect items.':'Made by Graphify: run /graphify . in your project, then import graphify-out/graph.json.'));
+side.append(el('small','Drag to rotate. Scroll or pinch to fly in and through. Ctrl-drag to move across.'),el('small',G.src==='sample'?'Switch to My work to see your own entries.':G.src==='work'?'The ring on a node shows its progress. Red means overdue. Add #tags to names to connect items.':'Made by Graphify: run /graphify . in your project, then import graphify-out/graph.json.'));
 const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph');g.append(wrap,side);g.classList.add('solo');bd.replaceChildren(g);pick(map.get(G.sel));
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const TINT=['#a78bfa','#5fe3e8','#8b7bff','#67c8ff','#c4a6ff','#7cf0d6','#b18cff','#7dd3fc'];
@@ -216,11 +218,11 @@ function slide(dx,dy){const c=G.cam,k=Math.max(120,Math.abs(c.dist))/F(),cy=Math
 const P=new Map();let moved=0,gap=0;
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);cv.focus({preventScroll:true});P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size===1)moved=0;gap=0;spin=false;goal=null};
 cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o){hover=at(e)||null;cv.style.cursor=hover?'pointer':'grab';return}const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
-if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)fly((d-gap)*extent()/120);gap=d;slide(dx/2,dy/2)}else if(e.shiftKey||e.buttons&6)slide(dx,dy);else{G.cam.yaw+=dx*.007;G.cam.pitch=Math.max(-1.5,Math.min(1.5,G.cam.pitch+dy*.007))}};
-cv.onpointerup=e=>{if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
+if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)fly((d-gap)*extent()/120);gap=d;slide(dx/2,dy/2)}else if(e.ctrlKey||e.metaKey||e.shiftKey||e.buttons&6){cv.style.cursor='move';slide(dx,dy)}else{G.cam.yaw+=dx*.007;G.cam.pitch=Math.max(-1.5,Math.min(1.5,G.cam.pitch+dy*.007))}};
+cv.onpointerup=e=>{cv.style.cursor='grab';if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
 cv.onwheel=e=>{e.preventDefault();fly(-Math.sign(e.deltaY)*speed())};
 cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed())}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
-const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom);const show=btn('Controls',()=>{G.panel=true;g.classList.remove('solo')});show.className='show';wrap.append(show);
+const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom,el('small','Drag to rotate · Ctrl + drag to move · Scroll to zoom','ghint'));const show=btn('Controls',()=>{G.panel=true;g.classList.remove('solo')});show.className='show';wrap.append(show);
 requestAnimationFrame(draw)}
 function go(k){tab=k;render()}
 
@@ -228,7 +230,7 @@ let end=0,timerPaused=null;
 function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;syncTimer()}}else if(timerPaused!=null){const s=Math.ceil(timerPaused);$('#timer').textContent='PAUSED '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}}
 setInterval(tick,500);tick();let today=iso();setInterval(()=>{if(today!==iso()){today=iso();render()}},6e4);
 function glitch(){document.body.classList.remove('glitch');void document.body.offsetWidth;document.body.classList.add('glitch')}
-function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;glitch()}
+function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;document.body.dataset.core=name;glitch()}
 function run(raw){const q=raw.trim().toLowerCase();if(!q)return;log('> '+raw.trim());let m;
 if(m=q.match(/^timer\s*(\d+)?/)){const n=Math.max(1,Math.min(999,+(m[1]||5)));timer('start',n).then(()=>say(`Focus timer running for ${n} minutes.`))}
 else if(m=raw.trim().match(/^(task|agent|project|hack(?:athon)?|intern(?:ship)?)\s+(.+)/i)){const w=m[1].toLowerCase(),k=w==='task'?'planner':w.startsWith('hack')?'hack':w.startsWith('intern')?'intern':w;let t=m[2],d='';const x=t.match(/\s+(today|tomorrow|\d{4}-\d\d-\d\d)$/i);if(x){const v=x[1].toLowerCase();d=v==='today'?iso():v==='tomorrow'?iso(new Date(Date.now()+864e5)):v;t=t.slice(0,x.index)}add(k,t,d);say('Added to '+TABS[k].toLowerCase()+'.')}
@@ -239,7 +241,7 @@ else if(q.includes('normal')||q.includes('reset')){(end||timerPaused!=null?timer
 else if(q.includes('time'))say('It is '+new Date().toLocaleTimeString()+'.');
 else if(/^(hi|hello|hey)\b/.test(q))say('Hello. Jarvis online and listening.');
 else if(q.includes('help'))say('Try: task, agent, project, hack or intern followed by a name. Add today, tomorrow or a date. Also: today, projects, focus, timer 25, reset. Keys 1 to 8 switch tabs.');
-else say('I do not know that command yet. Say help for the list.')}
+else say('I do not know that command yet.')}
 $('#f').onsubmit=e=>{e.preventDefault();run($('#in').value);$('#in').value=''};
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>run(b.textContent));
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='/'){e.preventDefault();$('#in').focus()}const k=Object.keys(TABS)[e.key-1];if(k)go(k)});
@@ -411,7 +413,7 @@ panel('Approve agent task',...rows,go,no);say('This needs your approval before a
 catch(e){flash=null;core();panel('Agent task not started',el('p',e.message));say(e.message)}}
 function showRun(sc,id,state){const cancel=btn('Cancel task',async()=>{cancel.disabled=true;try{await api('/tasks/'+id+'/cancel','POST',{})}catch(e){say(e.message)}});
 const wait=el('small','');/* one inference at a time: show why this task is queued, while it is */
-const poll=setInterval(async()=>{if(runningTask!==id)return clearInterval(poll);try{const q=(await api('/inference')).body.waiting.find(x=>x.kind==='agent'&&x.reason);wait.textContent=q?q.reason:''}catch(e){}},1500);
+const poll=setInterval(async()=>{if(runningTask!==id)return clearInterval(poll);try{const q=(await api('/inference')).body.waiting.find(x=>x.kind==='agent'&&x.reason);wait.textContent=q?q.reason:'';if(q)core('Waiting for the model');else if(coreName==='Waiting for the model')core()}catch(e){}},1500);
 panel('Agent task · '+state,kv('Task',sc.task),kv('Agent',sc.platform),kv('Task id',id.slice(0,8)),wait,cancel);say('Approved. Running on '+sc.platform+'.')}
 const TERMINAL=['succeeded','failed','cancelled','timed_out','interrupted','denied','unavailable'];
 async function taskFinished(id,state){if(id!==runningTask)return;runningTask=null;try{const d=(await api('/tasks/'+id)).body;
@@ -433,14 +435,21 @@ const num=(v,min,max)=>{const i=el('input');i.type='number';i.min=min;i.max=max;
 const saveCfg=async()=>{try{await api('/hq/reminders','POST',{enabled:on.checked,health:hl.checked,quiet_start:+qs.value,quiet_end:+qe.value,lead_days:+ld.value});say('Automation settings saved.')}catch(e){say(e.message)}};
 [on,hl,qs,qe,ld].forEach(i=>i.onchange=saveCfg);ctl.append(field('Reminders',on),field('Health alerts',hl),field('Quiet from (hour)',qs),field('Quiet until (hour)',qe),field('Remind days ahead',ld));
 const tv=f.body,frows=tv.history.length?tv.history.map(h=>el('p',new Date(h.started_ts*1e3).toLocaleString()+' · '+Math.round(h.focused_seconds/60)+' of '+Math.round(h.planned_seconds/60)+' min'+(h.completed?'':' · stopped'))):[el('p','No focus sessions yet.')];
-const vs=(await api('/voice/status')).body,vctl=el('div',null,'xgrid'),micSel=el('select'),wk=el('input');wk.type='checkbox';wk.checked=voice.wake;
+const vs=await voice.load(),sp=vs.speech,vc=sp.settings,vctl=el('div',null,'xgrid'),micSel=el('select'),wk=el('input');wk.type='checkbox';wk.checked=voice.wake;
+const box=k=>{const i=el('input');i.type='checkbox';i.checked=vc[k];i.onchange=()=>vset({[k]:i.checked});return i},pickOf=(k,opts)=>{const x=el('select');opts.forEach(([a,b])=>x.add(new Option(b,a)));x.value=vc[k];x.onchange=()=>vset({[k]:x.value});return x},
+slide=(k,min,max)=>{const i=el('input');i.type='range';i.min=min;i.max=max;i.step=.05;i.value=vc[k];i.onchange=()=>vset({[k]:+i.value});return i};
+const vset=async o=>{try{await voice.set(o);if(tab===at)renderSystem(bd)}catch(e){say(e.message)}};
+const cloudBox=el('input');cloudBox.type='checkbox';cloudBox.checked=vc.cloud;cloudBox.onchange=()=>{if(cloudBox.checked&&!confirm('Cloud speech sends the text of each spoken reply to ElevenLabs and uses your paid credits. Allow it?')){cloudBox.checked=false;return}vset({cloud:cloudBox.checked})};
+const vstate=el('p','Active voice: '+sp.label+(sp.active==='local'?' ('+sp.local.voice+', on this computer)':sp.active==='amelia'&&sp.amelia.voice_name?' ('+sp.amelia.voice_name+')':'')+'. Preferred: Amelia – Enthusiastic and Expressive.');vstate.id='vstate';
+const vnotes=[sp.amelia.configured?null:'Amelia: '+sp.amelia.setup,sp.local.available?null:'Local voice: '+sp.local.setup,sp.error?'Last speech error: '+sp.error:null].filter(Boolean).map(t=>el('small',t));
+const vprev=btn('Preview voice',()=>voice.speak('Hello, this is the voice JARVIS is using right now.',true));
 micSel.add(new Option('Default microphone',''));try{(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default').forEach((d,n)=>micSel.add(new Option(d.label||'Microphone '+(n+1),d.deviceId)))}catch{}
 micSel.value=localStorage.getItem('jarvis-mic')||'';micSel.onchange=()=>{localStorage.setItem('jarvis-mic',micSel.value);say('Microphone saved.')};
 wk.onchange=async()=>{if(!(await voice.setWake(wk.checked)))wk.checked=false};
-vctl.append(field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
+vctl.append(field('Speak replies',box('enabled')),field('Speak automatically',box('auto')),field('Voice',pickOf('voice',[['amelia','Amelia (cloud, ElevenLabs)'],['local','Local voice (Piper)'],['browser','Browser voice']])),field('Fallback voice',pickOf('fallback',[['local','Local voice (Piper)'],['browser','Browser voice'],['none','None (stay silent)']])),field('Allow cloud speech',cloudBox),field('Volume',slide('volume',0,1)),field('Speaking rate',slide('rate',.5,2)),field('Push-to-talk button',box('ptt')),field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
 const vinfo=el('p',vs.available?`Local speech recognition: ${vs.engine} (${vs.model}). Audio stays on this computer.`:'Local speech recognition not installed. '+vs.setup);
 if(tab!==at)return;
-bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vinfo,vctl),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
+bd.replaceChildren(el('h2','System'),sec('Agents',...trows),sec('Voice',vstate,...vnotes,vinfo,vctl,vprev),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows))}
 catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
@@ -455,11 +464,12 @@ function core(override){const busy=liveTasks.size,name=override||(voice.listenin
 if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
-if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';return e.category}
+if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';if(e.category.startsWith('voice.'))return 'voice · '+(e.state==='speaking'?'speaking':e.state==='stopped'?'stopped':e.state==='muted'?'muted':'settings saved');return e.category}
 if(e.entity_type==='workflow')return 'workflow · '+e.category.replace('_',' ')+(d.step?' · '+d.step:'')+' · '+e.state;return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
 function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='workflow')refreshWorkflow(e.entity_id,e.state);if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
 if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.');if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
+if(live&&e.category?.startsWith('voice.'))voice.onEvent(e);
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
 async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
 online=true;core();const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
@@ -476,19 +486,37 @@ try{let st=(await api('/hq')).body;
 const old=JSON.parse(localStorage.getItem(KEY)||'null'),oldDash=JSON.parse(localStorage.getItem(DKEY)||'null');
 if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){const r=(await api('/hq/import','POST',{items:valid(old)?old.map(i=>({id:i.id,k:i.k,t:i.t.replace('in HALCYON','in JARVIS').trim(),d:i.d,st:i.st,...(/^\d{4}-\d\d-\d\d$/.test(i.dn||'')?{dn:i.dn}:{})})).filter(i=>i.t&&i.t.length<=300&&!/[\x00-\x1f]/.test(i.t)&&/^[A-Za-z0-9_-]{1,40}$/.test(i.id)&&(!i.d||/^\d{4}-\d\d-\d\d$/.test(i.d))):[],dash:dvalid(oldDash)?oldDash:null})).body;
 localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
-ready=true;adopt(st);const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
+ready=true;adopt(st);await voice.load().catch(()=>{});if(localStorage.getItem('jarvis-voice')){if(localStorage.getItem('jarvis-voice')==='on'&&!voice.on)await voice.set({enabled:true}).catch(()=>{});localStorage.removeItem('jarvis-voice')}
+const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();systemVitals();setInterval(systemVitals,10000);stream(act.cursor)}
 catch(e){say(e.message);log('backend unavailable')}}
-/* voice: opt-in, half-duplex (never listens while speaking), one utterance at a time */
-const voice=(()=>{const tts=window.speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const v={on:localStorage.getItem('jarvis-voice')==='on',speaking:false,listening:false,rec:null};
-v.speak=t=>{if(!v.on||!tts||!t)return;tts.cancel();const u=new SpeechSynthesisUtterance(t);u.onstart=()=>{v.speaking=true;core()};u.onend=u.onerror=()=>{v.speaking=false;core()};tts.speak(u)};
-v.stop=()=>{tts?.cancel();v.speaking=false;v.rec?.abort();v.listening=false;core();return 'stopped'};
-v.setOn=on=>{v.on=on;localStorage.setItem('jarvis-voice',on?'on':'off');if(!on)v.stop();toggle.textContent=on?'Voice on':'Voice off';toggle.setAttribute('aria-pressed',on);say(on?'Voice replies on.':'Voice muted.')};
-const chips=$('.chips'),toggle=el('button',v.on?'Voice on':'Voice off');toggle.type='button';toggle.setAttribute('aria-pressed',v.on);toggle.onclick=()=>v.setOn(!v.on);chips.append(toggle);
+/* voice: opt-in, half-duplex (never listens while speaking), one utterance and one speaker at a time.
+   Settings and the voice itself come from the server, shared with DO.IT; the browser voice is the offline fallback. */
+const voice=(()=>{const tts=window.speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition,ME='hq'+uid();
+const v={on:false,sp:null,speaking:false,listening:false,rec:null,quietUntil:0};let gen=0,actx=null,node=null;
+const paintToggle=()=>{toggle.textContent=v.on?'Voice on':'Voice off';toggle.setAttribute('aria-pressed',v.on);mic.hidden=!!v.sp&&!v.sp.settings.ptt};
+v.load=async()=>{const s=(await api('/voice/status')).body;v.local=s.available;v.sp=s.speech;v.on=s.speech.settings.enabled;paintToggle();return s};
+v.set=async o=>{v.sp=(await api('/voice/settings','POST',o)).body;v.on=v.sp.settings.enabled;if(!v.on)v.halt();paintToggle()};
+/* stop this window's audio at once; a newer utterance or another speaker makes the old one stale */
+v.halt=()=>{gen++;try{node?.stop()}catch{}node=null;v.playing=false;tts?.cancel();if(v.speaking){v.speaking=false;core()}};
+const chunks=t=>{const out=[];let cur='';for(const part of t.match(/[^.!?\n]+[.!?]*\s*/g)||[t]){if(cur&&(cur+part).length>120){out.push(cur);cur=''}cur+=part}if(cur.trim())out.push(cur);return out.map(c=>c.trim().slice(0,700)).filter(Boolean).slice(0,16)};
+const play=(buf,vol,my)=>new Promise(async(done,fail)=>{try{actx=actx||new AudioContext();await actx.resume();const data=await actx.decodeAudioData(buf);if(my!==gen)return done();
+const src=actx.createBufferSource(),g=actx.createGain();g.gain.value=vol;src.buffer=data;src.connect(g);g.connect(actx.destination);src.onended=()=>{v.playing=false;done()};node=src;src.start();v.playing=true}catch(e){fail(e)}});
+const browserSay=(t,cfg,my)=>new Promise(done=>{if(!tts||my!==gen)return done();const u=new SpeechSynthesisUtterance(t);u.volume=cfg.volume;u.rate=cfg.rate;u.onend=u.onerror=done;tts.speak(u)});
+v.speak=async(t,preview)=>{const cfg=v.sp?.settings;if(!cfg||!t||!v.sp.active||(!preview&&(!v.on||!cfg.auto)))return;v.halt();const my=++gen;v.speaking=true;core();
+try{if(v.sp.active==='browser')await browserSay(t,cfg,my);else for(const part of chunks(t)){if(my!==gen)return;
+const r=await fetch('/v1/voice/speak',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'application/json'},body:JSON.stringify(preview?{text:part,owner:ME,preview:true}:{text:part,owner:ME}),cache:'no-store'});
+if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Speech failed.');const buf=await r.arrayBuffer();if(my!==gen)return;await play(buf,cfg.volume,my)}}
+catch(e){if(my===gen){log('voice · '+e.message+(cfg.fallback==='none'?'':' Using the browser voice.'));if(cfg.fallback!=='none')await browserSay(t,cfg,my)}}
+finally{if(my===gen){v.speaking=false;core()}}};
+v.stop=()=>{v.halt();v.rec?.abort();v.listening=false;core();if(TOKEN)api('/voice/stop','POST',{owner:ME}).catch(()=>{});return 'stopped'};
+v.setOn=async on=>{try{await v.set({enabled:on});say(on?'Voice replies on.':'Voice muted.')}catch(e){say(e.message)}};
+/* another speaker (DO.IT or another window) started, someone pressed stop, or the settings changed */
+v.onEvent=e=>{if(e.category==='voice.settings')return v.load().catch(()=>{});if(e.entity_id===ME)return;v.halt();if(e.state==='speaking')v.quietUntil=Date.now()+15000};
+const chips=$('.chips'),toggle=el('button','Voice off');toggle.type='button';toggle.setAttribute('aria-pressed',false);toggle.onclick=()=>v.setOn(!v.on);chips.append(toggle);
 /* microphone: the local whisper.cpp engine when installed (audio never leaves this computer), else the
    browser recogniser after one-time consent. One listener at a time; never records while speaking. */
 v.local=null;v.clip=null;v.busy=false;
-v.status=async()=>{if(v.local===null){try{v.local=(await api('/voice/status')).body.available}catch{v.local=false}}return v.local};
+v.status=async()=>{if(v.local===null){try{await v.load()}catch{v.local=false}}return v.local};
 async function recordClip({maxMs=15000,silenceMs=900,waitMs=6000}={}){const id=localStorage.getItem('jarvis-mic')||'';
 const stream=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id},echoCancellation:true}:{echoCancellation:true}});
 const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),chunks=[];let started=false,loud=0;const t0=performance.now();
@@ -502,26 +530,293 @@ w(0,'RIFF');buf.setUint32(4,36+len*2,true);w(8,'WAVE');w(12,'fmt ');buf.setUint3
 for(let i=0;i<len;i++){let a=0;const s0=Math.floor(i*step),s1=Math.max(s0+1,Math.floor((i+1)*step));for(let k=s0;k<s1;k++)a+=all[k]||0;const x=Math.max(-1,Math.min(1,a/(s1-s0)));buf.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([buf],{type:'audio/wav'})}
 async function transcribe(blob){const r=await fetch('/v1/voice/transcribe',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,'Content-Type':'audio/wav'},body:blob,cache:'no-store'});
 const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Speech recognition failed.');return j.text||''}
-v.listenLocal=async(opts)=>{if(v.busy)return null;v.busy=true;tts?.cancel();v.speaking=false;v.listening=true;mic.textContent='Stop';core();
-try{const clip=await recordClip(opts);v.listening=false;mic.textContent='Talk';if(!clip.started)return '';core('Thinking');return await transcribe(toWav(clip.chunks,clip.rate))}
+v.listenLocal=async(opts)=>{if(v.busy)return null;v.busy=true;v.halt();v.listening=true;mic.textContent='Stop';core();
+try{const clip=await recordClip(opts);v.listening=false;mic.textContent='Talk';if(!clip.started)return '';core('Transcribing');return await transcribe(toWav(clip.chunks,clip.rate))}
 finally{v.listening=false;v.busy=false;mic.textContent='Talk';core()}};
 const mic=el('button','Talk');mic.type='button';mic.className='mic';mic.setAttribute('aria-label','Push to talk');
 mic.onclick=async()=>{if(v.listening){v.clip?.stop();v.rec?.stop();return}if(v.busy||v.wakeBusy)return;
 if(await v.status()){try{const text=await v.listenLocal();if(text){log('heard · '+text);$('#in').value='';run(text)}else say('I did not hear anything.')}catch(e){say(e.message)}return}
 if(!SR){say('No speech recognition is available. Install the local engine to talk to JARVIS.');return}
 if(!localStorage.getItem('jarvis-mic-ok')){if(!confirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?"))return;localStorage.setItem('jarvis-mic-ok','1')}
-tts?.cancel();v.speaking=false;const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
+v.halt();const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
 r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value='';run(t)}};r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('Voice input unavailable: '+e.error+'.')};
 r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic);
 /* optional wake word: off by default, local engine only, listens only while this page is open and visible */
 v.wake=localStorage.getItem('jarvis-wake')==='on';v.wakeBusy=false;
 v.setWake=async on=>{if(on&&!(await v.status())){say('The wake word needs the local speech engine.');return false}v.wake=on;localStorage.setItem('jarvis-wake',on?'on':'off');if(on)wakeLoop();say(on?'Wake word on. Say "Jarvis" followed by a command.':'Wake word off.');return true};
-async function wakeLoop(){if(v.wakeBusy)return;v.wakeBusy=true;try{while(v.wake){if(document.hidden||v.speaking||v.busy||!online){await new Promise(r=>setTimeout(r,800));continue}
+async function wakeLoop(){if(v.wakeBusy)return;v.wakeBusy=true;try{while(v.wake){if(document.hidden||v.speaking||v.busy||!online||Date.now()<v.quietUntil){await new Promise(r=>setTimeout(r,800));continue}
 let text='';try{text=await v.listenLocal({maxMs:6000,silenceMs:700,waitMs:4000})}catch{await new Promise(r=>setTimeout(r,3000));continue}
 const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m)continue;
 let cmd=m[1].trim();if(!cmd){say('Yes?');await new Promise(r=>setTimeout(r,900));cmd=(await v.listenLocal().catch(()=>''))||''}
 if(cmd){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
 if(v.wake)setTimeout(()=>v.status().then(ok=>ok?wakeLoop():null),2000);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});return v})();
+addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});addEventListener('pagehide',()=>{v.wake=false;v.halt();v.clip?.stop();actx?.close()});paintToggle();return v})();
 {const baseSay=say;say=function(t){baseSay(t);voice.speak(t)}}
+
+
+(()=>{
+const PIPE=['agent','project','hack','intern'],PLAN=['planner',...PIPE];
+const PR=['','low','med','high'],PRN=['None','Low','Medium','High'],REP={'':'Never',d:'Daily',wd:'Weekdays',w:'Weekly',m:'Monthly'};
+const VK='jarvis-views-v1';let views={};try{views=JSON.parse(localStorage.getItem(VK))||{}}catch{}
+const view=()=>{const ok=tab==='planner'?['list','week','month']:['board','list'];return ok.includes(views[tab])?views[tab]:ok[0]};
+const setView=v=>{views[tab]=v;try{localStorage.setItem(VK,JSON.stringify(views))}catch{}render()};
+let q='',filter='',only=false,offset=0,mo=0,picked=iso(),showDone=false,lastTab='';
+const dt=s=>new Date(s+'T12:00'),plus=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const plusM=(s,n)=>{const d=dt(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
+const fmt=(s,o={day:'numeric',month:'short'})=>dt(s).toLocaleDateString('en-IN',o);
+const clock=t=>{const[h,m]=t.split(':').map(Number);return(h%12||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?' am':' pm')};
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'';
+const order=(a,b)=>closed(a)-closed(b)||(a.d||'9999').localeCompare(b.d||'9999')||(b.p||0)-(a.p||0)||(a.tm||'99').localeCompare(b.tm||'99');
+
+/* extra fields are optional, so old data and backups still load */
+const baseValid=valid;valid=a=>baseValid(a)&&a.every(i=>['tm','note','url','rep','spawn'].every(k=>i[k]==null||typeof i[k]==='string')&&(i.p==null||[0,1,2,3].includes(i.p))&&(i.sub==null||Array.isArray(i.sub)&&i.sub.every(s=>s&&typeof s.t==='string')));
+
+/* The backend is authoritative. The planner's fields are kept in each item's details (x), and the
+   server creates the next occurrence of a repeating task, so nothing here depends on this browser. */
+const RC={daily:'d',weekdays:'wd',weekly:'w',monthly:'m'},RW={d:'daily',wd:'weekdays',w:'weekly',m:'monthly'},LINK={planner:'url',agent:'repo',project:'repo',hack:'link',intern:'link'};
+const flat=i=>{const x=i.x||{};i.note=x.note||'';i.rep=i.k==='planner'?RC[x.repeat]||'':'';i.url=x[LINK[i.k]]||'';i.tm=x.tm||'';i.p=+x.p||0;try{i.sub=x.sub?JSON.parse(x.sub):[]}catch{i.sub=[]}if(!Array.isArray(i.sub))i.sub=[];return i};
+const pack=i=>{const x={...(i.x||{})},put=(k,v)=>{if(v===undefined)return;if(v)x[k]=String(v).slice(0,1000);else delete x[k]};
+ put('note',i.note);if(i.k==='planner')put('repeat',i.rep===undefined?undefined:RW[i.rep]||'');put(LINK[i.k],i.url===undefined?undefined:safeUrl(i.url));put('tm',i.tm);put('p',i.p);
+ if(i.sub)x.sub=JSON.stringify(i.sub.slice(0,20).map(s=>({t:String(s.t).slice(0,120),done:!!s.done})));if(!i.sub?.length)delete x.sub;
+ if(Object.keys(x).length)i.x=x;else delete i.x};
+const baseSave=save;save=function(){items.forEach(pack);baseSave()};
+const baseAdopt=adopt;adopt=function(st){st.items.forEach(flat);baseAdopt(st)};
+
+/* natural language: dates, time, priority, repeat */
+function smart(raw){let t=' '+raw.trim()+' ';const o={d:'',tm:'',p:0,rep:''},today=iso();
+ const cut=(re,f)=>{const m=t.match(re);if(m&&f(m)!==false)t=t.replace(m[0],' ')};
+ cut(/\s!(high|med|medium|low|[123])(?=\s)/i,m=>{const w=m[1].toLowerCase();o.p={high:3,1:3,med:2,medium:2,2:2,low:1,3:1}[w]});
+ cut(/\s(?:every\s+(day|week|month)|(daily|weekly|monthly))(?=\s)/i,m=>{o.rep=(m[1]||m[2])[0].toLowerCase();if(m[2])o.rep={daily:'d',weekly:'w',monthly:'m'}[m[2].toLowerCase()]});
+ cut(/\s(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)(?=\s)/i,m=>{let h=+m[1];if(h<1||h>12)return false;h=h%12+(m[3].toLowerCase()==='pm'?12:0);o.tm=String(h).padStart(2,'0')+':'+(m[2]||'00')});
+ if(!o.tm)cut(/\s(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?=\s)/i,m=>{o.tm=m[1].padStart(2,'0')+':'+m[2]});
+ const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],pre='\\s(?:(?:on|by|due)\\s+)?',mn='('+MON.join('|')+')[a-z]*';
+ const cal=(day,m)=>{const mi=MON.indexOf(m.toLowerCase());let y=new Date().getFullYear(),x=new Date(y,mi,+day,12);if(x.getMonth()!==mi)return false;if(iso(x)<today)x.setFullYear(y+1);o.d=iso(x)};
+ cut(new RegExp(pre+'(\\d{4}-\\d\\d-\\d\\d)(?=\\s)','i'),m=>{if(isNaN(dt(m[1])))return false;o.d=m[1]});
+ if(!o.d)cut(new RegExp(pre+'(\\d{1,2})(?:st|nd|rd|th)?\\s+'+mn+'(?=\\s)','i'),m=>cal(m[1],m[2]));
+ if(!o.d)cut(new RegExp(pre+mn+'\\s+(\\d{1,2})(?:st|nd|rd|th)?(?=\\s)','i'),m=>cal(m[2],m[1]));
+ if(!o.d)cut(/\sin\s+(\d{1,3})\s+(day|week)s?(?=\s)/i,m=>{o.d=plus(today,+m[1]*(m[2].toLowerCase()==='week'?7:1))});
+ if(!o.d)cut(/\snext\s+week(?=\s)/i,()=>{o.d=plus(today,7)});
+ if(!o.d)cut(/\s(?:(?:on|by|due|next)\s+)?(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|wed|thu|fri|sat)(?=\s)/i,m=>{const w=m[1].toLowerCase();o.d=w==='today'||w==='tonight'?today:w==='tomorrow'?plus(today,1):plus(today,(WD.indexOf(w.slice(0,3))-new Date().getDay()+7)%7)});
+ o.t=t.replace(/\s+/g,' ').trim();if(o.rep&&!o.d)o.d=today;return o}
+window.jsmart=smart;
+const chips=(o)=>[o.d&&el('span',fmt(o.d),'chip'),o.tm&&el('span',clock(o.tm),'chip'),o.p&&el('span',PRN[o.p],'chip '+PR[o.p]),o.rep&&el('span',REP[o.rep],'chip')].filter(Boolean);
+
+/* editor */
+const dlg=el('dialog');dlg.setAttribute('aria-label','Edit entry');$('.app').append(dlg);dlg.addEventListener('keydown',e=>e.stopPropagation());
+function edit(id){const i=items.find(x=>x.id===id);if(!i)return;const sub=(i.sub||[]).map(s=>({...s})),f=el('form');
+ const lab=(t,c)=>{const l=el('label',t);l.append(c);return l};
+ const inp=(type,v)=>{const x=el(type==='area'?'textarea':'input');if(type!=='area')x.type=type;x.value=v||'';return x};
+ const sel=(pairs,v)=>{const x=el('select');pairs.forEach(([a,b])=>x.add(new Option(b,a)));x.value=v;return x};
+ const name=inp('text',i.t);name.required=true;
+ const d=inp('date',i.d),tm=inp('time',i.tm),st=sel(ST[i.k].map((v,n)=>[n,v]),i.st),p=sel(PRN.map((v,n)=>[n,v]),i.p||0),rep=sel(Object.entries(REP),i.rep||''),url=inp('url',i.url),note=inp('area',i.note);url.placeholder='https://';note.maxLength=1000;name.maxLength=300;
+ const xd={},kind=DETAILS[i.k].filter(([f])=>!['note','repeat','repo','link'].includes(f)).map(([f,label,type])=>{const x=inp(type||'text',i.x?.[f]);x.maxLength=1000;x.oninput=()=>xd[f]=x.value.trim();return lab(label,x)});
+ const steps=el('div');const draw=()=>steps.replaceChildren(...sub.map((s,n)=>{const r=el('div',null,'sub'),c=inp('checkbox'),x=inp('text',s.t);c.checked=!!s.done;c.onchange=()=>s.done=c.checked;c.setAttribute('aria-label','Step done');x.maxLength=120;x.oninput=()=>s.t=x.value;x.setAttribute('aria-label','Step');r.append(c,x,btn('✕',()=>{sub.splice(n,1);draw()}));return r}));draw();
+ const more=inp('text');more.placeholder='Add a step and press Enter';
+ more.maxLength=120;const push=()=>{if(more.value.trim()&&sub.length<20){sub.push({t:more.value.trim(),done:false});more.value='';draw()}};
+ more.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();push()}};
+ const two=(...k)=>{const w=el('div',null,'two');w.append(...k);return w};
+ const go_=el('button','Save');go_.type='submit';const del=btn('Delete',()=>{dlg.close();remove(i.id)});del.className='del';
+ const acts=el('div',null,'acts');acts.append(del,btn('Cancel',()=>dlg.close()),go_);
+ const link=safeUrl(i.url),a=el('a','Open link ↗');if(link){a.href=link;a.target='_blank';a.rel='noopener';a.style.color='var(--c)'}
+ f.append(el('h2',TABS[i.k]),lab('Title',name),two(lab('Date',d),lab('Time',tm)),two(lab('Status',st),lab('Priority',p)),...(i.k==='planner'?[two(lab('Repeat',rep),lab('Link',url))]:[lab('Link',url)]),...kind,...(link?[a]:[]),lab('Notes',note),el('label','Steps'),steps,more,acts);
+ f.onsubmit=e=>{e.preventDefault();const cur=items.find(x=>x.id===id);if(!cur||!name.value.trim())return dlg.close();push();
+  const x={...(cur.x||{})};for(const f in xd){if(xd[f])x[f]=xd[f];else delete x[f]}cur.x=x;
+  Object.assign(cur,{t:name.value.trim(),d:d.value,tm:tm.value,st:+st.value,p:+p.value,rep:rep.value,url:url.value.trim(),note:note.value.trim(),sub:sub.filter(s=>s.t.trim())});dlg.close();save();render()};
+ dlg.replaceChildren(f);dlg.showModal()}
+function remove(id){const at=items.findIndex(x=>x.id===id);if(at<0)return;const[i]=items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='Undo delete: '+i.t;clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}}
+
+const change=(i,o)=>{Object.assign(i,o);save();render()};
+const toggle=i=>change(i,{st:i.st?0:1});
+function drag(node,id){node.draggable=true;node.ondragstart=e=>e.dataTransfer.setData('text/jarvis',id)}
+function drop(node,f){node.ondragover=e=>{e.preventDefault();node.classList.add('over')};node.ondragleave=()=>node.classList.remove('over');node.ondrop=e=>{e.preventDefault();node.classList.remove('over');const i=items.find(x=>x.id===e.dataTransfer.getData('text/jarvis'));if(i)f(i)}}
+function card2(i,mode){const c=el('div',null,'it '+PR[i.p||0]+(closed(i)?' done':''));
+ if(i.k==='planner')c.append(check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),()=>toggle(i)));
+ const o=btn('',()=>edit(i.id));o.className='open';o.append(el('b',i.t));const m=el('span',null,'meta');
+ if(tab==='planner'&&i.k!=='planner')m.append(el('span',TABS[i.k],'chip'));
+ if(i.d&&mode!=='cal')m.append(el('span',fmt(i.d)+(closed(i)?'':' · '+when(i.d)),'chip'+(!closed(i)&&days(i.d)<0?' late':'')));
+ if(i.tm)m.append(el('span',clock(i.tm),'chip'));if(i.p)m.append(el('span',PRN[i.p],'chip '+PR[i.p]));
+ if(i.sub?.length)m.append(el('span','☑ '+i.sub.filter(s=>s.done).length+'/'+i.sub.length,'chip'));
+ if(i.rep)m.append(el('span','↻ '+REP[i.rep],'chip'));if(i.note)m.append(el('span','Note','chip'));if(i.url)m.append(el('span','Link','chip'));
+ o.append(m);c.append(o);
+ if(mode==='list'&&i.k!=='planner'){const s=el('select');ST[i.k].forEach((v,n)=>s.add(new Option(v,n)));s.value=i.st;s.setAttribute('aria-label','Status of '+i.t);s.onchange=()=>change(i,{st:+s.value});c.append(s)}
+ if(mode==='board'){const mv=el('span',null,'mv');[['←',-1],['→',1]].forEach(([s,n])=>{const to=i.st+n;if(ST[i.k][to]){const b=btn(s,()=>change(i,{st:to}));b.setAttribute('aria-label',`Move ${i.t} to ${ST[i.k][to]}`);mv.append(b)}});c.append(mv)}
+ if(mode==='board'||mode==='cal')drag(c,i.id);return c}
+
+const scope=()=>items.filter(i=>tab==='planner'?(i.k==='planner'||i.d)&&(!only||i.k==='planner'):i.k===tab);
+const match2=i=>!q||(i.t+' '+(i.note||'')).toLowerCase().includes(q.toLowerCase());
+const FILTERS={late:i=>!closed(i)&&i.d&&days(i.d)<0,today:i=>!closed(i)&&i.d===iso(),week:i=>!closed(i)&&i.d&&days(i.d)>=0&&days(i.d)<=7,done:i=>closed(i)};
+const empty=t=>el('div',t,'empty');
+const sec=(title,n,...act)=>{const s=el('div',null,'sec'),h=el('h2',title);h.append(el('i',n));s.append(h,...act);return s};
+
+function listView(out){const all=scope().filter(match2).sort(order);
+ const put=(title,a,...act)=>{if(a.length)out.append(sec(title,a.length,...act),...a.map(i=>card2(i,'list')))};
+ if(filter){const a=all.filter(FILTERS[filter]);a.length?put({late:'Overdue',today:'Today',week:'Next 7 days',done:'Done'}[filter],a):out.append(empty('Nothing in this view.'));return}
+ const open=all.filter(i=>!closed(i)),late=open.filter(i=>i.d&&days(i.d)<0);
+ put('Overdue',late,btn('Move all to today',()=>{late.forEach(i=>i.d=iso());save();render()}));
+ put('Today',open.filter(i=>i.d===iso()));put('Tomorrow',open.filter(i=>i.d&&days(i.d)===1));
+ put('Next 7 days',open.filter(i=>i.d&&days(i.d)>1&&days(i.d)<=7));put('Later',open.filter(i=>i.d&&days(i.d)>7));put('No date',open.filter(i=>!i.d));
+ const done=all.filter(closed);if(done.length){out.append(sec('Done',done.length,btn(showDone?'Hide':'Show',()=>{showDone=!showDone;render()})));if(showDone)out.append(...done.map(i=>card2(i,'list')))}
+ if(!all.length)out.append(empty(q?'No entry matches your search.':'Nothing here yet. Type above to add your first one.'))}
+
+function boardView(out){const all=scope().filter(match2).filter(filter?FILTERS[filter]:()=>true).sort(order),k=el('div',null,'kan');
+ ST[tab].forEach((name,n)=>{const a=all.filter(i=>i.st===n),lane=el('section',null,'lane'),h=el('h3',name);h.append(el('span',a.length));lane.append(h,...a.map(i=>card2(i,'board')));drop(lane,i=>{if(i.k===tab)change(i,{st:n})});k.append(lane)});out.append(k)}
+
+const calNav=(label,move,reset)=>{const n=el('div',null,'cal-nav'),a=btn('←',()=>move(-1)),b=btn('→',()=>move(1));a.setAttribute('aria-label','Previous');b.setAttribute('aria-label','Next');n.append(el('b',label),a,btn('Today',reset),b);return n};
+function addOn(d){const i=item('planner','New task',d);items.push(i);save();render();edit(i.id)}
+function weekView(out){const now=iso(),mon=plus(now,-((new Date().getDay()+6)%7)+offset*7),all=scope().filter(match2),w=el('div',null,'wk');
+ out.append(calNav(fmt(mon)+' – '+fmt(plus(mon,6)),n=>{offset+=n;render()},()=>{offset=0;render()}));
+ for(let n=0;n<7;n++){const d=plus(mon,n),c=el('section',null,'day'+(d===now?' now':''));c.append(el('h3',fmt(d,{weekday:'short',day:'numeric'})),...all.filter(i=>i.d===d).sort(order).map(i=>card2(i,'cal')),btn('+ Add',()=>addOn(d)));drop(c,i=>change(i,{d}));w.append(c)}
+ out.append(w);const loose=all.filter(i=>!i.d&&!closed(i));if(loose.length)out.append(sec('Not scheduled',loose.length),...loose.map(i=>card2(i,'list')))}
+function monthView(out){const base=plusM(iso().slice(0,8)+'01',mo),month=base.slice(0,7),start=plus(base,-((dt(base).getDay()+6)%7)),all=scope().filter(match2),g=el('div',null,'mon');
+ out.append(calNav(fmt(base,{month:'long',year:'numeric'}),n=>{mo+=n;picked=plusM(iso().slice(0,8)+'01',mo);render()},()=>{mo=0;picked=iso();render()}));
+ g.append(...['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>el('small',d)));
+ for(let n=0;n<42;n++){const d=plus(start,n),a=all.filter(i=>i.d===d).sort(order),c=btn('',()=>{picked=d;render()});c.className='cell'+(d.slice(0,7)!==month?' out':'')+(d===iso()?' now':'');c.setAttribute('aria-pressed',d===picked);c.setAttribute('aria-label',fmt(d)+', '+a.length+' entries');c.append(el('b',+d.slice(8)),...a.slice(0,3).map(i=>el('em',i.t)));if(a.length>3)c.append(el('small','+'+(a.length-3)));drop(c,i=>change(i,{d}));g.append(c)}
+ const a=all.filter(i=>i.d===picked).sort(order);out.append(g,sec(fmt(picked,{weekday:'long',day:'numeric',month:'long'}),a.length,btn('+ Add',()=>addOn(picked))),...(a.length?a.map(i=>card2(i,'list')):[empty('Nothing on this day.')]))}
+
+function build(bd){const tools=bd.querySelector('.tools'),backup=bd.querySelector(':scope>textarea'),v=view(),all=scope(),open=all.filter(i=>!closed(i));
+ const head=el('div',null,'pl-head'),title=el('div'),next=open.filter(i=>i.d&&days(i.d)>=0).sort(order)[0];
+ title.append(el('h2',TABS[tab]),el('p',`${open.length} open`+(next?` · next: ${next.t}, ${when(next.d)}`:'')));
+ const seg=el('div',null,'seg');(tab==='planner'?['list','week','month']:['board','list']).forEach(x=>{const b=btn(x[0].toUpperCase()+x.slice(1),()=>setView(x));b.setAttribute('aria-pressed',x===v);seg.append(b)});head.append(title,seg);
+ const stats=el('div',null,'stats');[['late','Overdue'],['today','Today'],['week','Next 7 days'],['done','Done']].forEach(([k,n])=>{const c=all.filter(FILTERS[k]).length,b=btn('',()=>{filter=filter===k?'':k;if(tab==='planner')views[tab]='list';render()});b.append(el('b',c),el('span',n));if(k==='late'&&c)b.className='bad';b.setAttribute('aria-pressed',filter===k);stats.append(b)});
+ const f=el('form',null,'quick'),n=el('input'),go_=el('button','Add'),hint=el('div',null,'hint');n.type='text';n.id='quick';n.autocomplete='off';go_.type='submit';n.setAttribute('aria-label','Quick add');
+ n.placeholder={planner:'Add a task: revise DSA tomorrow 7pm !high',agent:'Add an agent idea',project:'Add a project: portfolio site by 10 jan',hack:'Add a hackathon and its deadline',intern:'Add a company: Zoho SDE intern friday'}[tab];
+ const tip='Understands dates, times, !high / !med / !low, and "every week".';
+ const preview=()=>{const o=smart(n.value),c=n.value.trim()?chips(o):[];hint.replaceChildren(...(c.length?c:[el('span',tip)]))};n.oninput=preview;preview();
+ f.append(n,go_);f.onsubmit=e=>{e.preventDefault();const o=smart(n.value);if(!o.t)return;const i=item(tab,o.t,o.d);Object.assign(i,{tm:o.tm,p:o.p,rep:o.rep});items.push(i);filter='';q='';save();log('added '+o.t);render();$('#quick').focus()};
+ const bar=el('div',null,'bar'),s=el('input'),out=el('div');s.type='search';s.value=q;s.placeholder='Search '+TABS[tab].toLowerCase();s.setAttribute('aria-label','Search');
+ const draw=()=>{out.replaceChildren();({list:listView,board:boardView,week:weekView,month:monthView})[view()](out)};
+ s.oninput=()=>{q=s.value;draw()};bar.append(s);
+ if(tab==='planner'){const b=btn('Tasks only',()=>{only=!only;render()});b.setAttribute('aria-pressed',only);bar.append(b)}
+ bd.replaceChildren(head,stats,f,hint,bar,out,...[tools,backup].filter(Boolean));draw()}
+
+/* home: today's focus list, clickable deadlines */
+const panel=el('section',null,'p today');$('.col.l').prepend(panel);
+function home(){const a=items.filter(i=>(!closed(i)&&i.d&&days(i.d)<=0)||(i.k==='planner'&&i.d===iso())||(i.k==='planner'&&!i.d&&!closed(i))).sort(order).slice(0,6);
+ panel.replaceChildren(el('h2','Focus for today'),...(a.length?a.map(i=>{const r=el('div',null,'t'),o=el('span',i.t,closed(i)?'off':'');r.append(i.k==='planner'?check(!!i.st,'Toggle '+i.t,()=>toggle(i)):el('small',TABS[i.k]),o);o.onclick=()=>edit(i.id);o.style.cursor='pointer';return r}):[el('p','All clear. Add a task from the Planner.')]));
+ const u=upcoming().slice(0,5);$('#due').querySelectorAll('p').forEach((p,n)=>{if(!u[n])return;p.tabIndex=0;p.onclick=()=>edit(u[n].id);p.onkeydown=e=>{if(e.key==='Enter')edit(u[n].id)}})}
+
+const baseRender=render;render=function(){const bd=$('#board'),sc=bd.scrollTop,kx=bd.querySelector('.kan')?.scrollLeft||0,same=tab===lastTab;
+ if(!same){q='';filter='';offset=0;mo=0;picked=iso();showDone=false;lastTab=tab}
+ baseRender();const plan=PLAN.includes(tab);bd.classList.toggle('pl',plan);bd.classList.toggle('full',plan&&['board','week'].includes(view()));home();
+ if(!plan)return;build(bd);bd.scrollTop=same?sc:0;const k=bd.querySelector('.kan');if(k&&same)k.scrollLeft=kx};
+addEventListener('keydown',e=>{if(e.key==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!dlg.open&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();if(!PLAN.includes(tab))go('planner');$('#quick').focus()}});
+render();
+})();
+
+
+(()=>{
+/* ---------- stopwatch: 25 min work, 5 min break ---------- */
+const SK='jarvis-stopwatch-v1',WORK=25*6e4,REST=5*6e4,fresh=()=>({on:false,phase:'work',acc:0,since:0,total:0});
+const okSw=x=>!!x&&typeof x.on==='boolean'&&['work','break'].includes(x.phase)&&[x.acc,x.since,x.total].every(n=>Number.isFinite(n)&&n>=0);
+let S=fresh();
+/* The stopwatch is part of the dashboard document on the server, so it survives a refresh, a restart
+   and a second window. A stopwatch left in this browser by the standalone page is moved over once. */
+const keep=()=>{D.sw=S;save()};
+const load=()=>{if(okSw(D.sw)){S=D.sw;return}if(!ready)return;try{const x=JSON.parse(localStorage.getItem(SK));localStorage.removeItem(SK);if(okSw(x)){S=x;keep()}}catch{}};
+const span=()=>S.acc+(S.on?Date.now()-S.since:0);
+const hms=ms=>{const s=Math.floor(ms/1000),p=n=>String(n).padStart(2,'0');return(s>=3600?Math.floor(s/3600)+':':'')+p(Math.floor(s/60)%60)+':'+p(s%60)};
+const HK='jarvis-stopwatch-hidden';
+const show=(on,jump)=>{box.hidden=!on;try{localStorage.setItem(HK,on?'':'1')}catch{}if(on&&jump){if(tab!=='hq')go('hq');box.scrollIntoView({block:'nearest'})}};
+const btnSw=btn('⏱ Stopwatch',()=>show(box.hidden||tab!=='hq',true));btnSw.id='swbtn';$('.app header').append(btnSw);
+const box=el('section',null,'p'),time=el('div'),info=el('small'),row=el('div',null,'swrow'),start=btn('Start',()=>S.on?pause():begin()),skip=btn('Skip break',()=>{next('work');paint()});
+time.id='swtime';box.id='swbox';try{box.hidden=!!localStorage.getItem(HK)}catch{}row.append(start,skip,btn('Reset',()=>{S=fresh();keep();paint()}));const x=btn('✕',()=>show(false));x.id='swx';x.setAttribute('aria-label','Close stopwatch');box.append(el('h2','Stopwatch'),x,time,info,row);$('.col.r').append(box);
+const alertBox=el('dialog'),head=el('h2'),text=el('p'),okRow=el('div',null,'swrow');alertBox.id='brk';okRow.append(btn('OK',()=>alertBox.close()));alertBox.append(head,text,okRow);$('.app').append(alertBox);
+let audio;
+function beep(){try{audio.resume();[0,.3,.6].forEach(t=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.18)})}catch{}}
+function tell(h,m){head.textContent=h;text.textContent=m;if(!alertBox.open)alertBox.showModal();beep();navigator.vibrate?.([200,100,200]);try{if(window.Notification&&Notification.permission==='granted')new Notification(h,{body:m,tag:'jarvis-break'})}catch{}log(h.toLowerCase())}
+function next(phase){S.phase=phase;S.acc=0;S.since=Date.now();keep()}
+function begin(){try{audio=audio||new AudioContext()}catch{}try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch{}S.on=true;S.since=Date.now();keep();paint()}
+function pause(){S.acc=span();S.on=false;keep();paint()}
+function paint(){load();if(S.on&&S.phase==='work'&&span()>=WORK){S.total+=WORK;D.focus[iso()]=Math.min(720,(+D.focus[iso()]||0)+25);next('break');tell('Take a break','25 minutes done. Rest for 5 minutes.')}
+ else if(S.on&&S.phase==='break'&&span()>=REST){next('work');tell('Break over','Your next 25 minutes have started.')}
+ const work=S.total+(S.phase==='work'?span():0),brk=S.phase==='break',left=hms(Math.max(0,(brk?REST:WORK)-span())+999);
+ time.textContent=brk?left:hms(work);info.textContent=brk?'Break time left':'Total work · break in '+left;
+ start.textContent=S.on?'Pause':span()||S.total?'Resume':'Start';skip.hidden=!brk;
+ btnSw.textContent=S.on?(brk?'☕ '+left:'⏱ '+hms(work)):span()||S.total?'⏸ '+hms(work):'⏱ Stopwatch'}
+setInterval(paint,500);paint();
+document.querySelectorAll('.chips button').forEach(b=>{if(b.textContent==='Stopwatch')b.onclick=()=>{show(true,true);if(!S.on)begin()}});
+
+/* ---------- command box: ask, confirm, then save ---------- */
+const chat=el('div');chat.id='chat';chat.hidden=true;chat.setAttribute('aria-live','polite');document.body.append(chat);
+let queue=[],cur=null,waiting=null;
+const TYPES={Task:'planner',Project:'project',Agent:'agent',Hackathon:'hack',Internship:'intern'};
+const WORD={task:'planner',project:'project',agent:'agent',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+function ask2(msg,opts,handle){waiting={handle,opts};const r=el('div',null,'opts');[...opts,'Cancel'].forEach(o=>r.append(btn(o,()=>reply(o))));
+ chat.replaceChildren(el('p',(queue.length?`(${queue.length} more after this)\n`:'')+msg),r);chat.hidden=false;$('#ans').hidden=true}
+function close(msg){cur=null;waiting=null;chat.hidden=true;if(msg)say(msg);if(queue.length)start2(queue.shift())}
+function reply(text){const a=text.trim();if(!a||!waiting)return;if(/^(cancel|never ?mind|stop)$/i.test(a))return close('Cancelled. Nothing saved.');
+ const w=waiting,o=w.opts.find(o=>o.toLowerCase()===a.toLowerCase());w.handle(o||a)}
+const commit=msg=>{save();dsave();render();log(msg);close(msg)};
+const confirm2=(msg,fn)=>ask2(msg,['Yes','No'],a=>/^(yes|y)$/i.test(a)?fn():/^(no|n)$/i.test(a)?close('Nothing saved.'):confirm2('Please answer yes or no.\n'+msg,fn));
+
+/* reads one date or time answer; returns null if unclear */
+const readDate=a=>{const o=window.jsmart(a);return o.d&&!o.t&&!/next\s+(mon|tue|wed|thu|fri|sat|sun)/i.test(a)?o.d:null};
+const readTime=a=>{const o=window.jsmart(a);return o.tm&&!o.t?o.tm:null};
+
+function step(){const c=cur;
+ if(!c.t)return ask2('What should I call it?',[],a=>{c.t=a;step()});
+ if(!c.k)return ask2(`“${c.t}”: what is this?`,Object.keys(TYPES),a=>{if(TYPES[a])c.k=TYPES[a];step()});
+ if(c.hour){const[h,m]=c.hour;return ask2(`You said ${h}${m?':'+m:''}. Morning or evening?`,['AM','PM'],a=>{if(/^(am|pm)$/i.test(a)){c.tm=readTime(h+(m?':'+m:'')+a.toLowerCase());c.hour=null}step()})}
+ if(c.d===undefined)return ask2((c.why?c.why+'\n':'')+`Which date for “${c.t}”? (e.g. 28 dec)`,['Today','Tomorrow','No date'],a=>{if(a==='No date'){c.d='';c.tm=''}else{const d=readDate(a);if(d){c.d=d;c.why=''}else c.why='I could not read that as one exact date.'}step()});
+ if(c.tm===undefined)return ask2(`What time? (e.g. 7:30pm)`,['No time'],a=>{if(a==='No time')c.tm='';else{const t=readTime(a);if(t)c.tm=t}step()});
+ const dup=items.some(i=>i.k===c.k&&!closed(i)&&i.t.toLowerCase()===c.t.toLowerCase());
+ const sum=[`Type: ${TABS[c.k]}`,`Title: ${c.t}`,`Date: ${c.d?nice(c.d):'none'}`,`Time: ${c.tm||'none'}`,`Status: ${ST[c.k][c.st]}`,`Priority: ${['none','low','medium','high'][c.p]}`,`Repeat: ${{'':'never',d:'daily',w:'weekly',m:'monthly'}[c.rep]}`].join('\n');
+ ask2((dup?'An open entry with this name already exists.\n':'')+'Save this?\n\n'+sum,['Save','Change'],a=>{
+  if(/^(save|yes|y)$/i.test(a)){const i=item(c.k,c.t,c.d,c.st);Object.assign(i,{tm:c.tm,p:c.p,rep:c.rep});items.push(i);commit('Saved: '+c.t)}
+  else if(/^(change|no|n)$/i.test(a))change();else step()})}
+function change(){const c=cur;ask2('What should I change?',['Title','Type','Date','Time','Priority','Status'],a=>{
+ if(a==='Title')c.t='';else if(a==='Type'){c.k='';c.st=0}else if(a==='Date')c.d=undefined;else if(a==='Time')c.tm=undefined;
+ else if(a==='Priority')return ask2('Which priority?',['None','Low','Medium','High'],v=>{const n=['None','Low','Medium','High'].indexOf(v);if(n>=0)c.p=n;step()});
+ else if(a==='Status')return ask2('Which status?',ST[c.k],v=>{const n=ST[c.k].indexOf(v);if(n>=0)c.st=n;step()});
+ else return change();step()})}
+
+function draft(text,extra){let t=text.trim().replace(/^(please\s+)?(add|create|remind me to|remember to|i need to|i have to|i want to|need to|have to)\s+/i,''),k='',m;
+ if(m=t.match(/^(?:an?\s+)?(?:new\s+)?(task|project|agent|hackathon|hack|internship|intern)\b\s*:?\s*(.*)$/i)){k=WORD[m[1].toLowerCase()];t=m[2]}
+ let why='';const vague=t.match(/\bnext\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*|\b(?:this\s+|next\s+)?(?:weekend|month)\b|\b\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?\b(?![-\d])/i);
+ if(vague&&!/every\s+month/i.test(t)){why=`“${vague[0]}” could mean more than one date.`;t=t.replace(vague[0],' ')}
+ const o=window.jsmart(t);let title=o.t,hour=null;
+ if(!o.tm&&(m=title.match(/\bat\s+(1[0-2]|[1-9])(?::([0-5]\d))?(?=\s|$)/i))){hour=[m[1],m[2]];title=title.replace(m[0],'')}
+ if(!o.tm&&!hour)title=title.trim();
+ cur={k,t:title.replace(/\s+(on|by|due|at|before)$/i,'').replace(/\s{2,}/g,' ').trim(),d:why?undefined:(o.d||undefined),tm:o.tm||undefined,hour,why,p:o.p,rep:o.rep,st:0,...extra};
+ if(cur.d===''&&cur.tm===undefined)cur.tm='';step()}
+
+function tracker(t){let m;const day=iso(),low=t.toLowerCase().replace(/^i\s+/,'');
+ const num=(map,name,question,max,add)=>{const go2=v=>{const n=+v;if(v===''||!Number.isFinite(n)||n<0||n>max)return ask2(question,[],a=>go2((a.match(/\d+(\.\d+)?/)||[''])[0]));
+   if(add===null)return ask2(`${name}: should I add ${n} to today’s ${+map[day]||0}, or set today to ${n}?`,['Add','Set'],a=>{if(a==='Add'||a==='Set'){map[day]=Math.min(max,a==='Add'?(+map[day]||0)+n:n);commit(`${name} today: ${map[day]}`)}else go2(v)});
+   confirm2(`Set today’s ${name.toLowerCase()} to ${n}?`,()=>{map[day]=n;commit(`${name} today: ${n}`)})};cur={};go2(question&&((low.match(/\d+(\.\d+)?/)||[''])[0]))};
+ if(/^(drank|water)\b/.test(low)){num(D.water,'Water (glasses)','How many glasses?',20,null);return true}
+ if(/^(slept|sleep)\b(\s+(for\s+)?\d|\s+(well|badly)|$)|^slept\b/.test(low)){num(D.sleep,'Sleep (hours)','How many hours did you sleep?',16,false);return true}
+ if(/^(focused|studied|coded)\b.*\d\s*(h|hrs?|hours?|m|mins?|minutes?)\b/.test(low)){m=low.match(/(\d+(?:\.\d+)?)\s*(h|m)/);const mins=Math.round(+m[1]*(m[2]==='h'?60:1));cur={};confirm2(`Add ${mins} focus minutes to today?`,()=>{D.focus[day]=Math.min(720,(+D.focus[day]||0)+mins);commit('Focus minutes: '+D.focus[day])});return true}
+ if(/^read\s+\d+(\s*pages?)?$|^read\s+(some\s+)?pages?$/.test(low)){num(D.pages,'Pages','How many pages?',999,null);return true}
+ if(m=low.match(/^(?:my\s+)?(mood|energy)\b/)){const k=m[1];num(D[k],k==='mood'?'Mood':'Energy',`${k==='mood'?'Mood':'Energy'} from 1 to 5?`,5,false);return true}
+ if(m=t.match(/^(note|journal)\s*:\s*(.+)/i)){cur={};const v=m[2];confirm2(`Save as today’s journal line?${D.line[day]?'\nThis replaces: '+D.line[day]:''}\n\n${v}`,()=>{D.line[day]=v;commit('Journal saved')});return true}
+ if(m=t.match(/^(?:2027\s+)?goal\s*:\s*(.+)/i)){cur={};const v=m[1];confirm2(`Set your 2027 goal to:\n${v}`,()=>{D.goal=v;commit('Goal saved')});return true}
+ return false}
+
+function finish(text){const m=text.match(/^(?:i\s+)?(?:have\s+|just\s+)?(done|finished|completed|did|submitted|applied\s+(?:to|for))\s+(.+)/i);if(!m)return false;
+ const verb=m[1].toLowerCase(),name=m[2].trim(),words=s=>s.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>1),q=words(name);
+ const hit=s=>q.length&&q.filter(w=>words(s).some(x=>x.startsWith(w))).length/q.length>=.5;
+ const found=[...items.filter(i=>!closed(i)&&hit(i.t)).map(i=>({label:i.t+' ('+TABS[i.k]+')',i})),...D.habits.filter(h=>!h.days[iso()]&&hit(h.n)).map(h=>({label:h.n+' (Habit)',h}))].slice(0,6);
+ const use=f=>{cur={};if(f.h)return confirm2(`Tick the habit “${f.h.n}” for today?`,()=>{f.h.days[iso()]=1;commit('Ticked: '+f.h.n)});
+  const i=f.i,set=n=>confirm2(`Change “${i.t}” from ${ST[i.k][i.st]} to ${ST[i.k][n]}?`,()=>{i.st=n;commit(i.t+': '+ST[i.k][n])});
+  if(i.k==='planner')return set(1);if(i.k==='hack'&&verb==='submitted')return set(3);if(i.k==='intern'&&verb.startsWith('applied'))return set(1);
+  const pick=()=>ask2(`What status should “${i.t}” have now?`,ST[i.k],v=>{const n=ST[i.k].indexOf(v);n<0?pick():set(n)});pick()};
+ cur={};
+ if(!found.length)ask2(`I found no open entry matching “${name}”. Add it as a new entry?`,['Yes','No'],a=>/^(yes|y)$/i.test(a)?draft(name,verb.startsWith('applied')?{k:'intern',st:1}:verb==='submitted'?{k:'hack',st:3}:{}):close('Nothing saved.'));
+ else{const all=()=>ask2(found.length>1?'Which one do you mean?':'Did you mean this?',[...found.map(f=>f.label),'None of these'],a=>{const f=found.find(f=>f.label===a);f?use(f):a==='None of these'?close('Nothing saved. Try the exact name.'):all()});all()}
+ return true}
+
+function start2(text){cur={};if(finish(text)||tracker(text))return;draft(text)}
+organise=function(text){const parts=text.split(/\n|;|\s+and then\s+/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);if(!parts.length)return;if(waiting){queue.push(...parts);return}queue=parts.slice(1);start2(parts[0])};
+
+const before=run;run=function(raw){const t=raw.trim(),q=t.toLowerCase();if(!q)return;
+ const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
+ if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}
+ const query=/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q);
+ if(waiting&&!query){log('> '+t);return reply(t)}
+ if(/^(help|focus( mode)?)$/.test(q)){say('That command has been removed.');return}
+ return before(raw)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&waiting){queue=[];close('Cancelled. Nothing saved.')}});
+})();
 render();boot();

@@ -14,7 +14,7 @@ from jarvis_hub import db
 # Status labels live in hq.js; the server only needs how many each kind has.
 STATUS_COUNT = {"planner": 2, "agent": 4, "project": 4, "hack": 5, "intern": 6}
 EXTRA_KEYS = {
-    "planner": {"note", "repeat"},
+    "planner": {"note", "repeat", "url"},
     "agent": {"repo", "note"},
     "project": {"repo", "note", "progress"},
     "hack": {"link", "team", "round", "result", "submission", "note"},
@@ -23,6 +23,8 @@ EXTRA_KEYS = {
 MAX_ITEMS = 2000
 MAX_TITLE = 300
 MAX_EXTRA = 1000
+PLANNER_KEYS = {"tm", "p", "sub"}  # every kind: time of day, priority, checklist steps (JSON)
+MAX_STEPS_JSON = 4000
 MAX_DASH_BYTES = 256 * 1024
 MAX_FOCUS_MINUTES = 999
 _ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
@@ -59,13 +61,35 @@ def validate_item(raw: Any) -> dict:
     if type(status) is not int or not 0 <= status < STATUS_COUNT[kind]:
         raise ValueError("Invalid item status.")
     extra = raw.get("x") or {}
-    if not isinstance(extra, dict) or set(extra) - EXTRA_KEYS[kind] or not all(
-            isinstance(v, str) and len(v) <= MAX_EXTRA for v in extra.values()):
+    if not isinstance(extra, dict) or set(extra) - EXTRA_KEYS[kind] - PLANNER_KEYS or not all(
+            isinstance(v, str) and len(v) <= (MAX_STEPS_JSON if k == "sub" else MAX_EXTRA) for k, v in extra.items()):
         raise ValueError("Invalid details for this item kind.")
     if extra.get("repeat") not in (None, "", "daily", "weekdays", "weekly", "monthly"):
         raise ValueError("Repeat must be daily, weekdays, weekly or monthly.")
+    if not _planner_fields_ok(extra):
+        raise ValueError("Invalid time, priority, link or steps.")
     return {"id": raw["id"], "k": kind, "t": title.strip(), "d": _date(raw.get("d", "")),
             "st": status, "dn": _date(raw.get("dn", "")), "x": {k: v for k, v in extra.items() if v}}
+
+
+def _planner_fields_ok(extra: dict) -> bool:
+    """Planner fields kept in the details: time HH:MM, priority 1-3, an http(s) link, up to 20 steps."""
+    if "tm" in extra and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", extra["tm"]):
+        return False
+    if "p" in extra and extra["p"] not in ("1", "2", "3"):
+        return False
+    if extra.get("url") and not re.match(r"https?://", extra["url"], re.I):
+        return False
+    if extra.get("sub"):
+        try:
+            steps = json.loads(extra["sub"])
+        except ValueError:
+            return False
+        if not isinstance(steps, list) or len(steps) > 20 or not all(
+                isinstance(s, dict) and set(s) == {"t", "done"} and isinstance(s["t"], str)
+                and len(s["t"]) <= 120 and type(s["done"]) is bool for s in steps):
+            return False
+    return True
 
 
 def validate_items(raw: Any) -> list[dict]:
@@ -97,6 +121,11 @@ def validate_dash(raw: Any) -> dict | None:
             or not isinstance(wheel, list) or len(wheel) != 6
             or not all(type(n) in (int, float) and 1 <= n <= 10 for n in wheel)):
         raise ValueError("Invalid book, goal or life-balance wheel.")
+    sw = raw.get("sw")  # stopwatch: 25 minutes of work, 5 of break
+    if sw is not None and not (isinstance(sw, dict) and set(sw) == {"on", "phase", "acc", "since", "total"}
+                               and type(sw["on"]) is bool and sw["phase"] in ("work", "break")
+                               and all(type(sw[k]) in (int, float) and 0 <= sw[k] < 1e14 for k in ("acc", "since", "total"))):
+        raise ValueError("Invalid stopwatch state.")
     habits = raw.get("habits")
     if not isinstance(habits, list) or not all(isinstance(h, dict) and isinstance(h.get("n"), str)
                                                and isinstance(h.get("days"), dict) for h in habits):
@@ -177,7 +206,8 @@ def save_state(items: Any, dash: Any, base_version: Any) -> dict:
         if base_version != version:
             raise Conflict(_read(conn))
         from jarvis_hub.hq_reminders import recurrences
-        items = items + recurrences(items, date.today())  # next occurrence of completed recurring tasks
+        spawned = recurrences(items, date.today())  # next occurrence of completed recurring tasks
+        items = items + spawned
         if len(items) > MAX_ITEMS:
             raise ValueError(f"At most {MAX_ITEMS} items.")
         changes = _write_items(conn, items, now)
@@ -190,7 +220,7 @@ def save_state(items: Any, dash: Any, base_version: Any) -> dict:
             _put_doc(conn, "state", {}, version)
             for category, item in changes[:50]:
                 _event(conn, category, item, version)
-        return {"version": version, "changed": len(changes)}
+        return {"version": version, "changed": len(changes), "spawned": len(spawned)}
 
 
 def _event(conn, category: str, item: dict | None, version: int) -> None:

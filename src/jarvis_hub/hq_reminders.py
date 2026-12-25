@@ -54,7 +54,7 @@ def recurrences(items: list[dict], today: date) -> list[dict]:
             continue
         ids.add(new_id)
         out.append({"id": new_id, "k": "planner", "t": item["t"], "d": due, "st": 0, "dn": "",
-                    "x": {k: v for k, v in item["x"].items() if k in ("repeat", "note")}})
+                    "x": {k: v for k, v in item["x"].items() if k in ("repeat", "note", "tm", "p", "url")}})
     return out
 
 

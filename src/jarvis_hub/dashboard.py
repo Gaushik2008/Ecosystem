@@ -28,7 +28,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, voice_local, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, voice_local, voice_tts, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -49,9 +49,11 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/hud.js": ("hud.js", "text/javascript; charset=utf-8"),
           "/hq": ("hq.html", "text/html; charset=utf-8"),
           "/hq.js": ("hq.js", "text/javascript; charset=utf-8"),
-          "/hq.css": ("hq.css", "text/css; charset=utf-8")}
+          "/hq.css": ("hq.css", "text/css; charset=utf-8"),
+          "/manrope.woff2": ("manrope.woff2", "font/woff2"),
+          "/chakra-petch-700.woff2": ("chakra-petch-700.woff2", "font/woff2")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
-       "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
+       "connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'none'")
 
 
@@ -394,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/hq/reminders":
                 return 200, hq_reminders.settings()
             if path == "/v1/voice/status":
-                return 200, voice_local.status()
+                return 200, {**voice_local.status(), "speech": voice_tts.status()}
             if path == "/v1/inference":
                 return 200, inference.status()
             if path == "/v1/hq/workflows":
@@ -626,6 +628,30 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, hq_reminders.update_settings(self._body())
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/voice/settings":
+                try:
+                    voice_tts.update_settings(self._body())
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 200, voice_tts.status()
+            if path == "/v1/voice/stop":
+                data = self._body()
+                if not isinstance(data, dict) or set(data) - {"owner"}:
+                    raise SessionError(400, "Unexpected JSON fields.")
+                try:
+                    return 200, voice_tts.stop(data.get("owner", "all"))
+                except voice_tts.SpeechError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+            if path == "/v1/voice/speak":
+                data = self._body()
+                if not isinstance(data, dict) or not {"text", "owner"} <= set(data) <= {"text", "owner", "preview"}:
+                    raise SessionError(400, "Unexpected or missing JSON fields.")
+                try:
+                    audio, mime, used = voice_tts.speak(data["text"], data["owner"], preview=data.get("preview") is True)
+                except voice_tts.SpeechError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+                self._send(200, audio, mime, {"X-Voice": used})
+                return None
             if path == "/v1/voice/transcribe":
                 try:
                     return 200, voice_local.transcribe(self._audio_body())

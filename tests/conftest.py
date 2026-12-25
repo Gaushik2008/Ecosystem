@@ -13,6 +13,9 @@ def isolated_settings(monkeypatch, tmp_path):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("JARVIS_HUB_HOME", str(tmp_path))
     monkeypatch.setenv("JARVIS_HUB_SEMANTIC", "0")  # hermetic: never call the developer's Ollama
+    if os.environ.get("ECOSYSTEM_TTS_TEST") != "1":  # hermetic: ignore the developer's installed local voice
+        from jarvis_hub import voice_tts
+        monkeypatch.setattr(voice_tts, "_roots", lambda: [])
 
     monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "isolated-openjarvis.toml"))
     monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "openjarvis"))
