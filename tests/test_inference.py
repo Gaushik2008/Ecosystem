@@ -231,3 +231,15 @@ def test_lease_holds_the_slot_for_an_outside_client_until_release_expiry_or_shut
     closed.set()
     with inference.slot("agent", timeout=3):
         pass
+
+
+def test_a_renewed_lease_outlives_its_ttl_and_still_expires_when_renewals_stop():
+    long_reply = inference.lease("long DO.IT reply", wait=1, ttl=0.6)
+    assert long_reply
+    for _ in range(4):  # 1.2 s of renewals: twice the ttl
+        time.sleep(0.3)
+        assert inference.renew(long_reply) is True
+    assert inference.status()["active"]["label"] == "long DO.IT reply"
+    with inference.slot("agent", timeout=3):  # the client stopped renewing (crashed): it expires
+        pass
+    assert inference.renew(long_reply) is False and inference.renew("0" * 32) is False

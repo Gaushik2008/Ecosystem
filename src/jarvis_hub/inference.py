@@ -128,14 +128,15 @@ def waiting_reason(kind: str):
         return next((t["reason"] for t in _queue if t["kind"] == kind and t["reason"]), None)
 
 
-_leases: dict[str, threading.Event] = {}
+_leases: dict[str, dict] = {}  # id -> {"done": Event, "deadline": monotonic seconds}
 
 
 def lease(label: str, *, wait: float = 60, ttl: float = 180, closed=None) -> str | None:
     """Hold the slot for a client that runs its own model (DO.IT's local chat) until ``release``.
 
     Returns a lease id, or None when the slot stayed busy for ``wait`` seconds. A lease ends by
-    itself after ``ttl`` seconds or at shutdown, so a client that crashed cannot block others."""
+    itself ``ttl`` seconds after it was taken or last renewed, or at shutdown, so a client that
+    crashed cannot block others while a long reply keeps its slot by renewing."""
     lease_id, got, done = uuid.uuid4().hex, threading.Event(), threading.Event()
     stopping = (lambda: done.is_set() or closed.is_set()) if closed is not None else done.is_set
 
@@ -143,8 +144,8 @@ def lease(label: str, *, wait: float = 60, ttl: float = 180, closed=None) -> str
         try:
             with slot("chat", label, cancelled=stopping, timeout=wait):
                 got.set()
-                deadline = time.monotonic() + ttl
-                while not done.wait(0.5) and time.monotonic() < deadline and not stopping():
+                entry["deadline"] = time.monotonic() + ttl
+                while not done.wait(0.5) and time.monotonic() < entry["deadline"] and not stopping():
                     pass
         except (Cancelled, Timeout):
             pass
@@ -153,7 +154,7 @@ def lease(label: str, *, wait: float = 60, ttl: float = 180, closed=None) -> str
             _leases.pop(lease_id, None)
             got.set()
 
-    _leases[lease_id] = done
+    entry = _leases[lease_id] = {"done": done, "deadline": 0.0, "ttl": ttl}
     threading.Thread(target=hold, daemon=True, name="inference-lease").start()
     got.wait(wait + 1)
     if done.is_set() or not got.is_set():
@@ -162,8 +163,17 @@ def lease(label: str, *, wait: float = 60, ttl: float = 180, closed=None) -> str
     return lease_id
 
 
+def renew(lease_id: str) -> bool:
+    """Push a live lease's end ``ttl`` seconds into the future. False when it already ended."""
+    entry = _leases.get(lease_id)
+    if entry is None or entry["done"].is_set():
+        return False
+    entry["deadline"] = time.monotonic() + entry["ttl"]
+    return True
+
+
 def release(lease_id: str) -> bool:
-    done = _leases.pop(lease_id, None)
-    if done is not None:
-        done.set()
-    return done is not None
+    entry = _leases.pop(lease_id, None)
+    if entry is not None:
+        entry["done"].set()
+    return entry is not None
