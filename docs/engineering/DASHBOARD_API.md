@@ -78,6 +78,7 @@ deterministic offline planner and works without Ollama.
 | GET, POST | `/v1/hq/timer` | Persistent focus timer; POST `{"action":"start","minutes":25}`, `pause`, `resume` or `stop`; completed and stopped sessions are kept as history |
 | GET | `/v1/hq/activity` | Latest 40 runtime events and the SSE cursor for `/v1/events` |
 | GET | `/v1/hq/vitals` | Measured load, memory and disk (null when unavailable) and task counts by state |
+| GET | `/v1/hq/status` | State of each part: `dashboard` (database readable), `ai` (`ready`, `no_model` or `unreachable`; checks that Ollama answers and the selected model is installed, runs no inference), `voice` (active provider) and `desktop` (an event stream with `X-Jarvis-Client: desktop` is open) |
 | POST | `/v1/hq/command` | `{"text":"/tasks"}`; read-only Ecosystem slash commands only (status, tasks, agents, models, projects, memory search …) |
 | GET | `/v1/providers` | Provider discovery/readiness, capabilities, selected provider; probes never claim verified inference |
 | GET | `/v1/providers/{id}` | One provider with pros/cons/best-for and readiness |
@@ -169,9 +170,12 @@ an empty server dashboard; the browser copy is left in place as a backup. No sam
 records are seeded.
 
 Every change is a `hq` runtime event, so `/v1/events` updates the activity log and
-other windows live. The animated core shows `Offline` when the event stream is
-down, `Executing` while a task runs, `Planning`/`Awaiting approval`/`Task completed`/
-`Error` briefly after those task transitions, `Thinking` while a command runs,
+other windows live. The animated core shows `Connecting` until the event stream
+opens, `No session` without a token, `Session expired` when the token is rejected
+(JARVIS was restarted) and `Disconnected` when the stream drops; `Executing` while a task runs, `Planning`/`Awaiting approval`/`Task completed`/
+`Error` briefly after those task transitions, `Thinking` while a command runs or
+the model answers (text that is not a command or an entry request is a chat turn
+in one `/v1/sessions` conversation),
 `Focus` during a focus session and `Standby` otherwise. Hackathon and internship
 items accept optional details (`x`: link, team, round, result, company, role,
 interview, follow-up dates and notes).

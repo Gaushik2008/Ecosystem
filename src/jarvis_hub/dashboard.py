@@ -18,6 +18,7 @@ import select
 import socket
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -33,6 +34,7 @@ from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders,
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
+from jarvis_hub.http_client import build_opener
 from jarvis_hub.dashboard_sessions import Sessions, SessionError
 from jarvis_hub.local_api import LocalApi, UUID_RE
 from jarvis_hub.storage import save_json, writer_lock
@@ -158,13 +160,17 @@ class DashboardServer(ThreadingHTTPServer):
     request_queue_size = MAX_CONNECTIONS
 
     def __init__(self, port=8765):
+        self.closed = threading.Event()
+        # Bind first: socketserver calls server_close() when the port is taken, before anything below exists.
+        self.sessions = self.api = self.tools = self.workflows = None
+        super().__init__(("127.0.0.1", port), Handler)
         self.token = secrets.token_urlsafe(32)
         self.sessions = Sessions()
         self.api = LocalApi(self.sessions)
         self.tools = ToolService(ToolEngine(), sessions=self.sessions)
-        self.closed = threading.Event()
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        super().__init__(("127.0.0.1", port), Handler)
+        self.desktop = 0  # open event streams from the DO.IT/EMO desktop app
+        self.desktop_lock = threading.Lock()
         threading.Thread(target=hq_reminders.loop, args=(self.closed,), daemon=True,
                          name="hq-reminders").start()
         self.workflows = hq_workflows.Runner(self.api, self.closed)
@@ -195,10 +201,10 @@ class DashboardServer(ThreadingHTTPServer):
     def server_close(self):
         self.closed.set()
         voice_tts.shutdown()
-        self.workflows.stop()
-        self.tools.close()
-        self.api.close()
-        self.sessions.close()
+        for part, end in ((self.workflows, "stop"), (self.tools, "close"), (self.api, "close"),
+                          (self.sessions, "close")):
+            if part is not None:
+                getattr(part, end)()
         super().server_close()
 
 
@@ -407,6 +413,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, hq_store.activity()
             if path == "/v1/hq/vitals":
                 return 200, hq_store.vitals()
+            if path == "/v1/hq/status":
+                return 200, self._status()
             if path == "/v1/hq/reminders":
                 return 200, hq_reminders.settings()
             if path == "/v1/voice/status":
@@ -820,7 +828,39 @@ class Handler(BaseHTTPRequestHandler):
         lines.append(f"data: {raw}\n\n")
         return self._sse_raw("".join(lines))
 
+    def _status(self):
+        """What is verifiably working right now, one part at a time. Nothing here runs a model."""
+        health = self.server.api.health()
+        try:
+            info = dashboard_chat.model_info()
+            ready = info["selected"] in info["models"]
+            ai = {"state": "ready" if ready else "no_model", "model": info["selected"],
+                  "detail": "Ollama is running and the selected model is installed." if ready
+                  else "Ollama is running but no installed model is selected. Choose one on the assistant page."}
+        except Exception:
+            ai = {"state": "unreachable", "model": None,
+                  "detail": "The local AI service (Ollama) did not answer. Conversation needs it."}
+        try:
+            speech = voice_tts.status()
+            voice = {"state": "ready" if speech["active"] else "unavailable", "active": speech["active"],
+                     "label": speech["label"], "enabled": speech["settings"]["enabled"]}
+        except Exception:
+            voice = {"state": "unavailable", "active": None, "label": None, "enabled": False}
+        return {"version": 1, "dashboard": {"state": health["status"], "database": health["database"]},
+                "ai": ai, "voice": voice, "desktop": {"connected": self.server.desktop > 0}}
+
     def _stream_global(self):
+        if self.headers.get("X-Jarvis-Client") != "desktop":
+            return self._stream_events()
+        with self.server.desktop_lock:
+            self.server.desktop += 1
+        try:
+            self._stream_events()
+        finally:
+            with self.server.desktop_lock:
+                self.server.desktop -= 1
+
+    def _stream_events(self):
         cursor = self._last_event_id(default=None)
         self._sse_headers()
         if not self._sse_raw(": connected\n\n"):
@@ -1109,6 +1149,27 @@ def _remove_discovery(path, server):
             path.unlink(missing_ok=True)
 
 
+def _running():
+    """The launch link of a healthy JARVIS already published for this user, or None."""
+    try:
+        path = _discovery_path()
+        db._check_private_file(path)
+        with path.open("r", encoding="utf-8") as handle:
+            entry = json.loads(handle.read(4096))
+        port, token = entry["port"], entry["token"]
+        if type(port) is not int or not 0 < port < 65536 or not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", token):
+            return None
+        origin = f"http://127.0.0.1:{port}"
+        req = urllib.request.Request(origin + "/v1/health", headers={"Authorization": "Bearer " + token})
+        with build_opener(origin).open(req, timeout=3) as response:
+            body = json.loads(response.read(4096))
+        if body.get("service") == "ecosystem-local-api":
+            return f"{origin}/#token={token}"
+    except Exception:
+        pass
+    return None
+
+
 def command(args: argparse.Namespace):
     if not 0 <= args.port <= 65535:
         print("Invalid dashboard port.")
@@ -1116,7 +1177,12 @@ def command(args: argparse.Namespace):
     try:
         server = DashboardServer(args.port)
     except OSError:
-        print("Cannot bind the dashboard port. Choose another port.")
+        link = _running()
+        if link:  # reuse the instance that is already serving instead of starting a second one
+            print("JARVIS is already running. Open this private URL in your browser:", flush=True)
+            print(link, flush=True)
+            return 0
+        print(f"Port {args.port} is in use by another program. Stop it or choose another port with --port.")
         return 1
     discovery = _discovery_path()
     try:

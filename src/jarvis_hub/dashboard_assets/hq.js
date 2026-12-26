@@ -13,9 +13,9 @@ const item=(k,t,d='',st=0)=>({id:uid(),k,t,d,st});
 function valid(a){return Array.isArray(a)&&a.every(i=>i&&ST[i.k]&&typeof i.t==='string'&&typeof i.id==='string'&&typeof i.d==='string'&&Number.isInteger(i.st)&&ST[i.k][i.st])}
 /* backend: items, dashboard and timer persist in the local Ecosystem server */
 const TOKEN=(()=>{const q=new URLSearchParams(location.hash.slice(1)),h=q.get('token');if(q.has('session')){location.replace('/assistant'+location.hash);return ''}/* chat-session links made before the Command Centre became the landing page */if(h){sessionStorage.setItem('ecosystem-token',h);history.replaceState(null,'',location.pathname)}return h||sessionStorage.getItem('ecosystem-token')||''})();
-let version=0,ready=false,saving=null,dirty=false,online=false;
+let version=0,ready=false,saving=null,dirty=false,online=false,link='connecting',health=null;
 async function api(path,method='GET',data){const o={method,headers:{Authorization:'Bearer '+TOKEN},cache:'no-store'};if(data!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(data)}
-const r=await fetch('/v1'+path,o),j=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(new Error('Session expired. Reopen JARVIS from the assistant page.'),{status:401});if(!r.ok&&r.status!==409)throw Object.assign(new Error(j.error||'Request failed.'),{status:r.status});return{status:r.status,body:j}}
+const r=await fetch('/v1'+path,o),j=await r.json().catch(()=>({}));if(r.status===401)throw Object.assign(new Error('This link stopped working because JARVIS was restarted. Run “jarvis-hub dashboard” and open the link it prints.'),{status:401});if(!r.ok&&r.status!==409)throw Object.assign(new Error(j.error||'Request failed.'),{status:r.status});return{status:r.status,body:j}}
 function adopt(st){version=st.version;items=st.items;if(st.dash&&dvalid(st.dash))D=st.dash;render()}
 async function pull(){adopt((await api('/hq')).body)}
 /* only the fields the server stores are sent; the planner's working copies stay in the page */
@@ -278,7 +278,7 @@ render();
 let seen=false;try{seen=!!sessionStorage.getItem('jv-booted');sessionStorage.setItem('jv-booted','1')}catch{}
 if(seen)$('#boot').style.display='none';
 const lines=['> calibrating optics','> linking neural mesh','> loading voice matrix','> charging core','> all systems nominal'];let step=0;
-const bt=setInterval(()=>{if(step<lines.length){const d=document.createElement('div');d.textContent=lines[step];$('#bootlog').append(d);$('#bar i').style.width=(++step)*20+'%'}else{clearInterval(bt);$('#boot').classList.add('done');$('.app').classList.add('go');log('core online');say('Good to see you, Gaushik. Jarvis is online.',{quiet:true});setTimeout(()=>$('#boot').remove(),900)}},calm||seen?20:160);
+const bt=setInterval(()=>{if(step<lines.length){const d=document.createElement('div');d.textContent=lines[step];$('#bootlog').append(d);$('#bar i').style.width=(++step)*20+'%'}else{clearInterval(bt);$('#boot').classList.add('done');$('.app').classList.add('go');if(online||link==='connecting'){log('interface ready');say(online?'Good to see you, Gaushik. Jarvis is online.':'Good to see you, Gaushik. Connecting…',{quiet:true})}setTimeout(()=>$('#boot').remove(),900)}},calm||seen?20:160);
 
 
 (()=>{const nav=$('#nav'),bd=$('#board');let last='',box=null,ringV=0;
@@ -315,7 +315,7 @@ const KIND={task:'planner',agent:'agent',project:'project',hackathon:'hack',hack
 const label=i=>i.t+' · '+ST[i.k][i.st]+(i.d&&!closed(i)?' · '+when(i.d):'');
 const tokens=s=>s.toLowerCase().split(/[^a-z0-9.]+/).filter(w=>w.length>2&&!/^(the|for|and|with|done|finished|completed|did|have|has|was|today|task|project|hackathon|internship)$/.test(w));
 function match(text,list,name){const q=tokens(text);let best=null,top=0;list.forEach(x=>{const n=tokens(name(x)),hit=q.filter(w=>n.includes(w)).length,s=hit/Math.max(q.length,1);if(s>top){top=s;best=x}});return top>=.5?best:null}
-function ask(q){let list=null,title='';
+function ask(q,raw){let list=null,title='';
 if(/balance/.test(q)){const{score,why}=balance();return answer('Life balance',AREA.map((n,i)=>n+' '+score[i]+'/10'+(why[i].length?' · '+[...new Set(why[i])].slice(0,3).join(', '):'')))}
 if(/habit|streak/.test(q))return answer('Habits',D.habits.map(h=>(h.days[iso()]?'✓ ':'○ ')+h.n+' · '+streak(h)+'d streak'));
 if(/water|sleep|focus|mood|energy|pages/.test(q)){const t=iso();return answer('Today',['Water '+(D.water[t]||0)+'/8','Sleep '+(D.sleep[t]||0)+'h','Focus '+(D.focus[t]||0)+'m','Pages '+(D.pages[t]||0),'Mood '+(D.mood[t]||'not set'),'Energy '+(D.energy[t]||'not set')])}
@@ -325,7 +325,7 @@ else if(/today/.test(q)){list=upcoming().filter(i=>days(i.d)<=0);title='Due toda
 else if(/tomorrow/.test(q)){list=upcoming().filter(i=>days(i.d)===1);title='Tomorrow'}
 else if(/week|deadline|due|upcoming/.test(q)){list=upcoming().filter(i=>days(i.d)<=(/week/.test(q)?7:30));title='Coming up'}
 if(kind){list=(list||items).filter(i=>i.k===KIND[kind]);title=title||TABS[KIND[kind]]}
-if(!list){if(/pending|open|left|everything|\ball\b/.test(q)){list=items.filter(i=>!closed(i));title='Still open'}else{const w=tokens(q.replace(/^(what|show|list|find|fetch|get|search|when|which|how)\b( is| are| me| my| about)*/,''));list=items.filter(i=>w.some(x=>i.t.toLowerCase().includes(x)));title='Matches';if(G.find&&tab==='graph'&&w.length&&G.find(w.join(' ')))return}}
+if(!list){if(/pending|open|left|everything|\ball\b/.test(q)){list=items.filter(i=>!closed(i));title='Still open'}else{const w=tokens(q.replace(/^(what|show|list|find|fetch|get|search|when|which|how)\b( is| are| me| my| about)*/,''));list=items.filter(i=>w.some(x=>i.t.toLowerCase().includes(x)));title='Matches';if(raw&&!list.length&&!(G.find&&tab==='graph'))return converse(raw);if(G.find&&tab==='graph'&&w.length&&G.find(w.join(' ')))return}}
 answer(title,list.map(label))}
 function file(raw){let t=raw.trim().replace(/^(i need to|i have to|i want to|i should|need to|have to|remind me to|remember to|please)\s+/i,''),m;const low=t.toLowerCase(),day=iso(),num=r=>{const x=low.match(r);return x?+x[1]:null};
 const log1=(map,v,max,add1,name)=>{map[day]=Math.min(max,add1?(+map[day]||0)+v:v);return name+' '+map[day]};
@@ -353,7 +353,7 @@ items.push(item(k,name,d));return TABS[k]+': '+name+(d?' · '+when(d):'')}
 function organise(text){const parts=text.split(/\n|;|\.\s+|\s+(?:and then|then|also)\s+|,\s*(?=(?:i |need |call |submit |finish|apply|drank |slept |read |done |remind ))/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);
 if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`Organised ${out.length} ${out.length===1?'thing':'things'}.`);answer('Filed',out)}
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
-if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)){log('> '+raw.trim());return voice.stop()}
+if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)||(talking&&/^(stop|cancel|never ?mind)$/.test(q))){log('> '+raw.trim());cancelTalk();return voice.stop()}
 if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
 if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const on=q.endsWith('on');if(on&&window.Notification&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
 return api('/hq/reminders','POST',{enabled:on}).then(r=>say(on?`Reminders on. Quiet from ${r.body.quiet_start}:00 to ${r.body.quiet_end}:00.`:'Reminders off.')).catch(e=>say(e.message))}
@@ -363,22 +363,51 @@ if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
 {const wfm=raw.trim().match(/^(?:plan|workflow|goal)[:,]?\s+(.{3,})$/i),acts=(q.match(/\b(analy[sz]e|inspect|identify|fix|implement|refactor|test|tests|document|review|commit|research|summari[sz]e)\b/g)||[]);
 if(wfm||(new Set(acts).size>=3&&/\b(and|then)\b|,/.test(q))){log('> '+raw.trim());return startWorkflow(wfm?wfm[1]:raw.trim())}}
 {const m=raw.trim().match(/^(?:run|do|agent|execute)[:,]?\s+(.{3,})$/i);const fixed=/^(analy[sz]e this project|run (the )?(project )?tests|review recent changes)$/i.test(q)?raw.trim():null;
-if((m&&!/^(timer|focus)\b/i.test(m[1]))||fixed){log('> '+raw.trim());return orchestrate(fixed||m[1])}}
+if((m&&!/^(timer|focus|you|i|we|they|it|that|this)\b/i.test(m[1]))||fixed){log('> '+raw.trim());return orchestrate(fixed||m[1])}}
 {const NL=[[/\b(running|active) (agents|tasks)\b|\bwhat(?:'s| is) running\b|\bagent status\b/,'/tasks'],[/\b(show|list|which|available) (local )?models?\b|\bmodels? available\b/,'/models'],
 [/\b(system|ecosystem|service|repo|repository) status\b|\bstatus check\b|\bhealth check\b/,'/status'],[/\b(run )?diagnostics\b|\bdoctor\b/,'/doctor'],[/\b(recent|show) (errors|logs)\b|\breview (recent )?errors\b/,'/logs'],
 [/\b(show|list) (my )?workflows\b/,'/workflows'],[/\b(registered|code) projects\b|\b(list|show) repositor(y|ies)\b/,'/projects']];
 const hit=NL.find(([re])=>re.test(q));if(hit){log('> '+raw.trim());return command(hit[1])}
 const fm=q.match(/\b(?:start|begin)\b.*?\b(\d{1,3})[- ]?min(?:ute)?s?\b.*\b(?:focus|timer|session)\b|\bfocus (?:for )?(\d{1,3}) ?min/);
-if(fm){log('> '+raw.trim());return oldRun('timer '+(fm[1]||fm[2]))}}
+if(fm)return oldRun('timer '+(fm[1]||fm[2]))}
 if(/^(pause|resume|stop)( timer| focus)?$/.test(q)){log('> '+raw.trim());const a=q.split(' ')[0];return timer(a).then(()=>say({pause:'Focus paused.',resume:'Focus resumed.',stop:'Focus session stopped.'}[a]))}
-if(/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)){log('> '+raw.trim());
+if(/^(what('?s| is) the time|what time is it)( now)?\??$/.test(q)){log('> '+raw.trim());return say('It is '+new Date().toLocaleTimeString()+'.')}
+{const mm=raw.trim().match(/^(?:please\s+)?remember(?:\s+that)?[:,]?\s+(?!to\b)(.{3,500})$/i);if(mm){log('> '+raw.trim());return api('/memory','POST',{content:mm[1],category:'fact',scope:'global',project:null}).then(()=>say('I will remember that.')).catch(e=>say(e.message))}}
+if(/^(show|list|find|fetch|get|search)\b/.test(q)||((/^(what|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q))&&TRACK.test(q))){log('> '+raw.trim());
  if(/sample/.test(q)&&/graph/.test(q)){G.src='sample';G.cam=null;return go('graph')}
  if(/code graph/.test(q)){G.src='ext';G.cam=null;go('graph');if(!G.ext)answer('Code graph',['Say "import graph" to load graphify-out/graph.json.']);return}
  const t=Object.keys(TABS).find(k=>new RegExp('^show( me)?( my| the)? '+TABS[k].toLowerCase()+'$').test(q));if(t){$('#ans').hidden=true;go(t);say(TABS[t]+' open.');return}
- return ask(q)}
+ return ask(q,raw.trim())}
 if(q==='import graph'){go('graph');return document.querySelector('.gside input[type=file]').click()}
-if(/^(timer|focus$|normal|reset|hi\b|hello|hey\b|help|time$|today$|plan$)/.test(q)||Object.values(TABS).some(v=>v.toLowerCase()===q)){if(q==='help')answer('You can say',['revise DSA tomorrow; hackathon X friday','done revise DSA · slept 7 hours · drank 2 glasses','read 10 pages · mood 4 · note: good day','what is due this week? · show projects · find Python','timer 25 · import graph']);return oldRun(raw)}
-log('> '+raw.trim());organise(raw)};
+if(/^(timer\b.*|focus|normal|reset|help|time|today|plan)$/.test(q)||Object.values(TABS).some(v=>v.toLowerCase()===q)){if(q==='help')answer('You can say',['revise DSA tomorrow; hackathon X friday','done revise DSA · slept 7 hours · drank 2 glasses','read 10 pages · mood 4 · note: good day','what is due this week? · show projects · find Python','timer 25 · import graph']);return oldRun(raw)}
+log('> '+raw.trim());
+{const dm=q.match(/^(?:i )?(?:have |just )?(?:done|finished|completed)\s+(.+)/);
+if(CAPTURE.test(q)||(SAYSWHEN.test(q)&&!CHATTY.test(q))||(dm&&(match(dm[1],items.filter(x=>!closed(x)),x=>x.t)||match(dm[1],D.habits,x=>x.n))))return organise(raw)}
+converse(raw.trim())};
+/* intent routing: an entry is filed only when the words ask for one (add, remind me, task:, a tracker log,
+   or a plain instruction with a date). Tracker questions are answered from the tracker. Everything else is conversation. */
+const TRACK=/\b(due|overdue|deadlines?|pending|still open|streaks?|habits?|life balance|upcoming)\b|\b(my|open|any|all|which|what) (tasks?|projects?|agents?|hackathons?|internships?)\b|\b(water|sleep|mood|energy|pages|focus)\b.*\btoday\b|\b(today|tomorrow|this week)\b.*\b(tasks?|plan|schedule)\b|\bon (today|tomorrow|this week)\b/,
+CAPTURE=/^(please\s+)?(add|create|remind me|remember to|(an?\s+)?(new\s+)?(task|project|hackathon|hack|internship|intern)\b\s*:?\s+\S|(note|journal|(2027 )?goal)\s*:|drank\b|slept\b|(water|sleep)( \d|$)|(focused|studied|coded)\b.*\d|read (\d|some pages|pages)|(my )?(mood|energy)( \d|$)|(i )?(have |just )?(submitted|applied (to|for))\s+\S)/,
+SAYSWHEN=/\b(today|tonight|tomorrow|(mon|tues?|wednes|thurs?|fri|satur|sun)day|mon|tue|thu|fri|\d{4}-\d\d-\d\d|\d{1,2}(:\d\d)?\s?(am|pm)|\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|next week|every (day|week|month))\b/,
+CHATTY=/^(i'?m\b|i am\b|i (feel|think|was|will|love|like|hate|don'?t|can'?t|just|had|did)\b|you\b|we\b|it\b|that\b|this\b|is\b|are\b|can\b|could\b|would\b|will\b|do\b|does\b|did\b|thanks?\b|ok(ay)?\b|yes\b|no\b|hi\b|hello\b|hey\b|good\b|tell\b|why\b|who\b|where\b|what\b|how\b|when\b|see you\b|let'?s\b|the\b)|\?$/;
+/* conversation: goes to the configured AI model in one chat session, so the model sees the earlier turns.
+   Nothing here writes to the tracker. */
+let talking=null;const RECALL=/\b(remember|recall|told you|about me|do you know my|what do you know)\b/i,nap=ms=>new Promise(r=>setTimeout(r,ms));
+function cancelTalk(){if(!talking)return;talking.stop=true;if(talking.turn)api('/sessions/'+talking.sid+'/stop','POST',{turn_id:talking.turn}).catch(()=>{})}
+async function converse(text){if(talking){say('I am still answering. Say stop to cancel.',{quiet:true});return}
+const me=talking={};flash='Thinking';core();
+try{const send=async()=>{me.sid=sessionStorage.getItem('jarvis-chat')||'';if(!me.sid){me.sid=(await api('/sessions','POST',{})).body.id;sessionStorage.setItem('jarvis-chat',me.sid)}
+  const r=await api('/sessions/'+me.sid+'/turns','POST',{text,mode:'chat',use_memory:RECALL.test(text)});if(r.status===409&&/limit/i.test(r.body.error||''))throw{status:404};return r};
+ let r;try{r=await send()}catch(e){if(e.status!==404)throw e;sessionStorage.removeItem('jarvis-chat');r=await send()}  /* the session ended or is full: start a new one */
+ if(r.status!==202)throw new Error(r.body.error||'The model request could not start.');
+ let t=r.body.turns.at(-1);me.turn=t.id;if(me.stop)cancelTalk();
+ while(t.state==='running'||t.state==='stopping'){await nap(400);t=(await api('/sessions/'+me.sid)).body.turns.find(x=>x.id===me.turn);flash=t.waiting?'Waiting for the model':'Thinking';core();energy=Math.max(energy,.8)}
+ flash=null;const out=(t.output||'').trim();
+ if(t.state==='cancelled')say('Cancelled.',{quiet:true});
+ else if(t.state!=='succeeded'||!out)say(t.error||'The model did not answer.');
+ else if(out.length<=220)say(out);
+ else{answer('Jarvis',out.split('\n').filter(Boolean));say(out.slice(0,out.slice(0,200).search(/[.!?](\s|$)/)+1||160)+' …',{quiet:true});voice.speak(out)}}
+catch(e){say(e.message)}finally{flash=null;talking=null;core()}}
 $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
 {const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
 async function command(text){core('Thinking');try{const r=(await api('/hq/command','POST',{text})).body;answer(text,r.text.split('\n').filter(Boolean).slice(0,40));say(r.ok?'Done.':'That command did not succeed.')}catch(e){say(e.message)}finally{core()}}
@@ -464,8 +493,8 @@ wk.onchange=async()=>{if(!(await voice.setWake(wk.checked)))wk.checked=false};
 vctl.append(field('Speak replies',box('enabled')),field('Speak automatically',box('auto')),field('Voice provider',pickOf('voice',[['kokoro','Kokoro (local, default)'],['local','Piper Cori (local, lightweight)'],['browser','Browser voice'],['amelia','Amelia (ElevenLabs, cloud, paid)']])),...(kk.voices.length?[field('Kokoro voice',pickOf('kokoro_voice',kk.voices.map(n=>[n,n==='af_heart'?'Heart (af_heart, default)':n])))]:[]),field('Fallback voice',pickOf('fallback',[['local','Piper Cori'],['browser','Browser voice'],['none','None (stay silent)']])),field('Allow cloud speech',cloudBox),field('Volume',slide('volume',0,1)),field('Speaking speed ('+vc.rate+'×)',slide('rate',.5,2)),field('Push-to-talk button',box('ptt')),field('ElevenLabs API key',keyIn),field('Amelia voice ID',vidIn),field('Cloud characters per day (used '+sp.amelia.used_today+')',lim),field('Cache repeated short phrases',box('cache')),field('Microphone',micSel),field('Wake word "Jarvis" (local only)',wk));
 const vinfo=el('p',vs.available?`Local speech recognition: ${vs.engine} (${vs.model}). Audio stays on this computer.`:'Local speech recognition not installed. '+vs.setup);
 if(tab!==at)return;
-const sv=el('div');sv.id='sysvitals';const chat=el('a','Open the assistant chat page');chat.href='/assistant';
-bd.replaceChildren(el('h2','System'),sec('This computer',sv,chat),sec('Agents',...trows),sec('Voice',vstate,kstate,...vnotes,vinfo,vctl,vbtns,vres),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows));systemVitals()}
+const sv=el('div');sv.id='sysvitals';const ss=el('div');ss.id='sysstatus';const chat=el('a','Open the assistant chat page');chat.href='/assistant';
+bd.replaceChildren(el('h2','System'),sec('This computer',ss,sv,chat),sec('Agents',...trows),sec('Voice',vstate,kstate,...vnotes,vinfo,vctl,vbtns,vres),sec('Providers',...prows),sec('Automation',ctl),sec('Focus · today '+Math.round(tv.today_focused_seconds/60)+' min',...frows));systemVitals();sysStatus()}
 catch(e){if(tab===at)bd.replaceChildren(el('h2','System'),el('p',e.message))}}
 async function timer(action,minutes){try{showTimer((await api('/hq/timer','POST',minutes?{action,minutes}:{action})).body)}catch(e){say(e.message)}}
 async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
@@ -475,9 +504,9 @@ end=t.active&&!t.paused?(t.ends_ts+skew)*1e3:0;timerPaused=t.active&&t.paused?t.
 if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session complete. Take a breath.');glitch()}core();tick()}
 /* activity log and assistant state from real runtime events */
 const TASK_STATE={running:'Executing',launching:'Executing',queued:'Planning',pending:'Awaiting approval',succeeded:'Task completed',failed:'Error',timed_out:'Error',interrupted:'Error',cancelled:'Standby'};
-let flash=null,flashTimer=0,coreName='';
-function core(override){const busy=liveTasks.size,name=override||(voice.listening?'Listening':'')||flash||(!online?'Offline':busy?'Executing':timerView?.active&&!timerView.paused?'Focus':voice.speaking?'Speaking':'Standby');
-if(name!==coreName){coreName=name;mode(name==='Error'||name==='Offline'?'alert':name==='Focus'?'focus':'',name)}energy=Math.max(energy,name==='Standby'||name==='Offline'?0:.8)}
+let flash=null,flashTimer=0,coreName='';const LINK={connecting:'Connecting',none:'No session',expired:'Session expired',down:'Disconnected'};
+function core(override){const busy=liveTasks.size,name=override||(voice.listening?'Listening':'')||flash||(!online?LINK[link]:busy?'Executing':timerView?.active&&!timerView.paused?'Focus':voice.speaking?'Speaking':'Standby');
+if(name!==coreName){coreName=name;mode(name==='Error'||(!online&&link!=='connecting'&&name===LINK[link])?'alert':'',name)}document.body.dataset.link=online?'ok':link;energy=Math.max(energy,name==='Standby'||!online?0:.8)}
 const liveTasks=new Set();
 function describe(e){const d=e.detail||{};if(e.entity_type==='hq'){if(e.category.startsWith('item.'))return({created:'added',updated:'updated',status:'status changed',deleted:'removed'}[e.state]||e.state)+' · '+(d.title||'entry');
 if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='import.browser')return 'imported '+d.items+' browser entries';if(e.category.startsWith('timer.'))return 'focus '+e.state;if(e.category==='dash.updated')return 'dashboard updated';if(e.category.startsWith('voice.'))return 'voice · '+(e.state==='speaking'?'speaking':e.state==='stopped'?'stopped':e.state==='muted'?'muted':'settings saved');return e.category}
@@ -487,24 +516,30 @@ if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout
 if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.',{once:'reminder:'+e.seq});if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
 if(live&&e.category?.startsWith('voice.'))voice.onEvent(e);
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
-async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(!r.ok)throw 0;
-online=true;core();const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(r.status===401){online=false;link='expired';core();say('This link stopped working because JARVIS was restarted. Run “jarvis-hub dashboard” and open the link it prints.',{quiet:true});log('session token rejected');return}if(!r.ok)throw 0;
+online=true;link='ok';core();sysStatus();const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
 for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let k;while((k=buf.indexOf('\n\n'))>=0){const block=buf.slice(0,k);buf=buf.slice(k+2);
 const data=block.split('\n').filter(l=>l.startsWith('data: ')).map(l=>l.slice(6)).join('');if(data){try{const e=JSON.parse(data);cursor=Math.max(cursor,e.seq||0);onEvent(e,true)}catch{}}}}}catch{}
-online=false;core();await new Promise(r=>setTimeout(r,3000));try{await pull();await syncTimer()}catch{}}}
+online=false;link='down';core();await new Promise(r=>setTimeout(r,3000));try{await pull();await syncTimer()}catch{}}}
+/* verified state of each part, so one failing part is named instead of a blanket Offline */
+const partState=(h,k)=>k==='desktop'?(h.desktop.connected?'connected':'not connected'):h[k].state.replace('_',' ');
+const statusLines=()=>health?['Dashboard: '+(health.dashboard.state==='ok'?'running':'running, but its database is not readable'),'AI model: '+(health.ai.state==='ready'?health.ai.model+' is installed and Ollama is running':health.ai.detail),'Voice: '+(health.voice.state==='ready'?health.voice.label+(health.voice.enabled?'':' (muted)'):'no voice is available'),'EMO / DO.IT desktop app: '+(health.desktop.connected?'connected':'not connected')]:['Status not checked yet.'];
+async function sysStatus(){try{const h=(await api('/hq/status')).body,was=health;health=h;
+[['ai','AI model'],['voice','voice'],['desktop','desktop app']].forEach(([k,n])=>{const now=partState(h,k);if(was?now!==partState(was,k):k!=='desktop'&&now!=='ready')log(n+' · '+now)});
+$('#mode').parentNode.title=statusLines().join('\n');$('#sysstatus')?.replaceChildren(...statusLines().map(l=>el('p',l)))}catch{}}
 /* mission vitals: measured host and agent state next to the tracker counts */
 async function systemVitals(){try{const v=(await api('/hq/vitals')).body,m=v.health.memory,dk=v.health.disk.used_percent;
 const rows=[['CPU load',v.cpu_load_percent],['Memory',m?m.used_percent:null],['Disk',dk]].map(([n,p])=>{const d=el('div',null,'m'),h=el('div'),tr=el('div',null,'track'),f=el('i');h.append(el('span',n),el('span',p==null?'n/a':p+'%'));f.style.width=(p||0)+'%';tr.append(f);d.append(h,tr);return d});
 const a=el('p',null,'tag');a.textContent=`Agents: ${v.running} running · ${v.queued} queued · ${v.failed} failed · ${v.succeeded} done`;
 $('#sysvitals')?.replaceChildren(...rows,a)}catch{}}  /* shown in the System tab: Home stays as designed */
-async function boot(){if(!TOKEN){online=false;core();say('Not connected. Open JARVIS with its private launch link to load your data.');log('no session token');return}
+async function boot(){if(!TOKEN){online=false;link='none';core();say('Not connected. Open JARVIS with its private launch link to load your data.');log('no session token');return}
 try{let st=(await api('/hq')).body;
 const old=JSON.parse(localStorage.getItem(KEY)||'null'),oldDash=JSON.parse(localStorage.getItem(DKEY)||'null');
 if(!localStorage.getItem('jarvis-hq-imported')&&(valid(old)||dvalid(oldDash))){const r=(await api('/hq/import','POST',{items:valid(old)?old.map(i=>({id:i.id,k:i.k,t:i.t.replace('in HALCYON','in JARVIS').trim(),d:i.d,st:i.st,...(/^\d{4}-\d\d-\d\d$/.test(i.dn||'')?{dn:i.dn}:{})})).filter(i=>i.t&&i.t.length<=300&&!/[\x00-\x1f]/.test(i.t)&&/^[A-Za-z0-9_-]{1,40}$/.test(i.id)&&(!i.d||/^\d{4}-\d\d-\d\d$/.test(i.d))):[],dash:dvalid(oldDash)?oldDash:null})).body;
 localStorage.setItem('jarvis-hq-imported',new Date().toISOString());log('migrated '+r.imported+' browser entries');st=r}
 ready=true;adopt(st);await voice.load().catch(()=>{});if(localStorage.getItem('jarvis-voice')){if(voice.sp&&!voice.sp.saved)await voice.set({enabled:localStorage.getItem('jarvis-voice')==='on'}).catch(()=>{});localStorage.removeItem('jarvis-voice')}
-const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();setInterval(systemVitals,10000);stream(act.cursor)}
-catch(e){say(e.message);log('backend unavailable')}}
+const act=(await api('/hq/activity')).body;act.events.forEach(e=>onEvent(e,false));await syncTimer();setInterval(systemVitals,10000);setInterval(sysStatus,30000);stream(act.cursor)}
+catch(e){link=e.status===401?'expired':'down';core();say(e.message,{quiet:true});log(e.status===401?'session token rejected':'dashboard unreachable')}}
 /* voice: opt-in, half-duplex (never listens while speaking), one utterance and one speaker at a time.
    Settings and the voice itself come from the server, shared with DO.IT; the browser voice is the offline fallback. */
 const voice=(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -551,7 +586,7 @@ const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m
 let cmd=m[1].trim();if(!cmd){say('Yes?');await new Promise(r=>setTimeout(r,900));cmd=(await v.listenLocal().catch(()=>''))||''}
 if(cmd){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
 if(v.wake)setTimeout(()=>v.status().then(ok=>ok?wakeLoop():null),2000);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&(v.speaking||v.listening))v.stop()});addEventListener('pagehide',()=>{v.wake=false;v.clip?.stop()});paintToggle();return v})();
+addEventListener('keydown',e=>{if(e.key==='Escape'){cancelTalk();if(v.speaking||v.listening)v.stop()}});addEventListener('pagehide',()=>{v.wake=false;v.clip?.stop()});paintToggle();return v})();
 /* everything JARVIS says is also spoken, except {quiet:true}; {once:key} is spoken by one window only */
 {const baseSay=say;say=function(t,o){baseSay(t);if(!o?.quiet)voice.speak(t,o)}}
 
@@ -775,6 +810,7 @@ function change(){const c=cur;ask2('What should I change?',['Title','Type','Date
 
 function draft(text,extra){let t=text.trim().replace(/^(please\s+)?(add|create|remind me to|remember to|i need to|i have to|i want to|need to|have to)\s+/i,''),k='',m;
  if(m=t.match(/^(?:an?\s+)?(?:new\s+)?(task|project|agent|hackathon|hack|internship|intern)\b\s*:?\s*(.*)$/i)){k=WORD[m[1].toLowerCase()];t=m[2]}
+ k=k||(/intern(ship)?\b/i.test(t)?'intern':/hackathon/i.test(t)?'hack':/\b(project idea|app idea|new project)\b/i.test(t)?'project':'planner');  /* shown in the summary, changeable there: no type question */
  let why='';const vague=t.match(/\bnext\s+(?:mon|tue|wed|thu|fri|sat|sun)\w*|\b(?:this\s+|next\s+)?(?:weekend|month)\b|\b\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?\b(?![-\d])/i);
  if(vague&&!/every\s+month/i.test(t)){why=`“${vague[0]}” could mean more than one date.`;t=t.replace(vague[0],' ')}
  const o=window.jsmart(t);let title=o.t,hour=null;
@@ -812,13 +848,14 @@ function finish(text){const m=text.match(/^(?:i\s+)?(?:have\s+|just\s+)?(done|fi
 function start2(text){cur={};if(finish(text)||tracker(text))return;draft(text)}
 organise=function(text){const parts=text.split(/\n|;|\s+and then\s+/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);if(!parts.length)return;if(waiting){queue.push(...parts);return}queue=parts.slice(1);start2(parts[0])};
 
-const before=run;run=function(raw){const t=raw.trim(),q=t.toLowerCase();if(!q)return;
+const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim(),q=t.toLowerCase();if(!q)return;
+ if(q===lastQ&&Date.now()-lastAt<600)return;lastQ=q;lastAt=Date.now();  /* a double Enter or double click is one request */
  const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
  if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}
  const query=/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q);
  if(waiting&&!query){log('> '+t);return reply(t)}
  if(/^(help|focus( mode)?)$/.test(q)){say('That command has been removed.');return}
  return before(raw)};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&waiting){queue=[];close('Cancelled. Nothing saved.')}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){lastQ='';if(waiting){queue=[];close('Cancelled. Nothing saved.')}}});
 })();
 render();boot();

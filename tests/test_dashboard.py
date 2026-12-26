@@ -563,3 +563,41 @@ def test_sigterm_removes_discovery(tmp_path):
     proc.send_signal(signal.SIGTERM)
     assert proc.wait(10) == 0
     assert not discovery.exists()
+
+
+def test_port_in_use_fails_cleanly_and_a_second_start_reuses_the_running_jarvis(hub, capsys):
+    import argparse
+    from jarvis_hub import dashboard
+    with pytest.raises(OSError):  # used to die with AttributeError: no attribute 'workflows'
+        DashboardServer(hub.server_port)
+    args = argparse.Namespace(port=hub.server_port)
+    assert dashboard.command(args) == 1  # the port is taken and no JARVIS is published for this user
+    assert "in use by another program" in capsys.readouterr().out
+    dashboard._publish_discovery(dashboard._discovery_path(), hub)
+    assert dashboard.command(args) == 0
+    out = capsys.readouterr().out
+    assert "already running" in out and f"{hub.origin}/#token={hub.token}" in out
+    assert request(hub, "/v1/health")[0] == 200  # the running instance was left alone
+
+
+def test_status_reports_each_part_separately(hub, fake_ollama):
+    assert request(hub, "/v1/hq/status", auth=False)[0] == 401
+    code, body, _ = request(hub, "/v1/hq/status")
+    assert code == 200 and body["dashboard"]["state"] == "ok"
+    assert body["ai"]["state"] == "ready" and body["ai"]["model"] == "fixture"
+    assert body["voice"]["state"] in ("ready", "unavailable") and body["desktop"] == {"connected": False}
+    conn = http.client.HTTPConnection("127.0.0.1", hub.server_port, timeout=4)
+    try:  # the desktop app names itself on its event stream
+        conn.request("GET", "/v1/events", headers={"Authorization": "Bearer " + hub.token, "X-Jarvis-Client": "desktop"})
+        conn.getresponse().read(5)
+        assert request(hub, "/v1/hq/status")[1]["desktop"] == {"connected": True}
+    finally:
+        conn.close()
+
+
+def test_status_says_when_the_ai_service_does_not_answer(hub, monkeypatch):
+    def down():
+        raise OSError("refused")
+    monkeypatch.setattr(dashboard_chat, "model_info", down)
+    body = request(hub, "/v1/hq/status")[1]
+    assert body["ai"]["state"] == "unreachable" and body["dashboard"]["state"] == "ok"

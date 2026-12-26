@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-12-26 — Conversation, accurate status, permanent blue theme
+
+### Fixed
+
+- **Ordinary conversation no longer opens the Task / Project / Agent / Hackathon / Internship
+  question.** Cause: every sentence the Command Centre did not recognise as a command was treated
+  as a new tracker entry. Now an entry is drafted only when the words ask for one ("add", "remind
+  me to", "task:", a tracker log such as "drank 2 glasses", or an instruction with a date). The
+  type is inferred and shown in the summary, where it can be changed; nothing is saved before you
+  agree. Everything else goes to the selected local AI model in one conversation, so the model
+  sees the earlier turns. Greetings are answered by the model, not by a fixed sentence.
+- "do you …" no longer starts an agent run. "remember that …" saves a memory. Tracker questions
+  ("what is due this week?") are still answered from the tracker.
+- A double Enter or double click sends one request, and a timer phrase is logged once.
+- **The Offline label.** Cause: it only meant "the event stream is not connected", which also
+  covered a link whose token was rejected after JARVIS was restarted. The state now says which it
+  is: Connecting, No session, Session expired or Disconnected. The boot line no longer says
+  "online" when the page is not connected.
+- **Starting JARVIS twice.** A taken port no longer ends in `AttributeError: ... 'workflows'`
+  (shutdown ran before the server was built). If a healthy JARVIS is already running for you, the
+  second start prints its link and exits; otherwise it names the port conflict.
+
+### Added
+
+- `GET /v1/hq/status`: dashboard, AI model (Ollama reachable and the selected model installed),
+  voice, and the DO.IT/EMO desktop app, each reported separately. Shown in System → This computer
+  and in the tooltip of the state word; a change is written to the activity log.
+- DO.IT/EMO names itself on its event stream (`X-Jarvis-Client: desktop`) so the status can say
+  whether it is connected.
+
+### Changed
+
+- The interface stays blue in every state. The red and amber recolouring for errors and focus and
+  the colour shift in the state-change animation are gone; states show through the animation and
+  the state word. Red is kept for the state word during an error and for late entries.
+
 ## 2026-12-26 — Kokoro Heart as the default voice
 
 ### Added

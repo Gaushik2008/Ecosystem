@@ -8,8 +8,7 @@
 :root{--c:#1fa8ff;--c2:#2f5bff;--warn:#ff5c7a;--bg:#000;--t:#e8f5ff;--d:rgba(200,228,255,.72)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--t);font:300 12px/1.5 'JetBrains Mono',monospace;min-height:100vh;overflow-x:hidden;transition:background .5s}
-body.alert{--c:#ff5c7a;--c2:#ffb454;--t:#ffe3e8;--d:rgba(255,227,232,.55)}
-body.focus{--c:#ffcf5c;--c2:#38c6ff;--t:#fff5da;--d:rgba(255,245,218,.55)}
+body.alert #mode{color:var(--warn)}
 h1,h2,.num,button{font-family:'Chakra Petch',sans-serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -95,7 +94,7 @@ h2{font-size:12px}button{min-height:36px;font-size:13px}
 #say{position:absolute;bottom:4px;left:0;right:0;text-align:center;font:500 16px 'Chakra Petch',sans-serif;letter-spacing:.06em;min-height:48px;text-shadow:0 0 10px var(--c);padding:0 10px}
 #say::after{content:"▍";color:var(--c);animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
 body.glitch .app{animation:gl .4s steps(2)}
-@keyframes gl{20%{transform:translate(-6px,2px);filter:hue-rotate(60deg)}50%{transform:translate(5px,-2px) skewX(2deg)}80%{transform:translate(-2px,0)}}
+@keyframes gl{20%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px) skewX(2deg)}80%{transform:translate(-2px,0)}}
 
 
 .cmd{grid-area:cmd}

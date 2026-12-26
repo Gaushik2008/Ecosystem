@@ -6,7 +6,7 @@ import uuid
 import pytest
 
 from jarvis_hub import db, hq_store
-from test_dashboard import hub  # noqa: F401
+from test_dashboard import fake_ollama, hub  # noqa: F401
 
 pytestmark = pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
                                 reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
@@ -37,7 +37,7 @@ def _open(browser, hub, size=(1440, 900), legacy=False):
 
 def _ready(page):
     from playwright.sync_api import expect
-    expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
+    expect(page.locator("body")).to_have_attribute("data-link", "ok", timeout=15000)
     expect(page.locator("#boot")).to_have_count(0, timeout=15000)  # people cannot interact under the boot overlay
 
 
@@ -156,7 +156,7 @@ def test_landing_page_is_the_command_centre_and_old_chat_links_still_open_the_ch
         page.goto(f"{hub.origin}/#token={hub.token}")
         expect(page).to_have_title("JARVIS Command Centre")
         expect(page.locator("#orb")).to_be_visible()
-        expect(page.locator("#mode")).not_to_have_text("Offline", timeout=15000)
+        expect(page.locator("body")).to_have_attribute("data-link", "ok", timeout=15000)
         link = browser.new_page()  # a chat link from DO.IT opens in its own tab
         link.goto(f"{hub.origin}/#token={hub.token}&session=00000000-0000-4000-8000-000000000000")
         link.wait_for_url(hub.origin + "/assistant**", timeout=8000)
@@ -170,7 +170,7 @@ def test_without_token_shows_offline_instead_of_fake_data(hub):
         browser = _browser(api)
         page = browser.new_page()
         page.goto(f"{hub.origin}/hq")
-        expect(page.locator("#mode")).to_have_text("Offline")
+        expect(page.locator("#mode")).to_have_text("No session")
         expect(page.locator("#say")).to_contain_text("Not connected", timeout=8000)
         assert page.locator("#board .row").count() == 0
         browser.close()
@@ -598,4 +598,85 @@ def test_old_browser_mute_is_carried_over_and_graph_works_from_the_keyboard(hub)
         expect(page.locator(".gwrap .sr")).to_have_text("Selection cleared.")
         assert "full stop and comma step" in graph.get_attribute("aria-label")
         assert page.evaluate("document.activeElement.id") == "kg" and not page.errors
+        browser.close()
+
+
+def test_conversation_goes_to_the_model_and_never_opens_the_entry_popup(hub, fake_ollama):
+    from playwright.sync_api import expect, sync_playwright
+    called, _ = fake_ollama
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        before = hq_store.get_state()["items"]
+        talk = ["Can you hear me", "hello", "How are you today?", "do you like music", "I'm tired today",
+                "tell me a joke", "buy milk"]
+        for n, text in enumerate(talk, 1):
+            _say(page, text)
+            _eventually(page, lambda: len(called) == n, timeout=20)
+            expect(page.locator("#say")).to_contain_text("hello world", timeout=15000)  # the model's own words
+            expect(page.locator("#mode")).not_to_have_text("Thinking", timeout=15000)
+            assert page.locator("#chat").is_hidden(), text
+        # One conversation: the model is sent the earlier turns.
+        assert [m["content"] for m in called[-1]["messages"] if m["role"] == "user"] == talk
+        assert hq_store.get_state()["items"] == before  # talking never files anything
+        assert page.locator("#log p", has_text="> tell me a joke").count() == 1
+        # A double Enter is one request.
+        page.locator("#in").fill("what is your name")
+        page.locator("#in").press("Enter")
+        page.locator("#in").fill("what is your name")
+        page.locator("#in").press("Enter")
+        _eventually(page, lambda: len(called) == len(talk) + 1, timeout=20)
+        expect(page.locator("#mode")).not_to_have_text("Thinking", timeout=15000)
+        page.wait_for_timeout(1000)
+        assert len(called) == len(talk) + 1
+        assert page.locator("#log p", has_text="> what is your name").count() == 1
+        # A tracker question is answered from the tracker, not by the model.
+        _say(page, "what is due this week?")
+        expect(page.locator("#ans")).to_contain_text("Coming up")
+        # An explicit request still drafts an entry: no type question, and nothing saved before the user agrees.
+        _say(page, "remind me to call mom tomorrow")
+        chat = page.locator("#chat")
+        expect(chat).to_be_visible()
+        expect(chat).not_to_contain_text("what is this")
+        assert hq_store.get_state()["items"] == before
+        chat.get_by_role("button", name="No time", exact=True).click()
+        expect(chat).to_contain_text("Type: Planner")
+        chat.get_by_role("button", name="Save", exact=True).click()
+        _eventually(page, lambda: [i["t"] for i in hq_store.get_state()["items"]][len(before):] == ["call mom"])
+        assert len(called) == len(talk) + 1
+        assert not page.errors
+        browser.close()
+
+
+def test_model_failure_is_reported_in_words_not_as_a_popup(hub, fake_ollama):
+    from playwright.sync_api import expect, sync_playwright
+    fake_ollama[1][:] = [{"error": "boom"}]
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        _say(page, "Can you hear me")
+        expect(page.locator("#say")).to_contain_text("Local response failed", timeout=15000)
+        assert page.locator("#chat").is_hidden()
+        expect(page.locator("body")).to_have_attribute("data-link", "ok")  # the dashboard itself is fine
+        browser.close()
+
+
+def test_theme_stays_blue_in_every_state_and_a_rejected_token_is_named(hub):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        palette = "(()=>{const s=getComputedStyle(document.body);return [s.getPropertyValue('--c').trim(),s.getPropertyValue('--c2').trim()]})()"
+        for name in ("Listening", "Thinking", "Speaking", "Executing", "Focus", "Error", "Disconnected", "Standby"):
+            page.evaluate("n=>core(n)", name)
+            expect(page.locator("#mode")).to_have_text(name)
+            assert page.evaluate(palette) == ["#1fa8ff", "#2f5bff"], name
+            assert page.evaluate("getComputedStyle(document.querySelector('.app')).filter") == "none"
+        page.evaluate("core('Error')")  # red is only the small state word
+        assert page.evaluate("getComputedStyle(document.querySelector('#mode')).color") == "rgb(255, 92, 122)"
+        stale = browser.new_page()
+        stale.goto(f"{hub.origin}/hq#token={'x' * 43}")
+        expect(stale.locator("#mode")).to_have_text("Session expired", timeout=15000)
+        expect(stale.locator("#say")).to_contain_text("JARVIS was restarted")
+        assert stale.evaluate(palette) == ["#1fa8ff", "#2f5bff"]
         browser.close()
