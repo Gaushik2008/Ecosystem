@@ -52,7 +52,8 @@ DO.IT can answer private questions with its own local model, outside the dashboa
 takes the same slot first: `POST /v1/inference/lease` `{label?, wait?}` holds the slot for an
 outside client until `DELETE /v1/inference/lease/{id}`. If the slot stays busy for `wait`
 seconds (60 by default) DO.IT says JARVIS is busy instead of starting a second inference.
-A lease ends by itself after 180 seconds or when the dashboard stops, so a crashed client
-cannot block others. shortcut: a DO.IT reply that takes longer than 180 seconds loses the
-slot before it ends; add renewal if replies that long become normal. With the dashboard not
+A lease ends by itself 180 seconds after it was taken or last renewed, or when the dashboard
+stops, so a crashed client cannot block others. DO.IT renews its lease every minute while a
+reply is being generated (`POST /v1/inference/lease/{id}/renew`), so a long reply keeps the
+slot until it ends or is cancelled. With the dashboard not
 running there is nothing to coordinate with and DO.IT works as before.

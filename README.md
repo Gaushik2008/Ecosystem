@@ -213,7 +213,7 @@ avatar/voice IPC wiring, real desktop/browser environment and live provider infe
 
 The Command Centre can also plan and run **multi-step workflows** with per-step approvals
 ([guide](docs/guides/WORKFLOWS.md)), listen through **local speech recognition** and speak with a
-shared voice (optional ElevenLabs "Amelia", local Piper, or the browser voice: [voice](docs/guides/VOICE.md)), drive DO.IT's EMO robot ([DO.IT](docs/guides/DESKTOP_ASSISTANT.md)),
+shared voice (local Kokoro 82M `af_heart` by default, Piper and the browser voice as fallbacks, optional ElevenLabs: [voice](docs/guides/VOICE.md)), drive DO.IT's EMO robot ([DO.IT](docs/guides/DESKTOP_ASSISTANT.md)),
 and search memory semantically ([benchmark](docs/engineering/MEMORY_BENCHMARK.md)).
 Status per requirement: [JARVIS_PROGRESS.md](docs/engineering/JARVIS_PROGRESS.md).
 

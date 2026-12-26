@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-12-26 — Kokoro Heart as the default voice
+
+### Added
+
+- **Kokoro 82M v1.0 with the `af_heart` voice** as the default voice for JARVIS, DO.IT and EMO: on
+  this computer's CPU, no API key, no quota, no subscription, offline after one install
+  (`scripts/setup_kokoro.sh`, about 0.8 GB outside Git, checksums pinned).
+- One shared worker process holds the model (`kokoro_worker.py`): started in the background with
+  the dashboard, stopped after 10 idle minutes or at shutdown, restarted by itself after a failure.
+- System → Voice shows the active and preferred provider, the Kokoro model and its state, a Kokoro
+  voice choice, and a **Stop speech** button. No new tabs or other visual changes.
+- Text sent to a local voice is reworded where a voice would misread it (ISO dates, 24-hour times,
+  units, "e.g.", version numbers, JARVIS, DO.IT, JSON, SQL). File paths are not read out.
+- `POST /v1/inference/lease/{id}/renew`, and DO.IT renews its lease every minute: a long reply no
+  longer loses the shared inference slot after 180 seconds.
+- `scripts/bench_voice.py` measures Kokoro and Piper through the code JARVIS speaks with.
+
+### Changed
+
+- Voice order: your choice, then Kokoro, then the fallback you chose (Piper Cori by default), then
+  the browser voice. The paid cloud voice is used only when you select it yourself.
+- A saved "Amelia" preference with cloud speech never allowed (the old default) now means Kokoro.
+  Saved mute, volume, speed and explicit voice choices are kept.
+- The first spoken piece of a reply is a single sentence, so speech starts sooner; a long reply is
+  read for about eight pieces and then says the rest is on screen.
+- Phrase cache: fixed interface phrases are kept from their first use; text with digits, "@" or
+  "/" is never kept; entries are tied to model, voice and speed.
+
+### Not done
+
+- Speech is sentence-level incremental, not true audio streaming.
+- Whether the voice sounds the same as the official demo is for you to judge by ear; the voice
+  data is byte-identical to the official `af_heart`.
+- The 8-bit and 16-bit ONNX models were not measured on an idle machine and are not used.
+
 ## 2026-12-26 — Exact Command Centre as the landing page
 
 ### Changed

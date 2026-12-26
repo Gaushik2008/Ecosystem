@@ -57,7 +57,7 @@ Audit of the older DesktopAssistant branches:
 ## Shared voice
 
 When the dashboard is running, DO.IT speaks through `POST /v1/voice/speak` as owner `doit`:
-the same voice, volume, rate and mute switch as the Command Centre, and it stops when the
+the same voice (Kokoro `af_heart` from the one shared model, by default), volume, rate and mute switch as the Command Centre, and it stops when the
 Command Centre starts speaking (and the reverse). With the dashboard stopped, DO.IT uses its
 own voice as before. Speech is on by default, so DO.IT speaks without setup; mute in either
 app silences both. DO.IT's own local chat also waits for the shared inference slot

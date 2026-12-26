@@ -30,6 +30,45 @@ from run to run; ranges are from repeated runs.
 | After the voice polish: local speech, 210 characters | 2.7 s |
 | After the voice polish: a cached phrase | 6 ms |
 
+## Local voices: Kokoro and Piper (2026-12-26)
+
+Lenovo IdeaPad 3 15ITL6 (i5-1155G7, 4 cores / 8 threads, 16 GB, no GPU), `scripts/bench_voice.py`,
+5 runs per text, median (worst). **Conditions matter:** during almost all of this work another
+job kept Ollama at about 400 % CPU, so most rows are "while Ollama is generating". Only the idle
+row was taken on a quiet machine, once, before the two memory and thread settings below.
+
+| Measure | Kokoro 82M `af_heart` (ONNX, 4 threads) | Piper Cori |
+| --- | --- | --- |
+| Idle machine: short phrase, 1.6 s of audio | 0.99 s (0.99 s), 0.60× real time | not measured idle |
+| Idle machine: 100 characters, 6.0 s of audio | 2.48 s (2.93 s), 0.42× real time | not measured idle |
+| Idle machine: cold start to first audio | 3.4 s | not measured idle |
+| Ollama busy: short phrase (29 characters) | 1.84 s (2.09 s), 1.12× | 1.55 s (2.23 s), 0.74× |
+| Ollama busy: 100 characters | 5.59 s (6.09 s), 0.94× | 2.18 s (2.65 s), 0.44× |
+| Ollama busy: 217 characters, 13 s of audio | 13.49 s (14.08 s), 1.03× | 3.37 s (3.40 s), 0.29× |
+| Ollama busy: first request including model load | 7.3 s (9.6–10.8 s in other runs) | 1.5 s |
+| CPU seconds per second of audio (Ollama busy) | 2.3–2.7 | not measured |
+| Memory while loaded | about 715 MB, one process for all clients | 0 between utterances |
+| Memory after 10 idle minutes | 0 (worker stopped) | 0 |
+| Cached phrase | 1.7 ms (2.3 ms) | same cache |
+| Stopping the worker (shutdown) | 70–145 ms | n/a |
+| Dashboard request while speech is generated | 5.2 ms median, 17 ms worst (3.1 ms when quiet) | n/a |
+
+Runtime choice, measured back to back while Ollama was busy: `kokoro-onnx` loaded in 6–12 s, used
+about 880 MB at peak and installs in 780 MB; the official PyTorch runtime (`kokoro` 0.9.4, CPU
+torch 2.14) loaded in 23–30 s, used about 1.5 GB and installs in 1.6 GB, and was no faster.
+Kokoro-FastAPI was not installed: it wraps these same two runtimes in a web server and Docker
+image, which JARVIS does not need because the dashboard already is the local speech API.
+
+Settings that came out of measuring: 4 threads (2 and 8 were slower than real time); ONNX
+Runtime's memory arena off (memory stays near 700 MB instead of growing past 1.1 GB on long
+text, same speed); thread spinning off (same speed, about 35 % less CPU).
+
+Read this as: on a quiet machine Kokoro is well ahead of real time and a short phrase starts in
+about a second. While a model is generating on all four cores, Kokoro runs at about real time,
+so there can be short gaps between sentences; Piper is lighter and stays ahead. Not measured:
+the 8-bit and 16-bit models on an idle machine, and Ollama's tokens per second with and without
+speech (Ollama was in use by another job throughout).
+
 The idle CPU change came from the workflow runner. It polled every second; it now runs
 when an action or finished step wakes it, and otherwise checks every 30 s, or every
 second only while a workflow is active. Memory vectors are cached per content hash, so

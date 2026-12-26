@@ -24,7 +24,10 @@ cd ../DesktopAssistant && npm start               # DO.IT and EMO
 | 10 | Every control works | Click through each tab, the planner's List/Week/Month and Board views, drag a card, edit, delete, undo, the stopwatch | Nothing is dead; changes are still there after a reload |
 | 11 | Existing data preserved | Compare your projects, hackathons and internships with what you had before | Nothing missing or duplicated |
 | 12 | A new spoken reply | System tab → Preview voice, then type "what is due this week?" on the Command Centre and ask a question on `/assistant` | You hear a newly generated sentence in the voice the System tab names |
-| 13 | Voice compared with the reference | Play `voice_preview_amelia - enthusiastic and expressive.mp3`, then Preview voice | Your judgement: clear, natural, comfortable speed. The local voice is not Amelia; only the ElevenLabs voice can be |
+| 13 | Voice compared with the official demo | Open the official Kokoro demo (huggingface.co/spaces/hexgrad/Kokoro-TTS), choose Heart, enter the same sentence there and in System → Voice → Preview voice | Your judgement: same voice. The voice data is byte-identical to the official `af_heart`; whether it sounds the same to you has not been claimed |
+| 13a | Speech with the internet off | Turn Wi-Fi off, press Preview voice, ask a question | Kokoro still speaks (an automated test already runs it in a sandbox with no network) |
+| 13b | Speech while Ollama answers | Ask the assistant a long question on `/assistant` with speech on | Speech starts with the first sentence; note any gaps between sentences |
+| 13c | DO.IT and EMO use the same voice | With the dashboard running, ask DO.IT something | DO.IT answers in the Heart voice and EMO's mouth moves; Voice off in either app silences both |
 | 14 | JARVIS and DO.IT never overlap | Start a long reply in the Command Centre, then make DO.IT speak (and the reverse) | The first one stops as the second starts |
 | 15 | EMO follows real states | Run an agent task from the Command Centre | EMO shows working, then success or failure |
 | 16 | Responsive during speech | While a long reply is spoken, switch tabs and add a task | No stutter or frozen controls |

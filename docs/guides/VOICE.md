@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Speech recognition | whisper.cpp `base.en`, on this computer (`/v1/voice/transcribe`) | real engine on a real recording; Chromium with that recording as the microphone |
 | Fallback recogniser | browser Web Speech API, after one-time consent (audio may leave the machine) | Chromium with a stand-in recogniser |
-| Speech output | `voice_tts.py`: Amelia (ElevenLabs, optional), local Piper voice, browser voice. See below | real Piper audio played in Chromium; ElevenLabs against a local stand-in only |
+| Speech output | `voice_tts.py`: Kokoro 82M `af_heart` (default, local), Piper Cori (local fallback), browser voice, Amelia (ElevenLabs, optional). See below | real Piper audio played in Chromium; ElevenLabs against a local stand-in only |
 | Voice activity detection | energy-based end of speech in the browser; silent clips are never sent to whisper | unit and browser tests |
 | Wake word "Jarvis" | optional, **off by default**, local engine only, only while the page is visible | not tested with a person speaking |
 
@@ -31,18 +31,56 @@ A physical microphone with a person speaking has not been tested in an automated
 
 ## Speech output
 
-The preferred voice is **Amelia – Enthusiastic and Expressive**. JARVIS and DO.IT stay the
-assistants' names; Amelia is only the voice. The System tab always names the voice
-actually in use:
+The default voice is **Kokoro — Heart (`af_heart`)**: the Kokoro 82M v1.0 model running on this
+computer's CPU. No API key, no subscription, no character quota, no network once installed.
+JARVIS, DO.IT and EMO all speak through it. Install it once:
+
+```bash
+scripts/setup_kokoro.sh     # about 0.8 GB in ~/.cache/jarvis-kokoro, needs internet this one time
+jarvis-hub dashboard        # as usual: the voice loads in the background when the dashboard starts
+```
+
+Order of voices: the one you chose (Kokoro unless you change it), then Kokoro, then the fallback
+you chose (Piper Cori by default), then the browser voice. The paid cloud voice is used only when
+you select it yourself and allow cloud speech; nothing ever switches to it automatically.
+
+How Kokoro runs here:
+
+- **Runtime:** `kokoro-onnx` 0.6.1 on ONNX Runtime 1.23.2 (CPU), with the full-precision ONNX export
+  of Kokoro-82M v1.0 and `misaki` 0.9.4 for text-to-phonemes, the same step the official pipeline
+  uses. The `af_heart` voice data was compared byte for byte with `voices/af_heart.pt` in
+  `hexgrad/Kokoro-82M` (revision `f3ff357`): identical. No blending, no pitch change. Speed uses
+  the model's own speed input.
+- **One model for everyone:** one worker process (`kokoro_worker.py`) holds the model. It talks to
+  the dashboard over a pipe, opens no network port, and ends when the dashboard does. It is
+  started when the dashboard starts (if speech is on), stopped after 10 minutes without speech
+  (`JARVIS_HUB_KOKORO_IDLE` seconds, 0 keeps it) and started again on the next request. It uses 4
+  CPU threads (`JARVIS_HUB_KOKORO_THREADS`).
+- **Other Kokoro voices:** System → Voice → Kokoro voice lists the American and British English
+  voices in the pack. `af_heart` stays the default.
+- **What it is not:** Kokoro has no emotion controls. Expression comes from the voice and the
+  punctuation of the text. Whether it sounds like the official demo to you is a listening check
+  (see the hardware checklist); it has not been claimed here.
+- **Licences:** Kokoro-82M weights and voices Apache-2.0, kokoro-onnx MIT, misaki Apache-2.0,
+  ONNX Runtime MIT.
+
+Before text reaches a local voice, a few things a voice would misread are reworded: ISO dates
+("2026-12-26" → "December 26, 2026"), unambiguous 24-hour times ("17:30" → "5:30 PM"), units
+after numbers (GB, MB, ms, min, %), "e.g.", "i.e.", version numbers and the names JARVIS, DO.IT,
+JSON and SQL. Facts are not changed. Numbers, currency and ordinary abbreviations are read by
+the phoneme step itself.
+
+The System tab always names the voice actually in use:
 
 | Label | Voice | Needs | Leaves this computer |
 | --- | --- | --- | --- |
+| Kokoro — Heart (af_heart) | Kokoro 82M v1.0, American English | `scripts/setup_kokoro.sh` (about 0.8 GB of disk) | Nothing |
 | Exact Amelia | ElevenLabs voice-library voice | A paid ElevenLabs plan, your API key and the voice ID (System tab or environment), a passed connection test, and "Allow cloud speech" ticked | The text of each spoken reply, up to your daily limit. Never microphone audio |
-| Local alternative | Piper `en_GB-cori-medium` (British English, female) | `scripts/setup_local_tts.sh` (about 320 MB of disk) | Nothing |
-| Offline fallback | The browser's own speech synthesis | Nothing | Nothing with local system voices |
+| Piper Cori (lightweight offline fallback) | Piper `en_GB-cori-medium` (British English, female) | `scripts/setup_local_tts.sh` (about 320 MB of disk) | Nothing |
+| Browser voice (final fallback) | The browser's own speech synthesis | Nothing | Nothing with local system voices |
 | Unavailable | — | Shown when the chosen voice cannot run and the fallback is "None" | — |
 
-**What is and is not established about Amelia.** The reference recording
+**Amelia is optional.** It is no longer the default and is never selected automatically. What is and is not established about it: the reference recording
 (`voice_preview_amelia - enthusiastic and expressive.mp3`) has no provider metadata
 (LAME-encoded MP3, 128 kbps, 44.1 kHz mono, no tags). Its file name follows ElevenLabs'
 preview naming, and ElevenLabs' voice library lists "Amelia - Enthusiastic and
@@ -52,8 +90,8 @@ allow voice-library voices through the API on the free plan. The local voice is 
 different person's voice and is never labelled Amelia. No voice was cloned from the
 recording, and the recording is not played back as a reply.
 
-Speech is **on by default** on a new installation, with the local voice if it is installed
-and the browser voice otherwise. A mute you saved earlier is kept. Cloud speech, the wake
+Speech is **on by default** on a new installation, with Kokoro if it is installed, else Piper,
+else the browser voice. A mute you saved earlier is kept. Cloud speech, the wake
 word and continuous listening stay off until you turn them on. Nothing is spoken on page
 load; JARVIS speaks replies to what you asked, reminders and workflow results, and an
 announcement that reaches several open windows is spoken by one of them only.
@@ -115,13 +153,18 @@ pauses for 15 seconds after another app starts speaking.
 Faster speech: a reply is spoken sentence by sentence. On the assistant page the first
 complete sentence is spoken while the model is still writing the rest; while one piece
 plays, the next is already being generated. Code blocks, Markdown marks, table rows and
-raw links are not read out, and an unfinished sentence waits until it is complete. Escape,
+raw links and file paths are not read out, and an unfinished sentence waits until it is complete.
+The first piece is a single sentence so speech starts sooner, and a long reply is read for about
+eight pieces, then "The rest is on your screen": the full text is always in the dashboard. Escape,
 "stop speaking", mute, a newer reply or another speaker empties the queue at once, and the
-server skips speech nobody is waiting for. Audio is not streamed inside one sentence: each
-piece arrives whole (Piper produces a short sentence in about 1.5 s).
+server skips speech nobody is waiting for. This is sentence-level incremental speech, not true
+audio streaming: each piece is generated whole and then played.
 
-Phrase cache: a phrase of at most 80 characters that has been asked for three times in one
-run (fixed phrases such as "Done.") is kept in `voice_cache/` in the JARVIS data folder
+Phrase cache: fixed interface phrases ("Good morning", "Welcome back", "Task completed",
+"Working on it" and the like) are kept from their first use, and any other phrase of at most 80
+characters once it has been asked for three times in one run. Text with digits, "@" or "/" is
+never kept. Each entry is tied to the provider, model, voice and speed, so changing the voice or
+speed never plays old audio. Audio is kept in `voice_cache/` in the JARVIS data folder
 (owner-only, at most 40 phrases or 4 MB, oldest removed first). Longer text, which is what
 conversation looks like, is never stored. Turn it off or press **Clear phrase cache** in the
 System tab.
@@ -137,9 +180,10 @@ Troubleshooting:
 | Symptom | Cause and fix |
 | --- | --- |
 | No sound, button says "Voice off" | Speech is muted. Click it or say "unmute" |
-| Label says "Offline fallback" | The local voice is not installed: run `scripts/setup_local_tts.sh` |
+| Label says "Piper Cori" or "Browser voice" | Kokoro is not installed or failed to start: run `scripts/setup_kokoro.sh`; the System tab shows the reason |
 | Amelia selected but another voice speaks | Key or voice ID missing, cloud speech not allowed, or ElevenLabs refused; the System tab shows which |
-| First words take two seconds | Piper loads the voice for each utterance; that keeps idle memory at zero |
+| First words are slow after a long quiet spell | Kokoro was unloaded after 10 idle minutes and is loading again; set `JARVIS_HUB_KOKORO_IDLE=0` to keep it loaded (about 0.7 GB of memory) |
+| Speech has gaps while a model is generating | Kokoro and Ollama share 4 cores; speech is slower than real time while all cores are busy |
 | DO.IT is silent | The hub is muted. DO.IT uses its own voice only when the hub is not running |
 | "Sound is blocked until you click" in the log | Browsers allow sound only after you have clicked or typed on the page once |
 | Test connection fails | The message says why: key refused, plan does not cover the voice, limit reached, or no network |
