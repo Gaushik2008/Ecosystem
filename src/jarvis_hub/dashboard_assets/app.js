@@ -1011,7 +1011,8 @@ setInterval(async () => {
 // overwriting an in-flight local submission or navigation.
 setInterval(() => {
   if (!token || sending || polling) return;
-  action(async () => {
+  // Not action(): that clears the notice, and a background sync must not erase a message the person has not read.
+  (async () => {
     await refreshSessions();
     if (selected && !sending && !polling && !active(state(current))) {
       const id = selected, epoch = generation;
@@ -1020,7 +1021,7 @@ setInterval(() => {
       if (id === selected && epoch === generation && !sending && JSON.stringify(current) !== JSON.stringify(response)) { current = response; renderTranscript(); }
       await refreshWork();
     }
-  });
+  })().catch(error => notice(error.message));
 }, 3500);
 setInterval(() => { if (token && view === "computer") refreshComputerStatus().catch(error => notice(error.message)); }, 2000);
 setInterval(() => { if (token) refreshOverview(false).catch(error => notice(error.message)); }, 10000);

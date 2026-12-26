@@ -330,3 +330,24 @@ def test_assistant_page_speaks_replies_in_order_and_shares_the_mute(hub, fake_ol
         expect(page.get_by_role("button", name="Voice on")).to_be_visible(timeout=8000)
         assert not errors
         browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_a_notice_survives_the_background_sync(hub):
+    """The idle sync (every 3.5 s) used to clear whatever notice was showing, so "Task submitted · queued"
+    vanished whenever the sync fired just after it appeared."""
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as browser_api:
+        browser = browser_api.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.clock.install()  # the test, not the wall clock, decides when the sync timer fires
+        page.goto(f"{hub.origin}/assistant#token={hub.token}")
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        page.evaluate("notice('Task submitted · queued')")
+        with page.expect_response(hub.origin + "/v1/sessions"):  # the sync's own request: it really ran
+            page.clock.run_for(3600)
+        expect(page.locator("#notice")).to_have_text("Task submitted · queued")
+        browser.close()

@@ -18,6 +18,10 @@
   covered a link whose token was rejected after JARVIS was restarted. The state now says which it
   is: Connecting, No session, Session expired or Disconnected. The boot line no longer says
   "online" when the page is not connected.
+- **Messages on the assistant chat page disappeared by themselves.** The idle sync that runs every
+  3.5 seconds cleared whatever message was showing ("Task submitted · queued", "Saved to
+  memory."). It no longer touches messages. This was also the cause of the intermittent CI failure
+  in `test_execution_and_computer_controls_browser`.
 - **Starting JARVIS twice.** A taken port no longer ends in `AttributeError: ... 'workflows'`
   (shutdown ran before the server was built). If a healthy JARVIS is already running for you, the
   second start prints its link and exits; otherwise it names the port conflict.

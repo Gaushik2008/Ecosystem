@@ -155,7 +155,8 @@ let linked=false;if(m.project&&ids.has('repo:'+m.project)){g.links.push([id,'rep
 named.forEach(i=>{if(text.includes(low(i.t))){g.links.push([id,i.id,'mentions']);linked=true}});if(!linked)g.links.push(['memory',id,'contains'])});return g}
 async function loadReal(){if(!TOKEN)return;try{const[m,p]=await Promise.all([api('/memory/search?limit=100&q='),api('/projects')]);
 G.real={memories:m.body.entries||[],projects:p.body.projects||[]};if(tab==='graph'&&G.src==='work')render()}catch{}}
-function renderGraph(bd){const data=G.src==='ext'&&G.ext?G.ext:G.src==='sample'?sampleGraph():workGraph(),run=++G.run;
+function renderGraph(bd){const hadFocus=document.activeElement?.id==='kg',heard=bd.querySelector('.gwrap .sr')?.textContent||'';  /* a redraw (new data) must not drop keyboard focus or the last announcement */
+const data=G.src==='ext'&&G.ext?G.ext:G.src==='sample'?sampleGraph():workGraph(),run=++G.run;
 const map=new Map(data.nodes.map((n,i)=>{const key=G.src+n.id;let p=G.pos.get(key);if(!p){const a=i*2.39996,r=14*Math.sqrt(i);const h=1-2*(i+.5)/data.nodes.length,q=Math.sqrt(1-h*h),R0=30*Math.cbrt(data.nodes.length);p={x:-h*R0*2.6,y:Math.cos(a)*q*R0*.6,z:Math.sin(a)*q*R0*.6,vx:0,vy:0,vz:0};G.pos.set(key,p)}return[n.id,Object.assign(n,{s:p,nb:[]})]}));
 const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([B,rel]);B.nb.push([A,rel]);return[A,B]}),N=data.nodes;
 const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Arrow keys rotate, plus and minus zoom, full stop and comma step to the next and previous node, Home fits the view, Escape clears the selection.`);
@@ -222,9 +223,9 @@ if(P.size===2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(gap)f
 cv.onpointerup=e=>{cv.style.cursor='grab';if(P.size===1&&moved<6){const n=at(e);pick(n);if(n)flyTo(n)}P.delete(e.pointerId);gap=0};cv.onpointercancel=e=>{P.delete(e.pointerId);gap=0};cv.onpointerleave=()=>hover=null;cv.oncontextmenu=e=>e.preventDefault();
 cv.onwheel=e=>{e.preventDefault();fly(-Math.sign(e.deltaY)*speed())};
 /* keyboard: step through the nodes and hear each one, without the pointer */
-const live=el('span',null,'sr');live.setAttribute('aria-live','polite');wrap.append(live);
+const live=el('span',null,'sr');live.setAttribute('aria-live','polite');wrap.append(live);live.textContent=heard;
 const walk=d=>{const n=N[(N.indexOf(map.get(G.sel))+d+N.length)%N.length];if(!n)return;pick(n);flyTo(n);live.textContent=n.label+'. '+n.info+'. '+n.nb.length+(n.nb.length===1?' connection.':' connections.')};
-cv.tabIndex=0;cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed()),'.':()=>walk(1),',':()=>walk(-1),Home:()=>fitView(),Escape:()=>{pick(null);live.textContent='Selection cleared.';fitView()}}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
+cv.tabIndex=0;if(hadFocus)cv.focus({preventScroll:true});cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed()),'.':()=>walk(1),',':()=>walk(-1),Home:()=>fitView(),Escape:()=>{pick(null);live.textContent='Selection cleared.';fitView()}}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
 const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom,el('small','Drag to rotate · Ctrl + drag to move · Scroll to zoom','ghint'));const show=btn('Controls',()=>{G.panel=true;g.classList.remove('solo')});show.className='show';wrap.append(show);
 requestAnimationFrame(draw)}
 function go(k){tab=k;render()}

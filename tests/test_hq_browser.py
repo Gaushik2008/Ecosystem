@@ -582,14 +582,27 @@ def test_old_browser_mute_is_carried_over_and_graph_works_from_the_keyboard(hub)
         _eventually(page, lambda: voice_tts.status()["saved"] and voice_tts.settings()["enabled"] is False)
         assert page.evaluate("localStorage.getItem('jarvis-voice')") is None
         # Knowledge graph without a pointer: step through nodes, hear each one, clear, fit.
+        # The graph is redrawn when the saved memories and projects arrive. Hold that answer until the
+        # keyboard is in use: the redraw must keep the focus and the last announcement.
+        held = []
+        page.route(hub.origin + "/v1/projects", lambda route: held.append(route))
         page.locator("#nav button", has_text="Graph").click()
         graph = page.locator("#kg")
         graph.focus()
         seen = []
-        for _ in range(8):
+        for _ in range(3):
             page.keyboard.press(".")
             seen.append(page.locator(".gwrap .sr").text_content())
-        assert any(text.startswith("Orbit 27. Building") for text in seen) and len(set(seen)) > 3
+        _eventually(page, lambda: held)
+        page.evaluate("document.querySelector('#kg').dataset.old = '1'")
+        held[0].continue_()
+        expect(page.locator("#kg[data-old]")).to_have_count(0)  # redrawn with the real data
+        expect(graph).to_be_focused()
+        expect(page.locator(".gwrap .sr")).to_have_text(seen[-1])
+        for _ in range(5):
+            page.keyboard.press(".")
+            seen.append(page.locator(".gwrap .sr").text_content())
+        assert any(text.startswith("Orbit 27. Building") for text in seen) and len(set(seen)) > 3, seen
         page.keyboard.press(",")
         assert page.locator(".gwrap .sr").text_content() == seen[-2]
         for key in ("ArrowLeft", "+", "-", "Home"):
