@@ -13,6 +13,8 @@
   sees the earlier turns. Greetings are answered by the model, not by a fixed sentence.
 - "do you …" no longer starts an agent run. "remember that …" saves a memory. Tracker questions
   ("what is due this week?") are still answered from the tracker.
+- In the Graph tab, keyboard focus and the last announcement survive the redraw that happens when
+  saved memories and projects arrive.
 - A double Enter or double click sends one request, and a timer phrase is logged once.
 - **The Offline label.** Cause: it only meant "the event stream is not connected", which also
   covered a link whose token was rejected after JARVIS was restarted. The state now says which it
@@ -28,6 +30,10 @@
 
 ### Added
 
+- **`jarvis-hub start`**: one command starts JARVIS (the API and the Command Centre are one
+  process), starts the EMO desktop app, and opens the Command Centre in the browser. Whatever is
+  already running is reused. `jarvis-hub stop` stops what `start` started. The EMO folder comes
+  from `--doit-dir`, `JARVIS_HUB_DOIT_DIR` or `doit.cwd` in `~/.jarvis-hub/stack.json`.
 - `GET /v1/hq/status`: dashboard, AI model (Ollama reachable and the selected model installed),
   voice, and the DO.IT/EMO desktop app, each reported separately. Shown in System → This computer
   and in the tooltip of the state word; a change is written to the activity log.
@@ -36,6 +42,12 @@
 
 ### Changed
 
+- **Replies start in seconds, not minutes.** The selected model is a reasoning model and wrote
+  hundreds of hidden tokens before its first word (measured: 165 s to the first word, 0.7 s with
+  reasoning off). Chat now asks Ollama for no hidden reasoning and for answers of a few sentences.
+  `JARVIS_HUB_CHAT_THINK=1` turns reasoning back on.
+- The Command Centre shows and speaks a reply while the model is still writing it, and speech
+  starts at the first clause when the first sentence is long.
 - The interface stays blue in every state. The red and amber recolouring for errors and focus and
   the colour shift in the state-change animation are gone; states show through the animation and
   the state word. Red is kept for the state word during an error and for late entries.

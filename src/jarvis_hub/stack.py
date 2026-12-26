@@ -147,6 +147,13 @@ def default_services(doit_dir: Optional[str] = None, allow_run: bool = False,
     return svcs
 
 
+def daily_services(doit_dir: Optional[str] = None) -> List[Service]:
+    """What `jarvis-hub start` runs: JARVIS (API and Command Centre in one process), then the EMO desktop app."""
+    dashboard = Service("dashboard", [sys.executable, "-m", "jarvis_hub", "dashboard"],
+                        "http://127.0.0.1:8765/hq", hint="Reinstall jarvis-hub.")
+    return [dashboard, *(s for s in default_services(doit_dir) if s.name == "doit")]
+
+
 def _executable(svc: Service) -> Optional[str]:
     program = svc.argv[0]
     if os.path.dirname(program) and not os.path.isabs(program):

@@ -100,6 +100,8 @@ function JarvisSpeech({auth, onState = () => {}, onNote = () => {}}) {
     const take = (raw, final) => {
       if (my !== gen) return;
       let cut = final ? raw.length : Math.max(raw.lastIndexOf(". "), raw.lastIndexOf("! "), raw.lastIndexOf("? "), raw.lastIndexOf("\n")) + 1;
+      /* A slow model takes seconds to finish a long first sentence: start speaking at its first clause. */
+      if (!final && !done && !cut && raw.length >= 80 && !raw.includes("```")) cut = Math.max(raw.lastIndexOf(", "), raw.lastIndexOf("; "), raw.lastIndexOf(": ")) + 1;
       if (!final && raw.slice(0, cut).split("```").length % 2 === 0) cut = raw.lastIndexOf("```", cut);  /* inside a code block: wait */
       if (cut > done) { const part = raw.slice(done, cut); done = cut; enqueue(pieces(v.clean(part))); }
       if (final) { open = false; wake?.(); if (!pumping && v.speaking) { v.speaking = false; onState(); } }

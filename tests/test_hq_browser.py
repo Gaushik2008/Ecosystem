@@ -693,3 +693,25 @@ def test_theme_stays_blue_in_every_state_and_a_rejected_token_is_named(hub):
         expect(stale.locator("#say")).to_contain_text("JARVIS was restarted")
         assert stale.evaluate(palette) == ["#1fa8ff", "#2f5bff"]
         browser.close()
+
+
+def test_speech_starts_at_the_first_clause_of_a_long_unfinished_sentence(hub):
+    import json
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as api:
+        browser = _browser(api)
+        page = _open(browser, hub)
+        asked = []
+        def speak(route):
+            asked.append(json.loads(route.request.post_data)["text"])
+            route.fulfill(status=503, content_type="application/json", body='{"error":"no voice in this test"}')
+        page.route(hub.origin + "/v1/voice/speak", speak)
+        page.evaluate("voice.sp.active = 'local'; voice.on = true; voice.sp.settings.auto = true; "  # a server voice, whatever this machine has
+                      "window.feed = voice.stream(); feed.push('Short start, no clause yet')")
+        page.wait_for_timeout(300)
+        assert asked == []  # too little text to be worth speaking
+        text = "The sky appears blue because sunlight interacts with the atmosphere, scattering the shorter wavelengths much more"
+        page.evaluate("t => feed.push(t)", text)
+        _eventually(page, lambda: asked)
+        assert asked[0] == "The sky appears blue because sunlight interacts with the atmosphere,"
+        browser.close()

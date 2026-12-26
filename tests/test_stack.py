@@ -209,3 +209,24 @@ def test_failed_state_write_shuts_down_new_child(tmp_path, monkeypatch):
 def test_invalid_wait_does_not_launch(tmp_path):
     assert not stack.up([], tmp_path, wait=float("nan"))[0].ok
     assert not stack.up([], tmp_path, wait=-1)[0].ok
+
+
+def test_start_runs_jarvis_then_emo_opens_the_command_centre_and_stop_stops_both(monkeypatch, tmp_path, capsys):
+    import webbrowser
+    from jarvis_hub import cli, dashboard
+    ran, opened, stopped = [], [], []
+    monkeypatch.setattr(stack, "up", lambda svcs: ran.extend(svcs) or [stack.Outcome(s.name, "started", "") for s in svcs])
+    monkeypatch.setattr(stack, "down", lambda only: stopped.extend(only) or [])
+    monkeypatch.setattr(dashboard, "_running", lambda: "http://127.0.0.1:8765/#token=abc")
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.delenv("JARVIS_HUB_DOIT_DIR", raising=False)
+    assert cli.main(["start", "--doit-dir", str(tmp_path)]) == 0
+    assert [s.name for s in ran] == ["dashboard", "doit"] and ran[1].cwd == str(tmp_path)
+    assert ran[0].argv[1:] == ["-m", "jarvis_hub", "dashboard"] and ran[0].health_url == "http://127.0.0.1:8765/hq"
+    assert opened == ["http://127.0.0.1:8765/#token=abc"]
+    # Without a known EMO folder JARVIS still starts, and the command says what is missing.
+    ran.clear()
+    assert cli.main(["start", "--no-browser"]) == 1
+    assert [s.name for s in ran] == ["dashboard"] and "EMO was not started" in capsys.readouterr().out
+    assert len(opened) == 1
+    assert cli.main(["stop"]) == 0 and stopped == ["doit", "dashboard"]

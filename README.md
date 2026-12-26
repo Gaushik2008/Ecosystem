@@ -524,6 +524,19 @@ jarvis serve
 
 The optional Freebuff runner uses a locked dependency tree and limits each run to 20 agent steps. SDK usage may incur charges. Confirm your account terms before running it. The SDK can read project context and edit files. The hub reports final text or structured output and treats SDK error results as failures.
 
+### Daily use: one command
+
+```bash
+jarvis-hub start     # JARVIS + Command Centre in the browser + the EMO desktop app
+jarvis-hub stop      # stops what start started
+```
+
+`start` reuses whatever is already running and prints the private Command Centre link. Tell it
+once where the desktop app lives: `--doit-dir`, `JARVIS_HUB_DOIT_DIR`, or
+`{"doit": {"cwd": "~/path/to/DesktopAssistant"}}` in `~/.jarvis-hub/stack.json`. Without that it
+starts JARVIS alone and says so. If JARVIS is killed, run `start` again: the desktop app
+reconnects by itself.
+
 ### Step 7: Start the whole stack with one command
 
 ```bash

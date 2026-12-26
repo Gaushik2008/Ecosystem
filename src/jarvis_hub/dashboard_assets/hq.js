@@ -402,12 +402,14 @@ try{const send=async()=>{me.sid=sessionStorage.getItem('jarvis-chat')||'';if(!me
  let r;try{r=await send()}catch(e){if(e.status!==404)throw e;sessionStorage.removeItem('jarvis-chat');r=await send()}  /* the session ended or is full: start a new one */
  if(r.status!==202)throw new Error(r.body.error||'The model request could not start.');
  let t=r.body.turns.at(-1);me.turn=t.id;if(me.stop)cancelTalk();
- while(t.state==='running'||t.state==='stopping'){await nap(400);t=(await api('/sessions/'+me.sid)).body.turns.find(x=>x.id===me.turn);flash=t.waiting?'Waiting for the model':'Thinking';core();energy=Math.max(energy,.8)}
- flash=null;const out=(t.output||'').trim();
+ /* the reply is shown and spoken sentence by sentence while the model is still writing it */
+ const feed=voice.stream(),show=o=>{clearInterval(typing);$('#say').textContent=o.length<=220?o:o.slice(0,o.slice(0,200).search(/[.!?](\s|$)/)+1||160)+' …'};
+ while(t.state==='running'||t.state==='stopping'){await nap(300);t=(await api('/sessions/'+me.sid)).body.turns.find(x=>x.id===me.turn);flash=t.waiting?'Waiting for the model':t.output?null:'Thinking';core();energy=Math.max(energy,.8);
+  if(t.output&&!me.stop){show(t.output.trim());feed.push(t.output)}}
+ flash=null;const out=(t.output||'').trim(),ok=t.state==='succeeded'&&out;feed.end(ok?t.output:'');
  if(t.state==='cancelled')say('Cancelled.',{quiet:true});
- else if(t.state!=='succeeded'||!out)say(t.error||'The model did not answer.');
- else if(out.length<=220)say(out);
- else{answer('Jarvis',out.split('\n').filter(Boolean));say(out.slice(0,out.slice(0,200).search(/[.!?](\s|$)/)+1||160)+' …',{quiet:true});voice.speak(out)}}
+ else if(!ok)say(t.error||'The model did not answer.');
+ else{show(out);if(out.length>220)answer('Jarvis',out.split('\n').filter(Boolean))}}
 catch(e){say(e.message)}finally{flash=null;talking=null;core()}}
 $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
 {const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import threading
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
@@ -79,14 +81,29 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event):
         options["num_ctx"] = 8192
     payload = {"model": model, "stream": True, "messages": [
         {"role": "system", "content": "You are a conversational assistant. You have no tools, "
-         "web access or workspace access. Do not claim to execute tasks or verify external facts."},
+         "web access or workspace access. Do not claim to execute tasks or verify external facts. "
+         "Answer in a few sentences unless the user asks for more detail."},
         *messages], "options": options}
-    req = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload).encode(),
-                                 headers={"Content-Type": "application/json"}, method="POST")
+    # A reasoning model otherwise writes hundreds of hidden tokens before its first word (measured on
+    # this laptop: 165 s to the first word against 0.7 s). JARVIS_HUB_CHAT_THINK=1 turns reasoning back on.
+    if os.environ.get("JARVIS_HUB_CHAT_THINK") != "1":
+        payload["think"] = False
+
+    def start():
+        req = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        return build_opener(endpoint).open(req, timeout=30)
+    try:
+        opened = start()
+    except urllib.error.HTTPError as exc:
+        if exc.code != 400 or "think" not in payload:
+            raise
+        del payload["think"]  # an Ollama or model that does not know the option
+        opened = start()
     deadline = time.monotonic() + CHAT_SECONDS
     total = 0
     output = 0
-    with build_opener(endpoint).open(req, timeout=30) as response:
+    with opened as response:
         while not stop.is_set():
             if time.monotonic() >= deadline:
                 raise ValueError("Local model response exceeded the time limit.")

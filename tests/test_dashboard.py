@@ -601,3 +601,27 @@ def test_status_says_when_the_ai_service_does_not_answer(hub, monkeypatch):
     monkeypatch.setattr(dashboard_chat, "model_info", down)
     body = request(hub, "/v1/hq/status")[1]
     assert body["ai"]["state"] == "unreachable" and body["dashboard"]["state"] == "ok"
+
+
+def test_chat_turns_hidden_reasoning_off_and_retries_for_an_ollama_without_the_option(fake_ollama, monkeypatch):
+    import urllib.error
+    called, _ = fake_ollama
+    assert dashboard_chat.stream_reply([{"role": "user", "content": "hi"}], lambda _: None, threading.Event()) == "fixture"
+    assert called[-1]["think"] is False
+    real = dashboard_chat.build_opener
+
+    class Old:  # an Ollama that rejects the unknown option
+        def __init__(self, url):
+            self.inner = real(url)
+        def open(self, req, timeout):
+            if b'"think"' in req.data:
+                raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, None)
+            return self.inner.open(req, timeout=timeout)
+    monkeypatch.setattr(dashboard_chat, "build_opener", Old)
+    pieces = []
+    assert dashboard_chat.stream_reply([{"role": "user", "content": "hi"}], pieces.append, threading.Event()) == "fixture"
+    assert "".join(pieces) == "hello world" and "think" not in called[-1]
+    monkeypatch.setattr(dashboard_chat, "build_opener", real)
+    monkeypatch.setenv("JARVIS_HUB_CHAT_THINK", "1")
+    dashboard_chat.stream_reply([{"role": "user", "content": "hi"}], lambda _: None, threading.Event())
+    assert "think" not in called[-1]

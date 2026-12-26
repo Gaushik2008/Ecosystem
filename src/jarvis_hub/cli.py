@@ -242,6 +242,11 @@ def main(argv=None) -> int:
                             help="start OpenJarvis with JARVIS_HUB_ALLOW_RUN=1 so platform_run works in chat")
             sp.add_argument("--wait", type=float, default=60.0, help="seconds to wait for each health check")
 
+    sp = sub.add_parser("start", help="start JARVIS, open the Command Centre and start the EMO desktop app")
+    sp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR, or doit.cwd in stack.json)")
+    sp.add_argument("--no-browser", action="store_true", help="do not open the Command Centre in the browser")
+    sub.add_parser("stop", help="stop what `start` started")
+
     doctor = sub.add_parser("doctor", help="check installed tools and services")
     doctor.add_argument("--json", action="store_true", help="emit checks as JSON")
     sub.add_parser("mcp", help="run the MCP server on stdio")
@@ -426,6 +431,26 @@ def main(argv=None) -> int:
         if not res.ok:
             print(res.note, file=sys.stderr)
         return 0 if res.ok else 1
+    if a.cmd in ("start", "stop"):
+        from jarvis_hub import dashboard, stack
+        if a.cmd == "stop":
+            res = stack.down(only=["doit", "dashboard"])
+            print(stack.render(res) if res else "Nothing started by `jarvis-hub start` is running.")
+            return 1 if any(not o.ok and o.status != "stopped" for o in res) else 0
+        svcs = stack.daily_services(a.doit_dir)
+        res = stack.up(svcs)
+        print(stack.render(res))
+        if len(svcs) == 1:
+            print("EMO was not started: its folder is not known. Pass --doit-dir once per run, or set "
+                  "JARVIS_HUB_DOIT_DIR, or put {\"doit\": {\"cwd\": \"...\"}} in stack.json.")
+        link = dashboard._running()
+        if link:
+            print("Command Centre (keep this URL private):")
+            print(link, flush=True)
+            if not a.no_browser:
+                import webbrowser
+                webbrowser.open(link)
+        return 0 if link and len(svcs) == 2 and all(o.ok for o in res) else 1
     if a.cmd in ("up", "down", "status"):
         from jarvis_hub import stack
         only = [x.strip() for x in a.only.split(",")] if a.only is not None else None
