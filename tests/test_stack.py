@@ -230,3 +230,12 @@ def test_start_runs_jarvis_then_emo_opens_the_command_centre_and_stop_stops_both
     assert [s.name for s in ran] == ["dashboard"] and "EMO was not started" in capsys.readouterr().out
     assert len(opened) == 1
     assert cli.main(["stop"]) == 0 and stopped == ["doit", "dashboard"]
+
+
+def test_a_desktop_app_that_exits_cleanly_at_once_is_already_running_not_failed(tmp_path):
+    app = Service("doit", [sys.executable, "-c", "pass"], None)  # a second copy of a one-copy app
+    res = stack.up([app], state_dir=tmp_path, wait=5, gui_grace=3)
+    assert res[0].status == "already-up" and res[0].ok
+    assert stack.down(state_dir=tmp_path) == []  # nothing recorded, so nothing of the user's is stopped
+    crash = Service("doit", [sys.executable, "-c", "raise SystemExit(3)"], None)
+    assert stack.up([crash], state_dir=tmp_path, wait=5, gui_grace=3)[0].status == "failed"

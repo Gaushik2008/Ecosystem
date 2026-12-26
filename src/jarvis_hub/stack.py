@@ -391,7 +391,11 @@ def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: flo
         result: Optional[Outcome] = None
         while True:
             if proc.poll() is not None:
-                result = Outcome(svc.name, "failed", f"exited with code {proc.returncode}. Log {log}:\n{_tail(log)}")
+                if proc.returncode == 0 and not svc.health_url:
+                    # A desktop app that allows one copy hands over to the running one and exits cleanly.
+                    result = Outcome(svc.name, "already-up", "another copy is already running, left alone")
+                else:
+                    result = Outcome(svc.name, "failed", f"exited with code {proc.returncode}. Log {log}:\n{_tail(log)}")
                 break
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -407,7 +411,7 @@ def _start(services: List[Service], state_dir: Path, wait: float, gui_grace: flo
                 result = Outcome(svc.name, "failed", f"no health response within {wait:g}s. Log {log}:\n{_tail(log)}")
             else:
                 result = Outcome(svc.name, "started", f"running (pid {proc.pid}, log {log})")
-        if not result.ok:
+        if not result.ok or result.status == "already-up":  # nothing of ours is running: record nothing
             if proc.poll() is None:
                 _stop(proc.pid)
             if _alive(proc.pid):

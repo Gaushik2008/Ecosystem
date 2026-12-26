@@ -92,7 +92,9 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event):
     def start():
         req = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
-        return build_opener(endpoint).open(req, timeout=30)
+        # Ollama answers only once the model is loaded: after a restart on a busy laptop that took
+        # longer than 30 s and the first reply failed. The overall limit below still applies.
+        return build_opener(endpoint).open(req, timeout=CHAT_SECONDS)
     try:
         opened = start()
     except urllib.error.HTTPError as exc:

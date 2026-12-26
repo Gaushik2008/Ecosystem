@@ -15,6 +15,10 @@
   ("what is due this week?") are still answered from the tracker.
 - In the Graph tab, keyboard focus and the last announcement survive the redraw that happens when
   saved memories and projects arrive.
+- The first reply after a restart no longer fails with "Local response failed" when Ollama needs
+  more than 30 seconds to load the model on a busy laptop; chat now waits up to the two-minute limit.
+- `jarvis-hub start` reports the EMO desktop app as already running, instead of failed, when a
+  copy started elsewhere is on screen.
 - A double Enter or double click sends one request, and a timer phrase is logged once.
 - **The Offline label.** Cause: it only meant "the event stream is not connected", which also
   covered a link whose token was rejected after JARVIS was restarted. The state now says which it
