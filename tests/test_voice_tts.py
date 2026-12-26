@@ -34,13 +34,15 @@ def events():
 def test_defaults_are_private_and_settings_persist():
     cfg = voice_tts.settings()
     # A fresh installation speaks, but never through the cloud and never without being asked.
-    assert cfg["enabled"] is True and cfg["cloud"] is False and cfg["voice"] == "amelia"
+    assert cfg["enabled"] is True and cfg["cloud"] is False and cfg["fallback"] == "local"
+    assert (cfg["voice"], cfg["kokoro_voice"], cfg["rate"]) == ("kokoro", "af_heart", 1.0)  # local, free, unlimited
     assert voice_tts.status()["saved"] is False
     voice_tts.update_settings({"enabled": False, "rate": 1.25, "volume": 0.4, "fallback": "browser"})
     assert voice_tts.settings() == {**cfg, "enabled": False, "rate": 1.25, "volume": 0.4, "fallback": "browser"}
     assert voice_tts.status()["saved"] is True
     for bad in ({}, {"rate": 9}, {"volume": -1}, {"voice": "clone"}, {"enabled": "yes"}, {"key": "x"}, [],
-                {"cloud_limit": -1}, {"cloud_limit": 1.5}, {"cache": 1}):
+                {"cloud_limit": -1}, {"cloud_limit": 1.5}, {"cache": 1}, {"kokoro_voice": "../../etc/passwd"},
+                {"kokoro_voice": "zf_xiaoyi"}, {"kokoro_voice": 7}):
         with pytest.raises(ValueError):
             voice_tts.update_settings(bad)
 
@@ -51,7 +53,7 @@ def test_amelia_is_never_used_without_consent_and_credentials(monkeypatch):
     assert voice_tts.status()["active"] == "browser"  # nothing installed or allowed: the browser voice
     voice_tts.update_settings({"enabled": True})
     st = voice_tts.status()
-    assert (st["active"], st["label"], st["amelia"]["configured"]) == ("browser", "Offline fallback", False)
+    assert (st["active"], st["label"], st["amelia"]["configured"]) == ("browser", "Browser voice (final fallback)", False)
     monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
     monkeypatch.setenv("JARVIS_HUB_ELEVENLABS_VOICE_ID", "abc123")
     assert voice_tts.status()["active"] == "browser"  # key present, but cloud speech not allowed
@@ -125,7 +127,7 @@ def eleven(monkeypatch):
 
 def test_cloud_contract_sends_only_text_and_one_owner_speaks(eleven, monkeypatch):
     no_local(monkeypatch)
-    voice_tts.update_settings({"enabled": True, "cloud": True, "fallback": "browser", "rate": 1.5})
+    voice_tts.update_settings({"enabled": True, "voice": "amelia", "cloud": True, "fallback": "browser", "rate": 1.5})
     assert voice_tts.status()["label"] == "Cloud voice (not yet confirmed as Amelia)"
     audio, mime, used = voice_tts.speak("Build passed.", "tab1")
     assert (audio, mime, used) == (b"ID3fake", "audio/mpeg", "amelia")
@@ -145,7 +147,7 @@ def test_cloud_contract_sends_only_text_and_one_owner_speaks(eleven, monkeypatch
 def test_provider_failure_is_reported_not_hidden(eleven, monkeypatch):
     no_local(monkeypatch)
     eleven.fail = True
-    voice_tts.update_settings({"enabled": True, "cloud": True, "fallback": "browser"})
+    voice_tts.update_settings({"enabled": True, "voice": "amelia", "cloud": True, "fallback": "browser"})
     with pytest.raises(voice_tts.SpeechError) as exc:
         voice_tts.speak("hello", "tab1")
     assert exc.value.status == 503 and "usage limit" in str(exc.value)
@@ -156,7 +158,7 @@ def test_provider_failure_is_reported_not_hidden(eleven, monkeypatch):
 def test_real_local_speech_and_cloud_failure_falls_back(eleven):
     import wave, io
     eleven.fail = True
-    voice_tts.update_settings({"enabled": True, "cloud": True, "fallback": "local"})
+    voice_tts.update_settings({"enabled": True, "voice": "amelia", "cloud": True, "fallback": "local"})
     audio, mime, used = voice_tts.speak("Good evening. Two deadlines are due this week.", "tab1")
     assert (mime, used) == ("audio/wav", "local") and "usage limit" in voice_tts.status()["error"]
     with wave.open(io.BytesIO(audio)) as clip:
@@ -165,7 +167,7 @@ def test_real_local_speech_and_cloud_failure_falls_back(eleven):
     voice_tts.update_settings({"voice": "local", "rate": 2.0})
     with wave.open(io.BytesIO(voice_tts.speak("Good evening. Two deadlines are due this week.", "tab1")[0])) as clip:
         assert clip.getnframes() / clip.getframerate() < slow * 0.75  # the rate setting changes real audio
-    assert voice_tts.status()["label"] == "Local alternative"
+    assert voice_tts.status()["label"] == "Piper Cori (lightweight offline fallback)"
 
 
 def test_key_is_stored_privately_and_never_returned(monkeypatch, tmp_path):
@@ -199,7 +201,7 @@ def test_connection_test_validates_the_voice_without_generating_speech(eleven, m
 
 def test_daily_cloud_limit_stops_spending(eleven, monkeypatch):
     no_local(monkeypatch)
-    voice_tts.update_settings({"cloud": True, "fallback": "browser", "cloud_limit": 20, "cache": False})
+    voice_tts.update_settings({"voice": "amelia", "cloud": True, "fallback": "browser", "cloud_limit": 20, "cache": False})
     voice_tts.speak("Twelve chars", "tab1")
     assert voice_tts.status()["amelia"]["used_today"] == 12
     with pytest.raises(voice_tts.SpeechError) as exc:
@@ -215,21 +217,28 @@ def test_cache_keeps_only_short_repeated_phrases_and_is_bounded(monkeypatch, tmp
     voice_tts.update_settings({"voice": "local"})
     long_reply = "This is a private answer about your week that is far longer than a fixed interface phrase."
     for _ in range(4):
-        voice_tts.speak("Done.", "tab1")
+        voice_tts.speak("Noted.", "tab1")
         voice_tts.speak(long_reply, "tab1")
-    assert calls.count("Done.") == 3 and calls.count(long_reply) == 4  # third time stored, fourth from the cache
+    assert calls.count("Noted.") == 3 and calls.count(long_reply) == 4  # third time stored, fourth from the cache
     files = list((tmp_path / "voice_cache").iterdir())
     assert len(files) == 1 and files[0].stat().st_mode & 0o777 == 0o600
     assert (tmp_path / "voice_cache").stat().st_mode & 0o777 == 0o700 and b"private" not in files[0].read_bytes()
     monkeypatch.setattr(voice_tts, "CACHE_FILES", 2)
     for n in range(5):
         for _ in range(3):
-            voice_tts.speak(f"Phrase {n}.", "tab1")
+            voice_tts.speak(f"Phrase {'abcde'[n]}.", "tab1")
     assert voice_tts.status()["cache"]["phrases"] == 2  # oldest evicted
     assert voice_tts.clear_cache() == {"cleared": 2} and voice_tts.status()["cache"]["phrases"] == 0
+    voice_tts.speak("Welcome back.", "tab1")  # a fixed interface phrase is kept from its first use
+    assert voice_tts.status()["cache"]["phrases"] == 1
+    for private in ("Call me on 5550100.", "Mail a@b.co now.", "Open /home/me/notes."):  # never kept, however often
+        for _ in range(4):
+            voice_tts.speak(private, "tab1")
+    assert voice_tts.status()["cache"]["phrases"] == 1
+    voice_tts.clear_cache()
     voice_tts.update_settings({"cache": False})
     for _ in range(4):
-        voice_tts.speak("Done.", "tab1")
+        voice_tts.speak("Noted.", "tab1")
     assert voice_tts.status()["cache"]["phrases"] == 0
 
 

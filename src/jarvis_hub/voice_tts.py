@@ -1,11 +1,15 @@
 """Spoken replies for JARVIS, DO.IT and EMO: one interface, one speaker at a time.
 
-Three voices, tried in the order the user chose:
+Four voices, tried in the order the user chose (never a paid one unless it was chosen):
+  kokoro   Kokoro 82M with the af_heart voice, on this computer. The default. One worker process
+           holds the model for every client; it starts when first needed and is stopped after a
+           while without speech. No key, no quota, no network.
   amelia   ElevenLabs "Amelia - Enthusiastic and Expressive". Cloud and paid: used only when the
            user turned cloud speech on AND the server has an API key and a voice ID (environment
            variables, or saved from the System tab into a private file). Only the reply text is
            sent, and never more characters a day than the user's limit.
-  local    Piper with a British English voice, on this computer (CPU, loaded per utterance).
+  local    Piper with a British English voice, on this computer (CPU, loaded per utterance). The
+           lightweight fallback when Kokoro is not installed or fails.
   browser  The client's own speech synthesis. The server sends no audio for it.
 
 Settings live in the execution database so every client shares them (mute is global). Each
@@ -15,12 +19,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import atexit
 import os
+import re
 import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -29,13 +36,23 @@ from jarvis_hub import db, hq_store, storage
 MAX_CHARS = 700
 TIMEOUT = 30
 ELEVEN_URL = "https://api.elevenlabs.io/v1"
-DEFAULTS = {"enabled": True, "auto": True, "voice": "amelia", "fallback": "local", "cloud": False,
-            "volume": 1.0, "rate": 1.0, "ptt": True, "cache": True, "cloud_limit": 3000}
+DEFAULTS = {"enabled": True, "auto": True, "voice": "kokoro", "kokoro_voice": "af_heart", "fallback": "local",
+            "cloud": False, "volume": 1.0, "rate": 1.0, "ptt": True, "cache": True, "cloud_limit": 3000}
+KOKORO_MODEL = "Kokoro-82M v1.0"
+KOKORO_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
+KOKORO_WORKER = Path(__file__).with_name("kokoro_worker.py")
+KOKORO_START, KOKORO_IDLE = 90, 600  # seconds allowed to load the model; seconds without speech before it is unloaded
 CACHE_MAX_CHARS, CACHE_AFTER, CACHE_FILES, CACHE_BYTES = 80, 3, 40, 4 * 1024 * 1024
-VOICES = ("amelia", "local", "browser")
-LABELS = {"amelia": "Exact Amelia", "local": "Local alternative", "browser": "Offline fallback", None: "Unavailable"}
+VOICES = ("kokoro", "amelia", "local", "browser")
+LABELS = {"kokoro": "Kokoro", "amelia": "Exact Amelia", "local": "Piper Cori (lightweight offline fallback)",
+          "browser": "Browser voice (final fallback)", None: "Unavailable"}
+# Short fixed phrases that are safe to keep as audio from their first use.
+COMMON = frozenset(("good morning", "good evening", "i'm ready", "task completed", "understood", "system online",
+                    "how can i help", "working on it", "welcome back", "done"))
 _LOCK = threading.Lock()  # one synthesis at a time, whoever asks
 _state: dict[str, Any] = {"owner": None, "error": None, "verified": {}, "seen": {}, "said": {}, "plan": None}
+_kokoro: dict[str, Any] = {"proc": None, "g2p": None, "timer": None, "loading": False, "error": None}
+_KOKORO_LOCK = threading.RLock()  # guards the worker process and its pipe
 
 
 class SpeechError(ValueError):
@@ -56,6 +73,188 @@ def local_engine() -> tuple[Path, Path] | None:
         if python.is_file() and os.access(python, os.X_OK) and models and Path(str(models[0]) + ".json").is_file():
             return python, models[0]
     return None
+
+
+def kokoro_engine() -> tuple[Path, Path, Path] | None:
+    """(python, model, voices) of a Kokoro install made by scripts/setup_kokoro.sh, or None."""
+    roots = [Path(os.environ["JARVIS_HUB_KOKORO_DIR"])] if os.environ.get("JARVIS_HUB_KOKORO_DIR") else []
+    for root in roots + [Path.home() / ".cache" / "jarvis-kokoro"]:
+        python, model, voices = root / "venv" / "bin" / "python", root / KOKORO_FILES[0], root / KOKORO_FILES[1]
+        if python.is_file() and os.access(python, os.X_OK) and model.is_file() and voices.is_file():
+            return python, model, voices
+    return None
+
+
+_voice_names: dict[tuple, tuple[str, ...]] = {}
+
+
+def kokoro_voices() -> tuple[str, ...]:
+    """English voices in the installed voice pack (American a*, British b*), read from the file itself."""
+    found = kokoro_engine()
+    if found is None:
+        return ()
+    try:
+        key = (str(found[2]), found[2].stat().st_mtime_ns)
+        if key not in _voice_names:
+            with zipfile.ZipFile(found[2]) as pack:
+                names = sorted(n[:-4] for n in pack.namelist() if re.fullmatch(r"[ab][fm]_[a-z0-9]{1,24}\.npy", n))
+            _voice_names.clear()
+            _voice_names[key] = tuple(names)
+        return _voice_names[key]
+    except (OSError, zipfile.BadZipFile):
+        return ()
+
+
+def _kokoro_stop() -> None:
+    loading = _kokoro["proc"]
+    if loading is not None:
+        loading.kill()  # before taking the lock: a worker still loading its model holds it, and must not delay a stop
+    with _KOKORO_LOCK:
+        proc, timer = _kokoro["proc"], _kokoro["timer"]
+        _kokoro.update(proc=None, timer=None, loading=False)
+        if timer is not None:
+            timer.cancel()
+        if proc is not None:
+            proc.kill()  # first: a reader blocked on its pipe wakes up, so closing the pipes cannot hang
+            proc.wait()
+            for pipe in (proc.stdin, proc.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+
+
+def shutdown() -> None:
+    """Stop the Kokoro worker (dashboard shutdown). The worker also ends by itself when its pipe closes."""
+    _kokoro_stop()
+
+
+atexit.register(shutdown)
+
+
+def _bounded(work, seconds: float):
+    """Run blocking pipe work with a time limit; on timeout or failure the worker is stopped (it restarts on the next request)."""
+    box: dict[str, Any] = {}
+
+    def run():
+        try:
+            box["value"] = work()
+        except Exception:  # noqa: BLE001 - reported below as one speech error
+            pass
+
+    thread = threading.Thread(target=run, daemon=True, name="kokoro-io")
+    thread.start()
+    thread.join(seconds)
+    if "value" not in box:
+        _kokoro_stop()
+        raise SpeechError("The Kokoro voice did not answer.", 503)
+    return box["value"]
+
+
+def _kokoro_worker() -> subprocess.Popen:
+    """The running worker, started (and the model loaded) if needed. Call with _KOKORO_LOCK held."""
+    proc = _kokoro["proc"]
+    if proc is not None and proc.poll() is None:
+        return proc
+    found = kokoro_engine()
+    if found is None:
+        raise SpeechError("Kokoro is not installed.", 503)
+    python, model, voices = found
+    threads = os.environ.get("JARVIS_HUB_KOKORO_THREADS", "")
+    threads = threads if threads.isdigit() and 1 <= int(threads) <= 16 else "4"
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR")}
+    env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONDONTWRITEBYTECODE="1")  # never reaches for the network
+    _kokoro.update(loading=True, error=None)
+    try:
+        proc = subprocess.Popen([str(python), str(KOKORO_WORKER), str(model), str(voices),
+                                 threads], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+        _kokoro["proc"] = proc
+        ready = json.loads(_bounded(proc.stdout.readline, KOKORO_START))
+        if ready.get("ready") is not True:
+            raise ValueError
+        _kokoro["g2p"] = str(ready.get("g2p", ""))[:20]
+    except (OSError, ValueError, SpeechError):
+        _kokoro_stop()
+        _kokoro["error"] = "The Kokoro voice could not start."
+        raise SpeechError(_kokoro["error"], 503) from None
+    finally:
+        _kokoro["loading"] = False
+    return proc
+
+
+def warm() -> None:
+    """Load Kokoro in the background when it is the voice in use, so the first reply does not wait for it."""
+    def run():
+        try:
+            cfg = settings()
+            if cfg["enabled"] and (_order(cfg) or [None])[0] == "kokoro":
+                with _KOKORO_LOCK:
+                    _kokoro_worker()
+                    _kokoro_idle()
+        except Exception:  # noqa: BLE001 - warming is best effort; speaking reports real errors
+            pass
+    threading.Thread(target=run, daemon=True, name="kokoro-warm").start()
+
+
+def _kokoro_idle() -> None:
+    if _kokoro["timer"] is not None:
+        _kokoro["timer"].cancel()
+    idle = os.environ.get("JARVIS_HUB_KOKORO_IDLE", "")
+    seconds = int(idle) if idle.isdigit() else KOKORO_IDLE
+    if seconds:  # 0 keeps the model loaded
+        _kokoro["timer"] = threading.Timer(seconds, _kokoro_stop)
+        _kokoro["timer"].daemon = True
+        _kokoro["timer"].start()
+
+
+def _kokoro_say(text: str, voice: str, rate: float) -> bytes:
+    if voice not in kokoro_voices():
+        raise SpeechError("That Kokoro voice is not installed.", 503)
+    with _KOKORO_LOCK:
+        proc = _kokoro_worker()
+
+        def exchange() -> bytes:
+            proc.stdin.write(json.dumps({"text": text, "voice": voice, "speed": rate}).encode() + b"\n")
+            proc.stdin.flush()
+            head = json.loads(proc.stdout.readline())
+            if head.get("ok") is not True or not 44 < int(head["bytes"]) <= 64 * 1024 * 1024:
+                raise ValueError
+            return proc.stdout.read(int(head["bytes"]))
+
+        audio = _bounded(exchange, TIMEOUT)
+        _kokoro_idle()
+    if audio[:4] != b"RIFF":
+        raise SpeechError("The Kokoro voice failed.", 503)
+    return audio
+
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December")
+_SAY = [(re.compile(p), r) for p, r in (
+    (r"\bJARVIS\b", "Jarvis"), (r"\bDO\.IT\b", "Do It"), (r"\bJSON\b", "Jason"), (r"\bSQL\b", "sequel"),
+    (r"\be\.g\.,?", "for example,"), (r"\bi\.e\.,?", "that is,"), (r"\betc\.", "et cetera"),
+    (r"\bv(\d+)\.(\d+)(?:\.(\d+))?\b", lambda m: "version " + " point ".join(g for g in m.groups() if g)),
+    (r"(?<=\d)\s?GB\b", " gigabytes"), (r"(?<=\d)\s?MB\b", " megabytes"), (r"(?<=\d)\s?KB\b", " kilobytes"),
+    (r"(?<=\d)\s?ms\b", " milliseconds"), (r"(?<=\d)\s?mins?\b", " minutes"), (r"(?<=\d)\s?hrs?\b", " hours"),
+    (r"(?<=\d)\s?%", " percent"),
+)]
+
+
+def spoken(text: str) -> str:
+    """Rewrite what a local voice would misread (ISO dates, 24-hour times, units, a few names). Wording only: no fact changes."""
+    def date(m):
+        year, month, day = int(m[1]), int(m[2]), int(m[3])
+        return f"{_MONTHS[month - 1]} {day}, {year}" if 1 <= month <= 12 and 1 <= day <= 31 else m[0]
+
+    def clock(m):
+        hour, minute = int(m[1]), m[2]
+        return f"{hour - 12}{'' if minute == '00' else ':' + minute} PM"
+
+    text = re.sub(r"\b(\d{4})-(\d{2})-(\d{2})\b", date, text)
+    text = re.sub(r"\b(1[3-9]|2[0-3]):([0-5]\d)\b(?!:)", clock, text)  # only hours that can be nothing but 24-hour time
+    for pattern, said in _SAY:
+        text = pattern.sub(said, text)
+    return text
 
 
 def _provider_path() -> Path:
@@ -147,13 +346,27 @@ def _spend(chars: int, limit: int) -> None:
 def settings() -> dict:
     with db.connect() as conn:
         body, _ = hq_store._doc(conn, "voice")
-    return {**DEFAULTS, **(body or {})}  # a saved choice (mute included) always wins over a new default
+    return _merged(body)
+
+
+def _merged(body: dict | None) -> dict:
+    """Saved choices (mute included) win over new defaults. "amelia" saved while cloud speech was never
+    allowed is the old default, not a choice of a paid voice: it becomes the new default voice."""
+    cfg = {**DEFAULTS, **(body or {})}
+    if cfg["voice"] == "amelia" and not cfg["cloud"]:
+        cfg["voice"] = DEFAULTS["voice"]
+    return cfg
 
 
 def update_settings(raw: Any) -> dict:
     if not isinstance(raw, dict) or not raw or set(raw) - set(DEFAULTS):
         raise ValueError("Unknown voice setting.")
     merged = {**settings(), **raw}
+    if "voice" in raw:
+        merged["voice"] = raw["voice"]  # an explicit choice is kept as chosen
+    if not isinstance(merged["kokoro_voice"], str) or not re.fullmatch(r"[ab][fm]_[a-z0-9]{1,24}", merged["kokoro_voice"]) \
+            or (kokoro_voices() and merged["kokoro_voice"] not in kokoro_voices()):
+        raise ValueError("Unknown Kokoro voice.")
     if (not all(type(merged[k]) is bool for k in ("enabled", "auto", "cloud", "ptt", "cache"))
             or type(merged["cloud_limit"]) is not int or not 0 <= merged["cloud_limit"] <= 200000
             or merged["voice"] not in VOICES or merged["fallback"] not in ("local", "browser", "none")
@@ -171,25 +384,30 @@ def update_settings(raw: Any) -> dict:
 def _usable(name: str, cfg: dict) -> bool:
     if name == "amelia":
         return cfg["cloud"] and _cloud() is not None
+    if name == "kokoro":
+        return kokoro_engine() is not None
     return name == "browser" or (name == "local" and local_engine() is not None)
 
 
 def _order(cfg: dict) -> list[str]:
-    """Preferred voice, then the fallback, then the browser voice; "none" means stay silent instead."""
-    wanted = (cfg["voice"],) if cfg["fallback"] == "none" else (cfg["voice"], cfg["fallback"], "browser")
+    """Preferred voice, then Kokoro, the chosen fallback and the browser voice; "none" means stay silent
+    instead. The paid cloud voice is used only when it is the preferred voice."""
+    wanted = (cfg["voice"],) if cfg["fallback"] == "none" else (cfg["voice"], "kokoro", cfg["fallback"], "browser")
     return list(dict.fromkeys(v for v in wanted if _usable(v, cfg)))
 
 
 def status() -> dict:
-    engine, cloud = local_engine(), _cloud()
+    engine, cloud, kok = local_engine(), _cloud(), kokoro_engine()
     with db.connect() as conn:
         body, _ = hq_store._doc(conn, "voice")
         usage, _ = _usage(conn)
-    cfg = {**DEFAULTS, **(body or {})}
+    cfg = _merged(body)
     order = _order(cfg)
     active = order[0] if order else None
     verified = _state["verified"].get(cloud[1]) if cloud else None
     label = LABELS[active]
+    if active == "kokoro":
+        label = _kokoro_label(cfg["kokoro_voice"])
     if active == "amelia" and not (verified or "").lower().startswith("amelia"):
         label = "Cloud voice (not yet confirmed as Amelia)"
     files = _cache_files()
@@ -200,9 +418,37 @@ def status() -> dict:
                        "voice_name": verified, "used_today": usage["chars"], "plan": _state["plan"],
                        "setup": None if cloud else "Add an ElevenLabs API key and the Amelia voice ID below, "
                                                    "test the connection, then allow cloud speech."},
+            "kokoro": {"available": kok is not None, "model": KOKORO_MODEL + " (ONNX, full precision)" if kok else None,
+                       "voice": cfg["kokoro_voice"], "voice_label": _kokoro_label(cfg["kokoro_voice"]),
+                       "voices": list(kokoro_voices()), "loaded": _kokoro_loaded(), "loading": _kokoro["loading"],
+                       "memory_mb": _kokoro_memory(), "g2p": _kokoro["g2p"] if _kokoro_loaded() else None,
+                       "error": _kokoro["error"], "local": True, "needs_key": False, "quota": None,
+                       "setup": None if kok else "Run scripts/setup_kokoro.sh once (about 0.8 GB, needs internet that one time)."},
             "local": {"available": engine is not None, "engine": "piper" if engine else None,
                       "voice": engine[1].stem if engine else None,
                       "setup": None if engine else "Run scripts/setup_local_tts.sh or set JARVIS_HUB_TTS_DIR."}}
+
+
+def _kokoro_label(voice: str) -> str:
+    name = voice.split("_", 1)[-1].capitalize()
+    return f"Kokoro — {name} ({voice})"
+
+
+def _kokoro_loaded() -> bool:
+    proc = _kokoro["proc"]
+    return proc is not None and proc.poll() is None and not _kokoro["loading"]
+
+
+def _kokoro_memory() -> int | None:
+    """Resident memory of the worker in MB (Linux), for the System tab."""
+    proc = _kokoro["proc"]
+    try:
+        for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) // 1024
+    except (AttributeError, OSError, ValueError, IndexError):
+        pass
+    return None
 
 
 def _event(owner: str, action: str) -> None:
@@ -263,7 +509,10 @@ def _remember(key: str, text: str, audio: bytes) -> None:
     if len(seen) > 500:
         seen.clear()
     seen[key] = seen.get(key, 0) + 1
-    if len(text) > CACHE_MAX_CHARS or seen[key] < CACHE_AFTER or len(audio) > CACHE_BYTES // 4:
+    common = text.lower().strip(" .!?,") in COMMON
+    if any(c.isdigit() for c in text) or "@" in text or "/" in text:  # numbers, addresses, paths: never kept
+        return
+    if len(text) > CACHE_MAX_CHARS or (seen[key] < CACHE_AFTER and not common) or len(audio) > CACHE_BYTES // 4:
         return
     try:
         storage.ensure_private_dir(_cache_dir())
@@ -344,8 +593,10 @@ def speak(text: Any, owner: Any, *, preview: bool = False, cancelled=None) -> tu
             raise SpeechError("Cancelled.", 499)
         for name in order:
             mime = "audio/mpeg" if name == "amelia" else "audio/wav"
-            model = (_cloud() or ("", ""))[1] if name == "amelia" else (local_engine() or ("", Path("")))[1].name
-            key = hashlib.sha256(f"{name}|{model}|{cfg['rate']:.2f}|{text}".encode()).hexdigest()
+            model = ((_cloud() or ("", ""))[1] if name == "amelia" else KOKORO_MODEL + ":" + cfg["kokoro_voice"]
+                     if name == "kokoro" else (local_engine() or ("", Path("")))[1].name)
+            said = text if name == "amelia" else spoken(text)
+            key = hashlib.sha256(f"{name}|{model}|{cfg['rate']:.2f}|{said}".encode()).hexdigest()
             try:
                 if cfg["cache"]:
                     cached = _cache_dir() / (key + ".audio")
@@ -353,7 +604,9 @@ def speak(text: Any, owner: Any, *, preview: bool = False, cancelled=None) -> tu
                         os.utime(cached)
                         _state["error"] = error
                         return cached.read_bytes(), mime, name
-                audio = _amelia(text, cfg["rate"], cfg["cloud_limit"]) if name == "amelia" else _piper(text, cfg["rate"])
+                audio = (_amelia(text, cfg["rate"], cfg["cloud_limit"]) if name == "amelia"
+                         else _kokoro_say(said, cfg["kokoro_voice"], cfg["rate"]) if name == "kokoro"
+                         else _piper(said, cfg["rate"]))
                 if cfg["cache"]:
                     _remember(key, text, audio)
                 _state["error"] = error

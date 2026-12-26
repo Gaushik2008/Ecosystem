@@ -20,19 +20,20 @@ function JarvisSpeech({auth, onState = () => {}, onNote = () => {}}) {
   v.load = async () => { const s = await call("/voice/status"); v.local = s.available; v.sp = s.speech; v.on = !!s.speech?.settings.enabled; onState(); return s; };
   v.set = async o => { v.sp = await call("/voice/settings", o); v.on = v.sp.settings.enabled; if (!v.on) v.halt(); onState(); };
 
-  /* What is said aloud: no code, no Markdown marks, no table rows, no raw links. */
+  /* What is said aloud: no code, no Markdown marks, no table rows, no raw links or file paths. */
   v.clean = t => String(t).replace(/```[\s\S]*?(```|$)/g, " ").replace(/`([^`]*)`/g, "$1")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link").replace(/(^|[\s(])(?:~|\.{1,2})?(?:\/[\w.@-]+){2,}\/?/g, "$1a file path")
     .replace(/^\s*\|.*\|\s*$/gm, " ").replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
     .replace(/[*_~]{1,3}/g, "").replace(/\s+/g, " ").trim();
-  /* Whole sentences, grouped into pieces of about 120 characters so the first one is ready quickly. */
+  /* Whole sentences, grouped into pieces of about 120 characters. The first piece is one sentence only,
+     so speech starts as soon as possible. */
   const pieces = t => { const out = []; let cur = "";
-    for (const part of t.match(/[^.!?\n]+[.!?]*\s*/g) || [t]) { if (cur && (cur + part).length > 120) { out.push(cur); cur = ""; } cur += part; }
+    for (const part of t.match(/[^.!?\n]+[.!?]*\s*/g) || [t]) { if (cur && ((cur + part).length > 120 || !out.length)) { out.push(cur); cur = ""; } cur += part; }
     if (cur.trim()) out.push(cur);
     return out.map(c => c.trim().slice(0, 700)).filter(c => /[\p{L}\p{N}]/u.test(c)); };
 
   /* Stop this page's audio now, drop everything queued and cancel requests still on their way. */
-  v.halt = () => { gen++; abort.abort(); abort = new AbortController(); queue = []; open = false; pumping = false; try { node?.stop(); } catch {} node = null; v.playing = false;
+  v.halt = () => { gen++; spokenPieces = 0; abort.abort(); abort = new AbortController(); queue = []; open = false; pumping = false; try { node?.stop(); } catch {} node = null; v.playing = false;
     tts?.cancel(); wake?.(); if (v.speaking) { v.speaking = false; onState(); } };
 
   const play = (buf, volume, my) => new Promise(async (done, fail) => { try {
@@ -77,7 +78,10 @@ function JarvisSpeech({auth, onState = () => {}, onNote = () => {}}) {
       }
     } finally { if (my === gen) { pumping = false; v.speaking = false; onState(); } }
   }
-  const enqueue = parts => { if (!parts.length) return; queue.push(...parts); if (queue.length > 60) queue.length = 60; if (pumping) wake?.(); else pump(gen); };
+  /* A long reply is not read out in full: after about a minute of speech the rest stays on screen. */
+  const MAX_PIECES = 8; let spokenPieces = 0;
+  const enqueue = parts => { if (spokenPieces >= MAX_PIECES) return; if (spokenPieces + parts.length > MAX_PIECES) parts = [...parts.slice(0, MAX_PIECES - spokenPieces), "The rest is on your screen."]; spokenPieces += parts.length;
+    if (!parts.length) return; queue.push(...parts); if (queue.length > 60) queue.length = 60; if (pumping) wake?.(); else pump(gen); };
   const allowed = o => { const cfg = v.sp?.settings; return !!cfg && !!v.sp.active && (o?.preview || (v.on && cfg.auto)); };
 
   /* Speak one finished text. `once` names an announcement that every open window receives: only

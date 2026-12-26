@@ -409,7 +409,7 @@ def test_voice_command_completes_a_real_approved_action(hub, tmp_path, monkeypat
         browser.close()
 
 
-def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
+def test_system_tab_shows_live_agents_providers_and_saves_automation(hub, monkeypatch):
     from playwright.sync_api import expect, sync_playwright
     from jarvis_hub import hq_reminders
     with sync_playwright() as api:
@@ -427,7 +427,29 @@ def test_system_tab_shows_live_agents_providers_and_saves_automation(hub):
         from jarvis_hub import voice_tts
         expect(page.locator("#vstate")).to_contain_text("Active voice: " + voice_tts.status()["label"])
         expect(page.locator("#vstate")).not_to_contain_text("Exact Amelia")  # no cloud voice is configured here
-        page.get_by_label("Speaking rate").fill("1.5")
+        expect(page.locator("#vstate")).to_contain_text("Preferred: Kokoro — Heart (af_heart)")
+        expect(page.locator("#kstate")).to_contain_text("Kokoro is not installed. Run scripts/setup_kokoro.sh")
+        expect(page.get_by_role("button", name="Stop speech")).to_be_visible()
+        # With Kokoro installed the same panel says so, offers its voices, and stays inside the System tab.
+        monkeypatch.setattr(voice_tts, "kokoro_engine", lambda: (voice_tts.Path("/py"), voice_tts.Path("/m.onnx"), voice_tts.Path("/v.bin")))
+        monkeypatch.setattr(voice_tts, "kokoro_voices", lambda: ("af_bella", "af_heart"))
+        page.get_by_role("button", name="Home").click()
+        page.get_by_role("button", name="System").click()
+        expect(page.locator("#vstate")).to_contain_text("Active voice: Kokoro — Heart (af_heart) · local processing · no API key required · no monthly character quota · no subscription required", timeout=8000)
+        expect(page.locator("#kstate")).to_contain_text("Kokoro-82M v1.0")
+        expect(page.locator("#kstate")).to_contain_text("works offline")
+        expect(page.get_by_label("Voice provider")).to_have_value("kokoro")
+        page.get_by_label("Kokoro voice").select_option("af_bella")
+        _eventually(page, lambda: voice_tts.settings()["kokoro_voice"] == "af_bella")
+        expect(page.locator("#vstate")).to_contain_text("Kokoro — Bella (af_bella)")
+        page.get_by_label("Kokoro voice").select_option("af_heart")
+        _eventually(page, lambda: voice_tts.settings()["kokoro_voice"] == "af_heart")
+        assert page.locator("#nav button").count() == 9 and page.locator("header a").count() == 0  # no new tabs or header items
+        monkeypatch.setattr(voice_tts, "kokoro_engine", lambda: None)
+        monkeypatch.setattr(voice_tts, "kokoro_voices", lambda: ())
+        page.get_by_role("button", name="Home").click()
+        page.get_by_role("button", name="System").click()
+        page.get_by_label("Speaking speed").fill("1.5")
         _eventually(page, lambda: voice_tts.settings()["rate"] == 1.5)
         page.get_by_label("Fallback voice").select_option("none")
         _eventually(page, lambda: voice_tts.settings()["fallback"] == "none")

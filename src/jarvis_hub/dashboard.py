@@ -168,6 +168,7 @@ class DashboardServer(ThreadingHTTPServer):
         threading.Thread(target=hq_reminders.loop, args=(self.closed,), daemon=True,
                          name="hq-reminders").start()
         self.workflows = hq_workflows.Runner(self.api, self.closed)
+        voice_tts.warm()  # load the local voice in the background so the first reply does not wait for it
         self.authority = f"127.0.0.1:{self.server_port}"
         self.origin = f"http://{self.authority}"
 
@@ -193,6 +194,7 @@ class DashboardServer(ThreadingHTTPServer):
 
     def server_close(self):
         self.closed.set()
+        voice_tts.shutdown()
         self.workflows.stop()
         self.tools.close()
         self.api.close()
@@ -674,6 +676,11 @@ class Handler(BaseHTTPRequestHandler):
                 if lease_id is None:
                     return 409, {"error": "The model is busy with another request.", "inference": inference.status()}
                 return 201, {"id": lease_id, "ttl": 180}
+            if match := re.fullmatch(r"/v1/inference/lease/([0-9a-f]{32})/renew", path):
+                self._empty_body()
+                if not inference.renew(match[1]):
+                    raise SessionError(404, "That lease has ended.")
+                return 200, {"id": match[1], "ttl": 180}
             if path == "/v1/voice/stop":
                 data = self._body()
                 if not isinstance(data, dict) or set(data) - {"owner"}:
