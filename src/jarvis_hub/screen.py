@@ -127,9 +127,11 @@ def _portal(select: bool) -> bytes:
     finally:
         context.pop_thread_default()
     if "code" not in out:
-        raise ScreenError(408, "The screenshot request was not answered.")
+        raise ScreenError(408, "Nobody answered the desktop's screenshot dialog within a minute.")
+    if out["code"] == 1:
+        raise ScreenError(403, "The screenshot was cancelled or not allowed in the desktop's dialog. Ask again and choose Share.")
     if out["code"] != 0:
-        raise ScreenError(403, "Screen capture was not allowed.")
+        raise ScreenError(503, "The desktop could not take a screenshot.")
     parts = urlsplit(str(out["result"].get("uri", "")))
     file = Path(unquote(parts.path))
     if parts.scheme != "file" or not file.is_file():
