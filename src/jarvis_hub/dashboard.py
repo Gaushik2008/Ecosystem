@@ -687,10 +687,11 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(data, dict) or set(data) - {"select"} or type(data.get("select", False)) is not bool:
                             raise SessionError(400, "Provide an optional select flag.")
                         return 201, {"id": screen.capture(data.get("select", False))}
-                    if (not isinstance(data, dict) or set(data) != {"id", "question"} or not isinstance(data["id"], str)
+                    if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study"}
+                            or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool
                             or not re.fullmatch(r"[0-9a-f]{32}", data["id"])):
                         raise SessionError(400, "Provide a capture id and a question.")
-                    return 200, screen.ask(data["id"], data["question"], cancelled=self._client_gone)
+                    return 200, screen.ask(data["id"], data["question"], study=data.get("study", False), cancelled=self._client_gone)
                 except screen.ScreenError as exc:
                     raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/inference/lease":

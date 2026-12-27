@@ -662,6 +662,10 @@ def test_screen_reading_is_off_until_enabled_local_and_never_kept(hub, fake_olla
     shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
     assert request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "What is this?"})[1]["via"] == "image"
     assert len(fake_ollama[0][-1]["messages"][-1]["images"]) == 1
+    shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
+    assert request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "practice", "study": True})[0] == 200
+    study = fake_ollama[0][-1]["messages"][-1]["content"]
+    assert "Answer:" in study and "Confidence:" in study and "untrusted content" in study
     # revoking drops anything still held
     shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
     assert request(hub, "/v1/screen/settings", "POST", {"enabled": False})[1]["enabled"] is False
