@@ -30,7 +30,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, voice_local, voice_tts, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, screen, voice_local, voice_tts, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -421,6 +421,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, {**voice_local.status(), "speech": voice_tts.status()}
             if path == "/v1/inference":
                 return 200, inference.status()
+            if path == "/v1/screen":
+                return 200, screen.status()
             if path == "/v1/hq/workflows":
                 return 200, {"version": 1, "workflows": self.server.workflows.list()}
             if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")(/trace)?", path):
@@ -673,6 +675,23 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return 200, voice_tts.claim(data["owner"], data["key"])
                 except voice_tts.SpeechError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+            if path in ("/v1/screen/settings", "/v1/screen/capture", "/v1/screen/ask"):
+                data = self._body()
+                try:
+                    if path == "/v1/screen/settings":
+                        if not isinstance(data, dict) or set(data) != {"enabled"} or type(data["enabled"]) is not bool:
+                            raise SessionError(400, "Provide enabled as true or false.")
+                        return 200, screen.set_enabled(data["enabled"])
+                    if path == "/v1/screen/capture":
+                        if not isinstance(data, dict) or set(data) - {"select"} or type(data.get("select", False)) is not bool:
+                            raise SessionError(400, "Provide an optional select flag.")
+                        return 201, {"id": screen.capture(data.get("select", False))}
+                    if (not isinstance(data, dict) or set(data) != {"id", "question"} or not isinstance(data["id"], str)
+                            or not re.fullmatch(r"[0-9a-f]{32}", data["id"])):
+                        raise SessionError(400, "Provide a capture id and a question.")
+                    return 200, screen.ask(data["id"], data["question"], cancelled=self._client_gone)
+                except screen.ScreenError as exc:
                     raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/inference/lease":
                 data = self._body()

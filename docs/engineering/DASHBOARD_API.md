@@ -487,3 +487,18 @@ metadata, health/diagnostics, malformed/CSRF/DNS-rebinding requests, the
 Node DO.IT client and the unchanged CLI/MCP paths. Browser, live Ollama/FCC/
 Freebuff inference and DesktopAssistant IPC/voice remain environment-dependent
 and are not claimed as live-verified by fixture tests.
+
+## Screen questions (local only)
+
+Off until enabled. One capture per question through the desktop portal (the operating system shows its
+own permission or picker dialog); the picture is held in memory for at most two minutes, used once and
+never written to disk, stored in memory or sent anywhere but the local Ollama model. Text is read with
+local OCR (tesseract) when the screen has readable text; otherwise the picture goes to the model.
+Screen text is passed as untrusted content, and the request carries no tools.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `/v1/screen` | | `{enabled, model, local, ocr, live, stored}` |
+| POST | `/v1/screen/settings` | `{enabled}` | status; turning it off drops any held capture |
+| POST | `/v1/screen/capture` | `{select?}` | `201 {id}`; `403` when off or refused by the desktop |
+| POST | `/v1/screen/ask` | `{id, question}` | `{answer, via: "text"|"image", model, local, seconds}` |

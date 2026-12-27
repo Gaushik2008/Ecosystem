@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Screen questions, on this computer only: `/v1/screen` captures once per question through the desktop portal, reads text with local OCR or sends the picture to the local model, and keeps nothing. Off until enabled.
+
 ## 2026-12-26 — Conversation, accurate status, permanent blue theme
 
 ### Fixed
