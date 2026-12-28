@@ -707,7 +707,7 @@ def test_follow_up_questions_reuse_the_approved_capture_until_cleared_or_replace
     assert again[0] == 200 and again[1]["context"]["turns"] == 2 and len(grabs) == 1  # no second screenshot
     sent = fake_ollama[0][-1]["messages"]
     assert any("Question 2: name the capital of France" in m["content"] for m in sent), "the screen content is given again"
-    assert [m["content"] for m in sent if m["role"] == "user"][-2:] == ["Explain this.", "answer them\n\n"]
+    assert [m["content"] for m in sent if m["role"] == "user"][-2:] == ["Explain this.", "answer them"]
     assert {"role": "assistant", "content": "hello world"} in sent  # the earlier answer is part of the conversation
     # Clear context: the content is gone and a follow-up says so instead of inventing an answer
     assert request(hub, "/v1/screen/clear", "POST", {})[1] == {"cleared": True}
@@ -728,3 +728,23 @@ def test_follow_up_questions_reuse_the_approved_capture_until_cleared_or_replace
     request(hub, "/v1/screen/ask", "POST", {"id": three, "question": "Explain this.", "keep": True})
     request(hub, "/v1/screen/settings", "POST", {"enabled": False})
     assert screen._contexts == {} and screen._captures == {}
+
+
+def test_capture_can_read_the_screen_at_once_and_warm_the_model_before_any_question(hub, fake_ollama, monkeypatch):
+    from jarvis_hub import screen
+    reads = []
+    monkeypatch.setattr(screen, "_portal", lambda select: b"png")
+    monkeypatch.setattr(screen, "read_text", lambda png: reads.append(1) or ("Question 1: what is 2 + 2? Question 2: name the capital of France. " * 2, 93.0))
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"prepare": True})
+    assert code == 201 and shot["context"]["via"] == "text" and shot["context"]["chars"] > 50 and "ocr_seconds" in shot["context"]
+    assert "capture_seconds" in shot
+    out = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "answer them", "keep": True})[1]
+    assert out["answer"] == "hello world" and out["first_text_seconds"] is not None and "waited_seconds" in out
+    request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "explain why", "keep": True})
+    assert reads == [1], "the screen is read once for the whole conversation"
+    sent = fake_ollama[0]
+    assert sent[0]["messages"][-1]["content"] == screen.WARM_QUESTION and sent[0]["options"]["num_predict"] == 16  # the background warm-up came first
+    last = sent[-1]["messages"]
+    assert [m["content"] for m in last if m["role"] == "user"][-3:] == [screen.WARM_QUESTION, "answer them", "explain why"]
+    assert sent[-1]["options"]["num_predict"] == screen.ANSWER_TOKENS  # answers are bounded

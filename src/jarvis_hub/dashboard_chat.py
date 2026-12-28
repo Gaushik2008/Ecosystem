@@ -60,7 +60,7 @@ def model_info():
             "inference_verified": False}
 
 
-def stream_reply(messages: list[dict], emit, stop: threading.Event):
+def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: int | None = None):
     """Read bounded NDJSON from Ollama; never accept tools or execute output."""
     endpoint, model = local_ollama()
     if not model or not ecosystem._MODEL_RE.fullmatch(model):
@@ -73,7 +73,7 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event):
         raise ValueError("Selected Ollama model is not installed.")
     if stop.is_set():
         return model
-    options = {"num_predict": 2048}
+    options = {"num_predict": max_tokens if isinstance(max_tokens, int) and 0 < max_tokens < 2048 else 2048}
     try:
         from jarvis_hub import local_ai
         options["num_ctx"] = local_ai.context_size()

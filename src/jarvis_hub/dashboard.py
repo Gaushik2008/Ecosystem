@@ -708,9 +708,15 @@ class Handler(BaseHTTPRequestHandler):
                             raise SessionError(400, "Provide enabled as true or false.")
                         return 200, screen.set_enabled(data["enabled"])
                     if path == "/v1/screen/capture":
-                        if not isinstance(data, dict) or set(data) - {"select"} or type(data.get("select", False)) is not bool:
-                            raise SessionError(400, "Provide an optional select flag.")
-                        return 201, {"id": screen.capture(data.get("select", False))}
+                        if (not isinstance(data, dict) or set(data) - {"select", "prepare"} or type(data.get("select", False)) is not bool
+                                or type(data.get("prepare", False)) is not bool):
+                            raise SessionError(400, "Provide optional select and prepare flags.")
+                        started = time.monotonic()
+                        shot = screen.capture(data.get("select", False))
+                        out = {"id": shot, "capture_seconds": round(time.monotonic() - started, 2)}
+                        if data.get("prepare"):
+                            out["context"] = screen.prepare(shot)  # read now; the model starts on it in the background
+                        return 201, out
                     if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study", "keep"}
                             or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool or type(data.get("keep", False)) is not bool
                             or not re.fullmatch(r"[0-9a-f]{32}", data["id"])):
