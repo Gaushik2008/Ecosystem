@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import dashboard_chat, inference, memory, nebius, planner, preferences
+from jarvis_hub import chat_commands, dashboard_chat, inference, memory, nebius, planner, preferences
 
 MAX_SESSIONS = 16
 MAX_TURNS = 12
@@ -139,6 +139,9 @@ class Sessions:
         if type(allow_cloud) is not bool or (allow_cloud and mode not in cloud_modes):
             raise SessionError(400, "Cloud consent applies only to Nebius reasoning.")
         text = text.strip()
+        command = chat_commands.parse(text) if mode == "chat" else None
+        if command and (use_memory or specialist is not None):
+            raise SessionError(400, "Public commands cannot use memory or specialists.")
         prompt = text
         cloud = cloud_preview = None
         if mode in cloud_modes:
@@ -185,6 +188,8 @@ class Sessions:
             turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
                     "state": "succeeded" if preview is not None else "running",
                     "created_at": _now(), "output": "", "error": None, "model": None}
+            if command:
+                turn["public_command"] = command[0]
             if specialist is not None:
                 turn["specialist"] = specialist
             if cloud is not None:
@@ -195,7 +200,7 @@ class Sessions:
                 turn["memory_project"] = project
             temporary = bool(row.get("temporary"))
             extraction_project = None
-            if mode == "chat" and not temporary:
+            if mode == "chat" and not temporary and not command:
                 try:
                     settings = preferences.load()
                     # Tuple distinguishes global scope (None) from no extraction.
@@ -213,7 +218,7 @@ class Sessions:
             for old in reversed(row["turns"]) if cloud is None else ():
                 # Recalled facts must not leak into later turns through model
                 # output after recall is disabled or the active project changes.
-                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old:
+                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old or "public_command" in old:
                     continue
                 cost = len(old["input"]) + len(old["output"])
                 if cost > remaining:
@@ -277,7 +282,10 @@ class Sessions:
 
                 # One inference at a time: queue behind a running agent task; Stop cancels the wait.
                 from jarvis_hub import model_router
-                if model_router.asks_identity(turn.get("input")):
+                if turn.get("public_command"):
+                    model, reply = chat_commands.execute(chat_commands.parse(turn["input"]), stop)
+                    emit(reply)
+                elif model_router.asks_identity(turn.get("input")):
                     # Which model, provider and voice: read from the running configuration, never
                     # from what the model says about itself.
                     who = model_router.identity()
@@ -317,7 +325,7 @@ class Sessions:
                         turn["plan"] = proposed_plan
                         turn["warning"] = warning
                 turn["error"] = None if stop.is_set() else error
-                if cloud is None and not stop.is_set() and not error:
+                if cloud is None and not turn.get("public_command") and not stop.is_set() and not error:
                     self._maybe_extract(turn, extraction_project)
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 self._active = self._stop = None

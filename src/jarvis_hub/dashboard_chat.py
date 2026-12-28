@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -73,7 +74,15 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
         raise ValueError("Selected Ollama model is not installed.")
     if stop.is_set():
         return model
-    options = {"num_predict": max_tokens if isinstance(max_tokens, int) and 0 < max_tokens < 2048 else 2048}
+    # Routine spoken turns need concise output, not thousands of generated tokens.
+    # Explicit detail/code requests and screen callers keep their larger budget.
+    last = messages[-1].get("content", "") if messages else ""
+    detailed = len(last) > 500 or bool(re.search(
+        r"\b(?:detail(?:ed|s)?|thorough|step.by.step|code|program|essay|implement|long|full|comprehensive|explain|compare|list)\b", last, re.I))
+    limit = 2048 if detailed else 384
+    if isinstance(max_tokens, int) and max_tokens > 0:
+        limit = min(max_tokens, 2048)
+    options = {"num_predict": limit}
     try:
         from jarvis_hub import local_ai
         options["num_ctx"] = local_ai.context_size()
@@ -81,7 +90,9 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
         options["num_ctx"] = 8192
     payload = {"model": model, "stream": True, "messages": [
         {"role": "system", "content": "You are a conversational assistant. You have no tools, "
-         "web access or workspace access. Do not claim to execute tasks or verify external facts. "
+         "direct web or workspace access in ordinary chat. For public web search, the user can ask "
+         "'Search the web for ...'. For an explicitly approved NVIDIA question, they can ask 'Ask NVIDIA ...'. "
+         "Do not claim to execute tasks or verify external facts. "
          "Answer in a few sentences unless the user asks for more detail."},
         *messages], "options": options}
     # A reasoning model otherwise writes hundreds of hidden tokens before its first word (measured on

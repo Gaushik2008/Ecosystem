@@ -360,6 +360,7 @@ if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const 
 return api('/hq/reminders','POST',{enabled:on}).then(r=>say(on?`Reminders on. Quiet from ${r.body.quiet_start}:00 to ${r.body.quiet_end}:00.`:'Reminders off.')).catch(e=>say(e.message))}
 {const qh=q.match(/^quiet hours? (\d{1,2})(?::00)? ?(?:to|-) ?(\d{1,2})(?::00)?$/);if(qh){log('> '+raw.trim());return api('/hq/reminders','POST',{quiet_start:+qh[1],quiet_end:+qh[2]}).then(()=>say(`Quiet hours ${qh[1]}:00 to ${qh[2]}:00.`)).catch(e=>say(e.message))}}
 if(/^(briefing|daily briefing|brief me|good morning)$/.test(q)){log('> '+raw.trim());return api('/hq/briefing').then(r=>{answer('Briefing',r.body.lines);say(r.body.lines.slice(0,2).join(' '))}).catch(e=>say(e.message))}
+if(/^(?:please\s+)?(?:search (?:the )?web for|search online for|ask nvidia)(?:\s|:|$)/i.test(q)){log('> '+raw.trim());return converse(raw.trim())}
 if(q.startsWith('/')){log('> '+raw.trim());return command(raw.trim())}
 {const wfm=raw.trim().match(/^(?:plan|workflow|goal)[:,]?\s+(.{3,})$/i),acts=(q.match(/\b(analy[sz]e|inspect|identify|fix|implement|refactor|test|tests|document|review|commit|research|summari[sz]e)\b/g)||[]);
 if(wfm||(new Set(acts).size>=3&&/\b(and|then)\b|,/.test(q))){log('> '+raw.trim());return startWorkflow(wfm?wfm[1]:raw.trim())}}
@@ -398,7 +399,7 @@ function cancelTalk(){if(!talking)return;talking.stop=true;if(talking.turn)api('
 async function converse(text){if(talking){say('I am still answering. Say stop to cancel.',{quiet:true});return}
 const me=talking={};flash='Thinking';core();
 try{const send=async()=>{me.sid=sessionStorage.getItem('jarvis-chat')||'';if(!me.sid){me.sid=(await api('/sessions','POST',{})).body.id;sessionStorage.setItem('jarvis-chat',me.sid)}
-  const r=await api('/sessions/'+me.sid+'/turns','POST',{text,mode:'chat',use_memory:RECALL.test(text)});if(r.status===409&&/limit/i.test(r.body.error||''))throw{status:404};return r};
+  const r=await api('/sessions/'+me.sid+'/turns','POST',{text,mode:'chat',use_memory:!(/^(?:please\s+)?(?:search (?:the )?web for|search online for|ask nvidia)(?:\s|:|$)/i.test(text))&&RECALL.test(text)});if(r.status===409&&/limit/i.test(r.body.error||''))throw{status:404};return r};
  let r;try{r=await send()}catch(e){if(e.status!==404)throw e;sessionStorage.removeItem('jarvis-chat');r=await send()}  /* the session ended or is full: start a new one */
  if(r.status!==202)throw new Error(r.body.error||'The model request could not start.');
  let t=r.body.turns.at(-1);me.turn=t.id;if(me.stop)cancelTalk();
@@ -855,7 +856,7 @@ const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim(),q=t.
  if(q===lastQ&&Date.now()-lastAt<600)return;lastQ=q;lastAt=Date.now();  /* a double Enter or double click is one request */
  const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
  if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}
- const query=/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q);
+ const query=/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)||/^(?:please\s+)?(?:search (?:the )?web for|search online for|ask nvidia)(?:\s|:|$)/i.test(q);
  if(waiting&&!query){log('> '+t);return reply(t)}
  if(/^(help|focus( mode)?)$/.test(q)){say('That command has been removed.');return}
  return before(raw)};
