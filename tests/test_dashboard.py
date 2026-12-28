@@ -730,7 +730,7 @@ def test_follow_up_questions_reuse_the_approved_capture_until_cleared_or_replace
     assert screen._contexts == {} and screen._captures == {}
 
 
-def test_capture_can_read_the_screen_at_once_and_warm_the_model_before_any_question(hub, fake_ollama, monkeypatch):
+def test_capture_reads_once_without_speculative_model_generation(hub, fake_ollama, monkeypatch):
     from jarvis_hub import screen
     reads = []
     monkeypatch.setattr(screen, "_portal", lambda select: b"png")
@@ -739,15 +739,16 @@ def test_capture_can_read_the_screen_at_once_and_warm_the_model_before_any_quest
     code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"prepare": True})
     assert code == 201 and shot["context"]["via"] == "text" and shot["context"]["chars"] > 50 and "ocr_seconds" in shot["context"]
     assert "capture_seconds" in shot
+    assert not fake_ollama[0], "capturing cannot occupy the model slot"
     out = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "answer them", "keep": True})[1]
     assert out["answer"] == "hello world" and out["first_text_seconds"] is not None and "waited_seconds" in out
     request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "explain why", "keep": True})
     assert reads == [1], "the screen is read once for the whole conversation"
     sent = fake_ollama[0]
-    assert sent[0]["messages"][-1]["content"] == screen.WARM_QUESTION and sent[0]["options"]["num_predict"] == 16  # the background warm-up came first
+    assert len(sent) == 2 and sent[0]["messages"][-1]["content"] == "answer them"
     last = sent[-1]["messages"]
-    assert [m["content"] for m in last if m["role"] == "user"][-3:] == [screen.WARM_QUESTION, "answer them", "explain why"]
-    assert sent[-1]["options"]["num_predict"] == screen.ANSWER_TOKENS  # answers are bounded
+    assert [m["content"] for m in last if m["role"] == "user"][-2:] == ["answer them", "explain why"]
+    assert sent[-1]["options"]["num_predict"] == screen.FAST_ANSWER_TOKENS  # concise answers are bounded
 
 
 
@@ -859,7 +860,7 @@ def test_screen_access_denial_retries_once_with_approved_image(hub, monkeypatch)
     assert sent[-1][-1]["images"] and "Summarize the error" in sent[-1][-1]["content"]
 
 
-def test_screen_visual_reference_skips_text_only_warming(hub, fake_ollama, monkeypatch):
+def test_screen_visual_reference_does_not_generate_before_question(hub, fake_ollama, monkeypatch):
     from jarvis_hub import screen
     pytest.importorskip("PIL")
     monkeypatch.setattr(screen, "_portal", lambda select: _shot("Synthetic chart"))
@@ -915,3 +916,37 @@ def test_live_frame_route_requires_session_permission_and_lease(hub, monkeypatch
         assert request(hub, route, "POST", raw=frame, headers=headers)[0] == 403
     finally:
         screen.forget()
+
+
+@pytest.mark.parametrize("confidence,expected_scales", [(98, [1]), (72, [1, 2])])
+def test_adaptive_ocr_uses_native_first(monkeypatch, confidence, expected_scales):
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    calls = []
+    monkeypatch.setattr(screen.shutil, "which", lambda _: "/usr/bin/tesseract")
+
+    def recognize(binary, image, scale, timeout):
+        calls.append(scale)
+        assert 0 < timeout <= screen.OCR_TIMEOUT
+        return "A readable document containing useful detailed text", confidence if scale == 1 else 97
+
+    monkeypatch.setattr(screen, "_ocr_pass", recognize)
+    text, score = screen.read_text(_shot("Synthetic screen"))
+    assert text.startswith("A readable document")
+    assert calls == expected_scales
+    assert score == (confidence if confidence >= screen.OCR_FAST_CONFIDENCE else 97)
+
+
+def test_adaptive_ocr_keeps_native_result_on_recovery_timeout(monkeypatch):
+    from jarvis_hub import screen
+    import subprocess
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(screen.shutil, "which", lambda _: "/usr/bin/tesseract")
+
+    def recognize(binary, image, scale, timeout):
+        if scale == 2:
+            raise subprocess.TimeoutExpired(binary, timeout)
+        return "Readable document with several useful lines", 85
+
+    monkeypatch.setattr(screen, "_ocr_pass", recognize)
+    assert screen.read_text(_shot("Synthetic screen")) == ("Readable document with several useful lines", 85)
