@@ -27,6 +27,12 @@ def test_reference_dashboard_ui(hub):
         expect(page.locator("body")).to_have_attribute("data-link", "ok")
         expect(page.locator("#boot")).to_have_count(0)
         expect(page.locator("#meters .mv-row")).to_have_count(4)
+        # Empty task requests must never leave a floating "Nothing found" card.
+        page.locator("#in").fill("list tasks")
+        page.locator("#in").press("Enter")
+        expect(page.locator("#ans")).to_be_hidden()
+        expect(page.locator("#log")).to_contain_text("Planner: no results.")
+
         expect(page.locator("#voice-toggle")).to_be_visible()
         expect(page.locator("#mic")).to_have_count(1)
         assert page.locator("#in").evaluate("(e) => e.tagName") == "TEXTAREA"

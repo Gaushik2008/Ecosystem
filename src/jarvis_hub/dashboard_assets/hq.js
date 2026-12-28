@@ -256,7 +256,7 @@ const walk=d=>{const n=N[(N.indexOf(map.get(G.sel))+d+N.length)%N.length];if(!n)
 cv.tabIndex=0;if(hadFocus)cv.focus({preventScroll:true});cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed()),'.':()=>walk(1),',':()=>walk(-1),Home:()=>fitView(),Escape:()=>{pick(null);live.textContent='Selection cleared.';fitView()}}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
 const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom,el('small','Drag to rotate · Ctrl + drag to move · Scroll to zoom','ghint'));const full=btn('Full screen',()=>{if(document.fullscreenElement)document.exitFullscreen?.();else g.requestFullscreen?.().catch(()=>say('Full screen is unavailable.'))});zoom.prepend(full);
 requestAnimationFrame(draw)}
-function go(k){tab=k;render()}
+function go(k){if(k!==tab&&$('#ans')?.dataset.kind==='answer')$('#ans').hidden=true;tab=k;render()}
 
 let end=0,timerPaused=null;
 function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;syncTimer()}}else if(timerPaused!=null){const s=Math.ceil(timerPaused);$('#timer').textContent='PAUSED '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}}
@@ -339,7 +339,10 @@ x.strokeStyle=col();x.globalAlpha=.25;[.33,.66,1].forEach(k=>{poly(()=>k);x.stro
 return[c,...AREA.map((n,i)=>{const tr=el('div',null,'track'),f=el('i');f.style.width=score[i]*10+'%';tr.append(f);const l=line(el('small',n),tr,el('small',score[i]+'/10'));l.classList.add('bal');l.title=why[i].length?'From: '+[...new Set(why[i])].join(', '):'Nothing logged in the last 7 days';return l}),el('small','Updates from the last 7 days of what you tick and log.')]};
 const baseSave=save;save=function(){items.forEach(i=>{if(closed(i))i.dn=i.dn||iso();else delete i.dn});baseSave()};
 
-function answer(title,rows){const a=$('#ans');a.replaceChildren(el('h2',title),closeBtn(a),...(rows.length?rows:['Nothing found.']).map(r=>el('p',r)));a.hidden=false}
+function answer(title,rows){const a=$('#ans');
+// Empty tracker/search results should not create a floating card over the dashboard.
+if(!rows.length){if(a.dataset.kind!=='action'){a.hidden=true;a.replaceChildren()}const msg=title+': no results.';log(msg);say(msg);return}
+a.dataset.kind='answer';a.replaceChildren(el('h2',title),closeBtn(a),...rows.map(r=>el('p',r)));a.hidden=false}
 const KIND={task:'planner',agent:'agent',project:'project',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};
 const label=i=>i.t+' · '+ST[i.k][i.st]+(i.d&&!closed(i)?' · '+when(i.d):'');
 const tokens=s=>s.toLowerCase().split(/[^a-z0-9.]+/).filter(w=>w.length>2&&!/^(the|for|and|with|done|finished|completed|did|have|has|was|today|task|project|hackathon|internship)$/.test(w));
@@ -464,7 +467,7 @@ panel('Workflow · '+wf.state,kv('Goal',wf.goal),...note,...rows,...ctl);core(WF
 async function refreshWorkflow(id,state){if(id!==currentWf)return;try{const wf=(await api('/hq/workflows/'+id)).body;showWorkflow(wf);
 const once={once:'wf:'+id+':'+state};if(state==='succeeded')say('Workflow finished. All steps verified.',once);else if(state==='failed')say('Workflow stopped: a step failed.',once);else if(state==='awaiting_approval')say('A step that writes files needs your approval.',once)}catch{}}
 function closeBtn(a){const b=btn('✕',()=>a.hidden=true);b.className='x';b.setAttribute('aria-label','Close');return b}
-function panel(title,...nodes){const a=$('#ans');a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;return a}
+function panel(title,...nodes){const a=$('#ans');a.dataset.kind='action';a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;return a}
 function kv(k,v){const p=el('p');p.append(el('b',k+': '),document.createTextNode(String(v)));return p}
 async function orchestrate(task){flash='Planning';core();try{
 const r=await api('/approvals','POST',{platform:'auto',task});if(r.status!==201)throw new Error(r.body.error||'The task could not be prepared.');const ap=r.body,sc=ap.scope;flash=null;core('Awaiting approval');
