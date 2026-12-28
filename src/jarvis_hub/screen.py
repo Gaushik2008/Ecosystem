@@ -1,9 +1,8 @@
 """Screen reading on request, on this computer only.
 
 A capture happens only when the user asks a question about the screen. It goes through the desktop
-portal (the operating system shows its own permission or selection dialog), is held in memory for
-two minutes at most and is never written to disk by this module, stored in memory or sent anywhere
-but the local Ollama model. Readable text is taken with local OCR (tesseract) because that is
+portal (the operating system shows its own permission or selection dialog), is held in RAM for up to two minutes before use (or in the active Side Peek context for follow-ups)
+and is never deliberately persisted or sent to any service except the local Ollama endpoint. Readable text is taken with local OCR (tesseract) because that is
 several times faster than the vision path on a laptop CPU; a screen without readable text goes to
 the model as an image.
 
@@ -19,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import statistics
 import shutil
 import subprocess
 import threading
@@ -95,6 +95,8 @@ def _clear_locked():
     for ctx in _contexts.values():
         if ctx.get("warm_stop") is not None:
             ctx["warm_stop"].set()
+        if ctx.get("visual_timer") is not None:
+            ctx["visual_timer"].cancel()
     _captures.clear()
     _contexts.clear()
     _partial.clear()
@@ -207,26 +209,33 @@ def prepare(key: str, *, reply=None, cancelled=lambda: False) -> dict:
     started = time.monotonic()
     ctx = _context(key)
     info = {"via": ctx["via"], "chars": len(ctx["text"]), "ocr_confidence": round(ctx["confidence"]),
-            "captured_at": ctx["captured_at"], "ocr_seconds": round(time.monotonic() - started, 2)}
+            "captured_at": ctx["captured_at"], "ocr_seconds": round(time.monotonic() - started, 2),
+            "visual_available": bool(ctx.get("source_png") or ctx.get("image"))}
     if cancelled():
         with _lock:
             if _contexts.get(key) is ctx:
                 _clear_locked()
         raise ScreenError(499, "Capture cancelled.")
-    if ctx.get("warm") is None:
+    if ctx["via"] == "text" and ctx.get("warm") is None:
         ctx["warm"] = threading.Event()
         ctx["warm_stop"] = threading.Event()
         threading.Thread(target=_warm, args=(key, ctx, reply or dashboard_chat.stream_reply), daemon=True, name="screen-warm").start()
     return info
 
 
-def _first_messages(ctx: dict) -> list[dict]:
-    first = {"role": "user", "content": FRAME.format(how="below as text" if ctx["via"] == "text" else "as the attached image")
+def _first_messages(ctx: dict, *, visual=False, source=None) -> list[dict]:
+    use_image = visual or ctx["via"] == "image"
+    first = {"role": "user", "content": FRAME.format(how="as the attached image and optional OCR text" if use_image else "below as OCR text")
+             + (" OCR may misread punctuation, indentation, operators, equations or numbers even at high confidence."
+                " Wide tabs mark separate columns. Do not silently correct uncertain symbols."
+                + (" Check the actual image rather than guessing from OCR." if use_image else
+                   " If an exact symbol is uncertain, suggest 'verify visually'.")
+                if ctx["via"] == "text" else "")
              + ("\n\nScreen content:\n" + ctx["text"] if ctx["via"] == "text" else "")}
-    if ctx["image"]:
-        first["images"] = [ctx["image"]]
+    if use_image:
+        first["images"] = [ctx["image"] or _image(source)]
     messages = [first, {"role": "assistant", "content": "I have the screen content and will answer from it."}]
-    if ctx.get("gist") is not None:  # the warm-up exchange, kept word for word so the model's cache is reused
+    if not visual and ctx.get("gist") is not None:  # the warm-up exchange, kept word for word so the model's cache is reused
         messages += [{"role": "user", "content": WARM_QUESTION}, {"role": "assistant", "content": ctx["gist"]}]
     return messages
 
@@ -254,6 +263,37 @@ def _take(key: str) -> bytes:
 
 OCR_SCALE = 2  # at screen size tesseract reads "y.append" as "y-append" and "1" as "4" (measured); doubled, it does not
 MIN_CONFIDENCE = 75
+VISUAL_MAX_BYTES = 16 * 1024 * 1024
+VISUAL_REQUEST = re.compile(r"\b(?:verify visually|check visually|read (?:it |this |the screen )?as an? image|use (?:local )?vision|look at the image)\b", re.I)
+
+
+def _format_ocr_rows(rows, scale, page_width):
+    """Preserve indentation and visible gaps instead of merging adjacent windows/tables."""
+    lines = {}
+    for row in rows:
+        lines.setdefault((row["block_num"], row["par_num"], row["line_num"]), []).append(row)
+    left = min(int(line[0]["left"]) for line in lines.values())
+    # Median width per character is robust against especially long words.
+    widths = [int(r["width"]) / len(r["text"]) for r in rows if len(r["text"]) >= 2 and int(r["width"]) > 0]
+    char = max(1.0, statistics.median(widths)) if widths else max(1, 9 * scale)
+    formatted = []
+    for line in lines.values():
+        words = sorted(line, key=lambda w: int(w["left"]))
+        indent = min(80, max(0, round((int(words[0]["left"]) - left) / char)))
+        chunks = [" " * indent + words[0]["text"]]
+        for previous, word in zip(words, words[1:]):
+            gap = int(word["left"]) - (int(previous["left"]) + int(previous["width"]))
+            if gap >= max(7 * char, page_width * 0.055):
+                # A genuine wide gutter: never join prose from different panels as one sentence.
+                # A tab preserves column alignment for tables as well.
+                sep = "\t"
+            elif previous["text"].endswith(".") and word["text"][:1].islower() and "." in word["text"] and gap < 0.65 * char:
+                sep = ""  # split dotted code identifier, with touching word boxes
+            else:
+                sep = " " * min(12, max(1, round(gap / char)))
+            chunks.append(sep + word["text"])
+        formatted.append("".join(chunks))
+    return "\n".join(formatted)
 
 
 def read_text(png: bytes) -> tuple[str, float]:
@@ -270,7 +310,7 @@ def read_text(png: bytes) -> tuple[str, float]:
             image = ImageOps.invert(image)
         image = ImageOps.autocontrast(image)
         if image.width * image.height <= 2600 * 1700:  # larger than that is already dense enough
-            image = image.resize((image.width * OCR_SCALE, image.height * OCR_SCALE), Image.LANCZOS)
+            image = image.resize((image.width * OCR_SCALE, image.height * OCR_SCALE), Image.BILINEAR)
             scale = OCR_SCALE
         else:
             scale = 1
@@ -278,26 +318,33 @@ def read_text(png: bytes) -> tuple[str, float]:
         image.save(buf, "PNG")
         done = subprocess.run([tesseract, "stdin", "stdout", "--psm", "6", "--dpi", str(96 * scale),
                                "-c", "preserve_interword_spaces=1", "tsv"], input=buf.getvalue(),
-                              capture_output=True, timeout=45, check=False)
+                              capture_output=True, timeout=45, check=False,
+                              env={**os.environ, "OMP_THREAD_LIMIT": "1"})
         rows = [r for r in csv.DictReader(io.StringIO(done.stdout.decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE)
                 if (r.get("text") or "").strip() and float(r.get("conf") or -1) >= 0]
     except (ImportError, OSError, ValueError, subprocess.TimeoutExpired):
         return "", 0.0
     if not rows:
         return "", 0.0
-    lines: dict = {}
-    for row in rows:
-        lines.setdefault((row["block_num"], row["par_num"], row["line_num"]), []).append(row)
-    left = min(int(line[0]["left"]) for line in lines.values())
-    text = "\n".join(" " * round((int(line[0]["left"]) - left) / (9 * scale)) + " ".join(w["text"] for w in line)
-                     for line in lines.values())
-    text = "".join(c for c in text if c >= " " or c == "\n")
+    text = _format_ocr_rows(rows, scale, image.width)
+    text = "".join(c for c in text if c >= " " or c in "\n\t")
     return text, sum(float(r["conf"]) for r in rows) / len(rows)
 
 
 def readable(text: str, confidence: float = 100.0) -> bool:
     """Enough words, read confidently enough, to answer from the text alone."""
-    return confidence >= MIN_CONFIDENCE and len(re.findall(r"[A-Za-z]{3,}", text)) >= 6
+    if confidence < MIN_CONFIDENCE:
+        return False
+    words = re.findall(r"[A-Za-z]{3,}", text)
+    if len(words) >= 6:
+        return True
+    # A short error or numerical expression can be fully legible; do not force a
+    # slow vision request solely because there are fewer than six English words.
+    if confidence < 90 or len(text.strip()) < 12:
+        return False
+    numbers = re.findall(r"\d+", text)
+    return (len(words) >= 2 and len(numbers) >= 1) or (
+        len(numbers) >= 3 and bool(re.search(r"[+*/=<>^%−-]", text)))
 
 
 def _image(png: bytes) -> str:
@@ -316,8 +363,7 @@ def _image(png: bytes) -> str:
 
 
 def _context(key: str) -> dict:
-    """What was read from this capture. The picture is read once, then dropped (kept only when it has
-    no readable text and the model must look at it)."""
+    """OCR once; keep an optional bounded original in RAM briefly for an explicit visual check."""
     now = time.monotonic()
     with _lock:
         generation = _generation
@@ -332,14 +378,25 @@ def _context(key: str) -> dict:
     text, confidence = read_text(png)
     ctx = {"generation": generation, "used": now, "captured_at": time.strftime("%H:%M"), "confidence": confidence, "turns": []}
     if readable(text, confidence):
-        ctx.update(via="text", text=text[:MAX_TEXT], image=None)
+        ctx.update(via="text", text=text[:MAX_TEXT], image=None,
+                   source_png=png if len(png) <= VISUAL_MAX_BYTES else None)
     else:
-        ctx.update(via="image", text="", image=_image(png))
+        ctx.update(via="image", text="", image=_image(png), source_png=None)
     with _lock:
         if generation != _generation or not enabled():
             raise ScreenError(499, "Screen access was cleared or a new capture replaced this one.")
         _contexts.clear()
         _contexts[key] = ctx
+        if ctx.get("source_png"):
+            # The original image is retained for only two minutes, even if no follow-up arrives.
+            def expire_visual():
+                with _lock:
+                    if _contexts.get(key) is ctx:
+                        ctx["source_png"] = None
+            timer = threading.Timer(KEEP_SECONDS, expire_visual)
+            timer.daemon = True
+            ctx["visual_timer"] = timer
+            timer.start()
     return ctx
 
 
@@ -354,6 +411,12 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     started = time.monotonic()
     ctx = _context(key)
     via, confidence = ctx["via"], ctx["confidence"]
+    visual = bool(VISUAL_REQUEST.search(question)) and via == "text"
+    source = ctx.get("source_png") if visual else None
+    if visual and not source:
+        raise ScreenError(409, "The image is no longer retained or was too large for visual verification. Analyse a smaller region again.")
+    if visual and ctx.get("warm_stop") is not None:
+        ctx["warm_stop"].set()  # the image request cannot reuse the text-only warm-up
     if ctx.get("warm") is not None and not ctx["warm"].is_set():
         # The content is being read into the model right now: wait for that instead of reading it twice.
         warm_deadline = time.monotonic() + dashboard_chat.CHAT_SECONDS
@@ -364,7 +427,7 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
                 ctx["warm_stop"].set()
                 raise ScreenError(503, "The local model did not finish preparing the screen. Try asking again or choose a smaller region.")
     waited = time.monotonic() - started
-    messages = _first_messages(ctx)
+    messages = _first_messages(ctx, visual=visual, source=source)
     for asked, answered in ctx["turns"][-MAX_TURNS:]:
         messages += [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}]
     suffix = STUDY if study else "" if keep else SPOKEN
@@ -400,7 +463,9 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
         _partial.pop(key, None)
         if not keep:
             with _lock:
-                _contexts.pop(key, None)
+                dropped = _contexts.pop(key, None)
+                if dropped and dropped.get("visual_timer") is not None:
+                    dropped["visual_timer"].cancel()
     if not enabled():
         raise ScreenError(403, "Screen access was switched off, so the answer was dropped.")
     if cancelled() or ctx["generation"] != _generation:
@@ -412,7 +477,8 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     if keep:
         ctx["turns"].append((messages[-1]["content"], raw))  # word for word, so the next question continues the same conversation
         ctx["used"] = time.monotonic()
-    return {"answer": answer, "via": via, "model": model, "local": True, "ocr_confidence": round(confidence),
+    return {"answer": answer, "via": "image" if visual else via, "model": model, "local": True, "ocr_confidence": round(confidence),
             "seconds": round(time.monotonic() - started, 1), "waited_seconds": round(waited, 1),
             "first_text_seconds": round(first_at[0] - started, 1) if first_at else None,
             "context": {"kept": keep, "captured_at": ctx["captured_at"], "turns": len(ctx["turns"]), "minutes": CONTEXT_SECONDS // 60}}
+

@@ -748,3 +748,66 @@ def test_capture_can_read_the_screen_at_once_and_warm_the_model_before_any_quest
     last = sent[-1]["messages"]
     assert [m["content"] for m in last if m["role"] == "user"][-3:] == [screen.WARM_QUESTION, "answer them", "explain why"]
     assert sent[-1]["options"]["num_predict"] == screen.ANSWER_TOKENS  # answers are bounded
+
+
+
+def test_visual_verification_uses_the_same_approved_capture_only_locally(hub, fake_ollama, monkeypatch):
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    grabs = []
+    monkeypatch.setattr(screen, "_portal", lambda select: grabs.append(select) or _shot("Python source"))
+    monkeypatch.setattr(screen, "read_text", lambda png: ("The code has a function with several lines of text.", 95.0))
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"prepare": True})
+    assert code == 201 and shot["context"]["visual_available"]
+    key = shot["id"]
+    code, text, _ = request(hub, "/v1/screen/ask", "POST", {"id": key, "question": "Explain this", "keep": True})
+    assert code == 200 and text["via"] == "text"
+    assert not any(m.get("images") for m in fake_ollama[0][-1]["messages"])
+    code, visual, _ = request(hub, "/v1/screen/ask", "POST", {"id": key, "question": "Verify visually", "keep": True})
+    assert code == 200 and visual["via"] == "image" and visual["local"]
+    assert len(grabs) == 1
+    assert sum(len(m.get("images", [])) for m in fake_ollama[0][-1]["messages"]) == 1
+    request(hub, "/v1/screen/clear", "POST", {})
+    assert not screen._contexts
+
+
+def test_short_high_confidence_errors_and_equations_can_use_fast_ocr():
+    from jarvis_hub import screen
+    assert screen.readable("Error 403: Forbidden", 96)
+    assert screen.readable("(12 + 8) / 4 = ?", 95)
+    assert not screen.readable("x = 1", 99)
+    assert not screen.readable("Error 403: Forbidden", 50)
+
+
+def test_real_ocr_through_screen_http_routes(hub, fake_ollama, monkeypatch):
+    """The only fixtures are the OS screenshot and Ollama response; Tesseract really runs."""
+    import io
+    import shutil
+    from pathlib import Path
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    from PIL import Image, ImageDraw, ImageFont
+    font = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    if not shutil.which("tesseract") or not font.is_file():
+        pytest.skip("real local OCR needs Tesseract and DejaVu Sans")
+    image = Image.new("RGB", (1400, 700), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((705, 0, 1400, 700), fill="#171b25")
+    face = ImageFont.truetype(str(font), 22)
+    for y, a, b in [(24, "Computer networks", "Algorithms overview"),
+                    (68, "TCP uses reliable delivery.", "Queue follows FIFO order."),
+                    (112, "DNS maps domain names.", "Binary search halves the interval.")]:
+        draw.text((20, y), a, font=face, fill="black")
+        draw.text((735, y), b, font=face, fill="white")
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    monkeypatch.setattr(screen, "_portal", lambda select: buffer.getvalue())
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"prepare": True})
+    assert code == 201 and shot["context"]["via"] == "text"
+    code, reply, _ = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "Summarize the two panels", "keep": True})
+    assert code == 200 and reply["local"] and reply["via"] == "text"
+    frame = next(m["content"] for m in fake_ollama[0][-1]["messages"] if "Screen content:" in m["content"])
+    assert "TCP uses reliable delivery" in frame and "FIFO order" in frame and "\t" in frame
+    request(hub, "/v1/screen/clear", "POST", {})
