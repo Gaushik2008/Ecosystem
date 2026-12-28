@@ -1,0 +1,3 @@
+model,questions,accuracy,ci95_low,ci95_high,first_token_p50_s,p50_s,p90_s,p95_s,p99_s,correct_within_5s,correct_within_10s,correct_within_20s,correct_within_30s,errors,no_letter,prompt_tokens,completion_tokens
+ollama:qwen3.5:4b [reason],1,1.0,0.207,1.0,2.33,9.21,9.21,9.21,9.21,0.0,1.0,1.0,1.0,0,0,70,52
+ollama:qwen3.5:4b [fast],100,0.65,0.553,0.736,2.79,2.95,3.79,5.09,56.8,0.62,0.64,0.64,0.64,3,0,7320,198

@@ -37,3 +37,24 @@ One full-suite run failed once under heavy machine load and could not be reprodu
 
 Not claimed: physical-microphone verification, live Nebius inference, published
 DesktopAssistant changes, full macOS support, or a 10/10 rating.
+
+## Intelligence upgrade plan: status on 2026-12-28
+
+"Done" means built and tested as described; nothing here is claimed from hardware checks that were
+not made.
+
+| Area | Status |
+|---|---|
+| Privacy-first router, fail closed, in the backend | Done (`model_router.py`, 22 tests) |
+| Verified model identity answers | Done in hub chat and the desktop app |
+| Desktop app: cloud off by default, local-only switch | Done |
+| Requested cloud model ids checked | NVIDIA: 3 confirmed. Groq, Ollama Cloud: not confirmed |
+| Screen reading on request | Done; real capture verified with the owner approving the dialog |
+| OCR on dark-theme code | Improved (double scale, contrast, confidence gate) |
+| Side Peek | Basic panel only; no streaming, copy, stop or docking |
+| Benchmark | 100-question screening set, runner and report; local model only. 1,000-question set not written |
+| Cloud benchmarking and adaptive routing | Blocked: no provider keys available to the hub, and cloud runs need approval |
+| Settings redesign (seven categories) | Not started |
+| Dashboard model-performance section | Not started |
+| Credential store warning | Cause not confirmed; any change needs approval |
+| Performance work, security review document, hardware checklist | Not started |

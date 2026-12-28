@@ -30,7 +30,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, screen, voice_local, voice_tts, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, model_router, screen, voice_local, voice_tts, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
@@ -423,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, inference.status()
             if path == "/v1/screen":
                 return 200, screen.status()
+            if path == "/v1/router":
+                return 200, model_router.status()
             if path == "/v1/hq/workflows":
                 return 200, {"version": 1, "workflows": self.server.workflows.list()}
             if match := re.fullmatch(r"/v1/hq/workflows/(" + ID + ")(/trace)?", path):
@@ -676,6 +678,21 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, voice_tts.claim(data["owner"], data["key"])
                 except voice_tts.SpeechError as exc:
                     raise SessionError(exc.status, str(exc)) from None
+            if path in ("/v1/router/route", "/v1/router/settings"):
+                data = self._body()
+                if not isinstance(data, dict):
+                    raise SessionError(400, "Provide a JSON object.")
+                if path == "/v1/router/route":
+                    if set(data) - {"text", "mode"} or not isinstance(data.get("text"), str) or len(data["text"]) > 32768:
+                        raise SessionError(400, "Provide text and an optional mode.")
+                    decision = model_router.route(data["text"], data.get("mode"))
+                    return 200, {**decision, "identity": model_router.identity(decision)["sentence"]}
+                if set(data) - {"cloud", "mode", "providers"}:
+                    raise SessionError(400, "Unexpected JSON fields.")
+                try:
+                    return 200, model_router.save(**data)
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
             if path in ("/v1/screen/settings", "/v1/screen/capture", "/v1/screen/ask"):
                 data = self._body()
                 try:

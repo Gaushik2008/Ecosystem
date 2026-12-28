@@ -178,28 +178,52 @@ def _take(key: str) -> bytes:
     return item[1]
 
 
-def read_text(png: bytes) -> str:
-    """Text on the screen by local OCR; '' when tesseract or Pillow is missing or nothing was read."""
+OCR_SCALE = 2  # at screen size tesseract reads "y.append" as "y-append" and "1" as "4" (measured); doubled, it does not
+MIN_CONFIDENCE = 75
+
+
+def read_text(png: bytes) -> tuple[str, float]:
+    """(text, mean word confidence 0-100) by local OCR. Indentation is kept from where each line
+    starts, and nothing is corrected: what could not be read stays as it was read."""
     tesseract = shutil.which("tesseract")
     if not tesseract:
-        return ""
+        return "", 0.0
     try:
+        import csv
         from PIL import Image, ImageOps, ImageStat
         image = Image.open(io.BytesIO(png)).convert("L")
         if ImageStat.Stat(image).mean[0] < 110:  # light text on a dark screen reads as noise unless inverted
             image = ImageOps.invert(image)
+        image = ImageOps.autocontrast(image)
+        if image.width * image.height <= 2600 * 1700:  # larger than that is already dense enough
+            image = image.resize((image.width * OCR_SCALE, image.height * OCR_SCALE), Image.LANCZOS)
+            scale = OCR_SCALE
+        else:
+            scale = 1
         buf = io.BytesIO()
         image.save(buf, "PNG")
-        done = subprocess.run([tesseract, "stdin", "stdout", "--psm", "6", "--dpi", "96"], input=buf.getvalue(),
-                              capture_output=True, timeout=30, check=False)
+        done = subprocess.run([tesseract, "stdin", "stdout", "--psm", "6", "--dpi", str(96 * scale),
+                               "-c", "preserve_interword_spaces=1", "tsv"], input=buf.getvalue(),
+                              capture_output=True, timeout=45, check=False)
+        rows = [r for r in csv.DictReader(io.StringIO(done.stdout.decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE)
+                if (r.get("text") or "").strip() and float(r.get("conf") or -1) >= 0]
     except (ImportError, OSError, ValueError, subprocess.TimeoutExpired):
-        return ""
-    return "".join(c for c in done.stdout.decode("utf-8", "replace") if c >= " " or c == "\n").strip()
+        return "", 0.0
+    if not rows:
+        return "", 0.0
+    lines: dict = {}
+    for row in rows:
+        lines.setdefault((row["block_num"], row["par_num"], row["line_num"]), []).append(row)
+    left = min(int(line[0]["left"]) for line in lines.values())
+    text = "\n".join(" " * round((int(line[0]["left"]) - left) / (9 * scale)) + " ".join(w["text"] for w in line)
+                     for line in lines.values())
+    text = "".join(c for c in text if c >= " " or c == "\n")
+    return text, sum(float(r["conf"]) for r in rows) / len(rows)
 
 
-def readable(text: str) -> bool:
-    """Enough real words to answer from the text alone."""
-    return len(re.findall(r"[A-Za-z]{3,}", text)) >= 6  # a short question is enough; code and terminal output count: they are words with punctuation
+def readable(text: str, confidence: float = 100.0) -> bool:
+    """Enough words, read confidently enough, to answer from the text alone."""
+    return confidence >= MIN_CONFIDENCE and len(re.findall(r"[A-Za-z]{3,}", text)) >= 6
 
 
 def _image(png: bytes) -> str:
@@ -224,8 +248,8 @@ def ask(key: str, question: str, *, study: bool = False, cancelled=lambda: False
         raise ScreenError(400, f"Ask a question of at most {MAX_QUESTION} characters.")
     png = _take(key)
     started = time.monotonic()
-    text = read_text(png)
-    if readable(text):
+    text, confidence = read_text(png)
+    if readable(text, confidence):
         message = {"role": "user", "content": (STUDY if study else PROMPT).format(what="Below is the text read from it.", question=question.strip())
                    + "\n\nScreen text:\n" + text[:MAX_TEXT]}
         via = "text"
@@ -253,5 +277,5 @@ def ask(key: str, question: str, *, study: bool = False, cancelled=lambda: False
         stop.set()
     if cancelled():
         raise ScreenError(499, "Cancelled.")
-    return {"answer": "".join(pieces).strip(), "via": via, "model": model, "local": True,
+    return {"answer": "".join(pieces).strip(), "via": via, "model": model, "local": True, "ocr_confidence": round(confidence),
             "seconds": round(time.monotonic() - started, 1)}

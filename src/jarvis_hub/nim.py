@@ -79,6 +79,9 @@ def chat(prompt: str, *, approve: bool = False, model: str | None = None,
     from jarvis_hub.memory import _contains_sensitive
     if analyze_task(prompt).sensitive or _contains_sensitive(prompt):
         return NimResult(False, error_code="sensitive_input_refused")
+    from jarvis_hub import model_router
+    if model_router.classify(prompt)["label"] != "PUBLIC":
+        return NimResult(False, error_code="not_public_refused")  # private, mixed or unclear text never leaves this computer
     request = urllib.request.Request(
         ENDPOINT, data=json.dumps({"model": config["model"],
                                     "messages": [{"role": "user", "content": prompt}],

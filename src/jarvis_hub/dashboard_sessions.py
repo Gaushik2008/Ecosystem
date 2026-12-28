@@ -276,9 +276,17 @@ class Sessions:
                             turn["waiting"] = reason
 
                 # One inference at a time: queue behind a running agent task; Stop cancels the wait.
-                with inference.slot("chat", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS, waiting=waiting):
-                    waiting(None)
-                    model = dashboard_chat.stream_reply(context, emit, stop)
+                from jarvis_hub import model_router
+                if model_router.asks_identity(turn.get("input")):
+                    # Which model, provider and voice: read from the running configuration, never
+                    # from what the model says about itself.
+                    who = model_router.identity()
+                    emit(who["sentence"])
+                    model = who["model"]
+                else:
+                    with inference.slot("chat", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS, waiting=waiting):
+                        waiting(None)
+                        model = dashboard_chat.stream_reply(context, emit, stop)
             elif turn.get("mode") == "nebius_stream":
                 result = nebius.stream_complete(cloud, context[-1]["content"], stop, emit)
             else:

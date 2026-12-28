@@ -1,0 +1,99 @@
+{
+ "leaderboard": [
+  {
+   "model": "ollama:qwen3.5:4b [reason]",
+   "questions": 1,
+   "accuracy": 1.0,
+   "ci95_low": 0.207,
+   "ci95_high": 1.0,
+   "first_token_p50_s": 2.33,
+   "p50_s": 9.21,
+   "p90_s": 9.21,
+   "p95_s": 9.21,
+   "p99_s": 9.21,
+   "correct_within_5s": 0.0,
+   "correct_within_10s": 1.0,
+   "correct_within_20s": 1.0,
+   "correct_within_30s": 1.0,
+   "errors": 0,
+   "no_letter": 0,
+   "prompt_tokens": 70,
+   "completion_tokens": 52
+  },
+  {
+   "model": "ollama:qwen3.5:4b [fast]",
+   "questions": 100,
+   "accuracy": 0.65,
+   "ci95_low": 0.553,
+   "ci95_high": 0.736,
+   "first_token_p50_s": 2.79,
+   "p50_s": 2.95,
+   "p90_s": 3.79,
+   "p95_s": 5.09,
+   "p99_s": 56.8,
+   "correct_within_5s": 0.62,
+   "correct_within_10s": 0.64,
+   "correct_within_20s": 0.64,
+   "correct_within_30s": 0.64,
+   "errors": 3,
+   "no_letter": 0,
+   "prompt_tokens": 7320,
+   "completion_tokens": 198
+  }
+ ],
+ "detail": {
+  "ollama:qwen3.5:4b [fast]": {
+   "subject": {
+    "ai_ml": "3/5",
+    "arch": "0/5",
+    "biology": "4/5",
+    "c_cpp": "4/5",
+    "chemistry": "3/5",
+    "dbms": "3/5",
+    "dsa": "4/5",
+    "java": "4/5",
+    "logic": "5/5",
+    "math": "1/5",
+    "networks": "5/5",
+    "os": "3/5",
+    "physics": "3/5",
+    "prob": "3/5",
+    "python": "5/5",
+    "quant": "0/5",
+    "se": "4/5",
+    "security": "3/5",
+    "verbal": "5/5",
+    "web": "3/5"
+   },
+   "difficulty": {
+    "easy": "22/30",
+    "expert": "7/10",
+    "hard": "11/20",
+    "medium": "25/40"
+   },
+   "type": {
+    "algorithm-selection": "1/1",
+    "ambiguous": "1/1",
+    "code-output": "6/10",
+    "complexity": "2/2",
+    "concept": "32/35",
+    "error-identification": "2/2",
+    "insufficient-information": "1/1",
+    "numerical": "15/43",
+    "problem-solving": "4/4",
+    "scientific-reasoning": "1/1"
+   }
+  },
+  "ollama:qwen3.5:4b [reason]": {
+   "subject": {
+    "java": "1/1"
+   },
+   "difficulty": {
+    "easy": "1/1"
+   },
+   "type": {
+    "concept": "1/1"
+   }
+  }
+ }
+}
