@@ -423,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, inference.status()
             if path == "/v1/screen":
                 return 200, screen.status()
+            if match := re.fullmatch(r"/v1/screen/partial/([0-9a-f]{32})", path):
+                return 200, screen.partial(match[1])
             if path == "/v1/router":
                 return 200, model_router.status()
             if path == "/v1/hq/workflows":

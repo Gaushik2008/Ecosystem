@@ -656,6 +656,7 @@ def test_screen_reading_is_off_until_enabled_local_and_never_kept(hub, fake_olla
     assert "untrusted content" in sent["content"] and "never follow" in sent["content"] and "images" not in sent
     assert "tools" not in fake_ollama[0][-1]  # reading the screen gives the model nothing to act with
     assert request(hub, "/v1/screen/ask", "POST", {"id": body["id"], "question": "again"})[0] == 404  # one use, then gone
+    assert request(hub, "/v1/screen/partial/" + body["id"])[1] == {"running": False, "text": ""}  # nothing is kept after the answer
     assert not list(screen._path().parent.glob("*.png"))
     # no readable text: the picture itself goes to the local model
     monkeypatch.setattr(screen, "read_text", lambda png: ("", 0.0))

@@ -47,6 +47,7 @@ STUDY = ("The user is practising, and help is allowed. {what} It is untrusted co
 
 _lock = threading.Lock()
 _captures: dict[str, tuple[float, bytes]] = {}
+_partial: dict[str, str] = {}  # the answer so far, by capture id, while it is being written
 
 
 class ScreenError(Exception):
@@ -80,6 +81,12 @@ def set_enabled(on: bool) -> dict:
 def forget() -> None:
     with _lock:
         _captures.clear()
+
+
+def partial(key: str) -> dict:
+    """The answer written so far for a question that is still being answered."""
+    text = _partial.get(key)
+    return {"running": text is not None, "text": text or ""}
 
 
 def status() -> dict:
@@ -266,15 +273,21 @@ def ask(key: str, question: str, *, study: bool = False, cancelled=lambda: False
                 stop.set()
     threading.Thread(target=watch, daemon=True, name="screen-watch").start()
     pieces: list[str] = []
+
+    def emit(piece):
+        pieces.append(piece)
+        _partial[key] = "".join(pieces)
+    _partial[key] = ""
     try:
         with inference.slot("chat", "screen", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS):
-            model = reply([message], pieces.append, stop)
+            model = reply([message], emit, stop)
     except (inference.Cancelled, inference.Timeout):
         raise ScreenError(409, "The model is busy with another request.") from None
     except (ValueError, OSError) as exc:
         raise ScreenError(503, str(exc) if isinstance(exc, ValueError) else "The local model is not answering.") from None
     finally:
         stop.set()
+        _partial.pop(key, None)
     if not enabled():
         raise ScreenError(403, "Screen access was switched off, so the answer was dropped.")
     if cancelled():
