@@ -1,7 +1,7 @@
-"""Bounded, local, evidence-driven task loop. The model proposes; only a human approves.
+"""Bounded, local, evidence-driven task loop. The model proposes; a human or a task-scoped policy authorizes.
 
 The existing ToolService owns validation, scope digests, one-shot approvals, tool execution,
-audit and emergency stop. No model output can approve or execute an operation.
+audit and emergency stop. No model output can grant authorization.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from jarvis_hub import dashboard_chat, inference, screen
 from jarvis_hub.computer_use.contracts import ToolError, canonical_json
+from jarvis_hub.computer_use.task_policy import TaskPolicy
 
 MAX_STEPS = 16
 MAX_PLAN_ATTEMPTS = 24
@@ -75,7 +76,7 @@ def parse_plan(raw, allowed=ALLOWED):
 def local_plan(goal, catalog, history, observation, stop):
     instructions = (
         "You are the local task PLANNER, not the executor. Propose exactly one next operation "
-        "from the provided tools, with exact arguments following its schema. Each operation requires real user approval. "
+        "from the provided tools, with exact arguments following its schema. Every operation is checked against user-authorized policy or requires real user approval. Never grant your own permissions. "
         "Use observed tool results to verify outcomes; a successful submission alone is not proof the goal is complete. "
         "If a result failed, inspect or propose a different safe step; never blindly repeat mutations. "
         "Stop when blocked, when a needed capability is absent, or when the goal is verified. "
@@ -110,6 +111,9 @@ class Task:
     goal: str
     lease: str | None
     deadline: float
+    policy: TaskPolicy = field(default_factory=TaskPolicy)
+    authorization: str = "user"
+    pending_verification: dict = field(default_factory=dict)
     state: str = "ready"
     reason: str = ""
     history: list = field(default_factory=list)
@@ -125,7 +129,8 @@ class Task:
         return copy.deepcopy({"id": self.id, "goal": self.goal, "state": self.state, "reason": self.reason,
                 "steps": len(self.history), "max_steps": MAX_STEPS, "history": self.history[-MAX_STEPS:],
                 "approval": self.approval, "proposal": self.proposal, "run_id": self.run_id,
-                "live": bool(self.lease)})
+                "live": bool(self.lease), "mode": self.policy.mode, "workspace": self.policy.root,
+                "background": self.policy.mode == "unattended" and not self.lease})
 
 
 class TaskLoop:
@@ -156,18 +161,41 @@ class TaskLoop:
             self._cancel(t, "Task expired, sharing ended, or emergency stop is active.")
         return t
 
-    def start(self, goal, lease=None):
+    def start(self, goal, lease=None, *, mode="manual", workspace=None, policy_confirmed=False):
         if not isinstance(goal, str) or not 0 < len(goal.strip()) <= MAX_GOAL:
             raise _error("Provide a task goal of 1–1000 characters.", 400)
         if lease is not None and (not isinstance(lease, str) or not screen.agent_live_active(lease)):
             raise _error("Live sharing is not active.")
+        policy = TaskPolicy.grant(mode, workspace, policy_confirmed)
         with self.lock:
             if self.closed.is_set() or self.tools.broker.emergency_active:
                 raise _error("Task execution is stopped.")
             if self.task and self.task.state not in TERMINAL:
                 raise _error("Stop the existing computer task first.")
-            self.task = Task(str(uuid.uuid4()), goal.strip(), lease, self.clock() + TASK_TTL)
-            return self.task.public()
+            task = Task(str(uuid.uuid4()), goal.strip(), lease, self.clock() + TASK_TTL, policy=policy)
+            if policy.mode != "manual":
+                self.tools.audit.append("computer_task.policy.granted", task_id=task.id, mode=policy.mode,
+                                        workspace_granted=bool(policy.root), live=bool(lease))
+            self.task = task
+            result = self.task.public()
+            if result["background"]:
+                threading.Thread(target=self._drive, args=(self.task.id,), daemon=True,
+                                 name="computer-task-driver").start()
+            return result
+
+    def _drive(self, task_id):
+        while not self.closed.wait(.1):
+            try:
+                row = self.status(task_id)
+                if row["state"] in TERMINAL:
+                    return
+                if row["state"] == "ready":
+                    self.step(task_id, _driver=True)
+            except Exception:
+                with self.lock:
+                    if self.task and self.task.id == task_id and self.task.state not in TERMINAL:
+                        self._cancel(self.task, "Background task stopped unexpectedly.")
+                return
 
     def _refresh(self, t):
         if t.state != "running" or not t.run_id:
@@ -181,12 +209,20 @@ class TaskLoop:
         payload = result.get("result") or {}
         if isinstance(payload, dict) and type(payload.get("exit_code")) is int and payload["exit_code"] != 0:
             ok = False
+        if ok and t.authorization == "policy":
+            if t.proposal["tool"] == "filesystem.create":
+                t.pending_verification[payload["path"]] = payload["sha256"]
+            elif t.proposal["tool"] == "filesystem.read" and not payload.get("truncated"):
+                if t.pending_verification.get(payload.get("path")) == payload.get("sha256"):
+                    t.pending_verification.pop(payload["path"], None)
         observation = canonical_json({"result": result, "error": row.get("error")})[:MAX_OBSERVATION]
         t.history.append({"tool": t.proposal["tool"], "reason": t.proposal["reason"],
-                          "ok": ok, "mutating": t.approval["mutating"], "state": row["state"], "observation": observation})
+                          "ok": ok, "authorization": t.authorization, "mutating": t.approval["mutating"], "state": row["state"], "observation": observation})
         t.approval = t.proposal = t.digest = t.run_id = None
         t.state = "ready"
-        if row["state"] in ("cancelled", "denied"):
+        if row["state"] == "denied" and t.authorization == "policy":
+            t.state, t.reason = "blocked", "Automatic operation denied by the workspace safety checks."
+        elif row["state"] in ("cancelled", "denied"):
             self._cancel(t, "Operation cancelled or denied.")
         elif len(t.history) >= MAX_STEPS:
             t.state, t.reason = "blocked", "Task reached its operation limit."
@@ -197,10 +233,12 @@ class TaskLoop:
             self._refresh(t)
             return t.public()
 
-    def step(self, task_id, frame=None, cancelled=lambda: False):
+    def step(self, task_id, frame=None, cancelled=lambda: False, *, _driver=False):
         with self.lock:
             t = self._get(task_id)
             self._refresh(t)
+            if t.policy.mode == "unattended" and not t.lease and not _driver:
+                raise _error("Background task is already driven by the server.")
             if t.state != "ready":
                 raise _error("Task is not ready for another step.")
             if t.attempts >= MAX_PLAN_ATTEMPTS:
@@ -224,7 +262,13 @@ class TaskLoop:
                     return
         threading.Thread(target=watch, daemon=True).start()
         try:
-            raw = self.planner(t.goal, catalog, list(t.history), obs, t.stop)
+            goal = t.goal
+            if t.policy.mode != "manual":
+                goal += ("\nExecution policy: " + t.policy.mode + "; automatic workspace: " +
+                         str(t.policy.root) + ". Automatic operations: system.info, system.models, "
+                         "desktop.capabilities; list workspace, read direct text files, create new report files. "
+                         "Verify every created report by reading it back. Unattended mode stops outside this scope.")
+            raw = self.planner(goal, catalog, list(t.history), obs, t.stop)
             plan = parse_plan(raw, {x["name"] for x in catalog})
             with self.lock:
                 if t.state != "planning" or cancelled() or not self._valid(t):
@@ -232,7 +276,7 @@ class TaskLoop:
                     return t.public()
                 if plan["kind"] == "done":
                     # No completion based solely on a model's assertion or a failed last result.
-                    if not t.history or not t.history[-1]["ok"] or t.history[-1]["mutating"]:
+                    if t.pending_verification or not t.history or not t.history[-1]["ok"] or t.history[-1]["mutating"]:
                         t.state, t.reason = "blocked", "Completion requires a successful non-mutating verification step."
                     else:
                         t.state, t.reason = "completed", plan["reason"]
@@ -247,10 +291,33 @@ class TaskLoop:
                     elif plan["tool"] in VISUAL_MUTATIONS and not t.lease:
                         t.state, t.reason = "blocked", "Desktop input requires active live sharing."
                     else:
-                        t.approval = self.tools.create_approval({"tool": plan["tool"], "arguments": plan["arguments"]})
-                        t.proposal = plan
-                        t.digest = obs["digest"] if obs else None
-                        t.state = "awaiting_approval"
+                        prepared = t.policy.prepare(self.tools.engine, plan)
+                        if prepared is None and t.policy.mode == "unattended":
+                            t.state, t.reason = "blocked", "Operation is outside the authorized unattended scope. Use Smart or Manual to review it."
+                        elif prepared is None:
+                            t.authorization = "user"
+                            t.approval = self.tools.create_approval({"tool": plan["tool"], "arguments": plan["arguments"]})
+                            t.proposal = plan
+                            t.digest = obs["digest"] if obs else None
+                            t.state = "awaiting_approval"
+                        else:
+                            t.authorization = "policy"
+                            t.proposal = plan
+                            t.approval = self.tools.broker.create_approval(prepared, actor="task-policy")
+                            try:
+                                if cancelled() or not self._valid(t):
+                                    raise _error("Task authorization ended.")
+                                self.tools.broker.approve(t.approval["id"], t.approval["scope_digest"], actor="task-policy")
+                                if cancelled() or not self._valid(t):
+                                    raise _error("Task authorization ended.")
+                                row = self.tools.execute({"approval_id": t.approval["id"]})
+                            except Exception:
+                                self._cancel(t, "Automatic operation authorization or execution failed.")
+                                raise
+                            if prepared.mutating:
+                                t.seen.add(signature)
+                            t.run_id = row["run"]["id"]
+                            t.state = "running"
                 return t.public()
         except Exception as exc:
             with self.lock:
@@ -320,3 +387,4 @@ class TaskLoop:
         with self.lock:
             if self.task and self.task.state not in TERMINAL:
                 self._cancel(self.task, "Task service closed.")
+

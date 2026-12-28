@@ -230,3 +230,130 @@ def test_cancel_during_planning_never_creates_an_approval(hub, tmp_path):
     assert results[0]["state"] == "cancelled"
     assert hub.tools.list_approvals()["approvals"] == []
     assert not target.exists()
+
+
+
+def background_result(hub, tid):
+    for _ in range(150):
+        row = api(hub, "/" + tid)
+        if row["state"] in autonomy.TERMINAL:
+            return row
+        time.sleep(.05)
+    pytest.fail("background task did not finish")
+
+
+def test_unattended_real_file_without_approval_clicks(hub, tmp_path):
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    (folder / "source.txt").write_text("sample evidence")
+    planner(hub, action("filesystem.list", {"path": str(folder)}),
+            action("filesystem.read", {"path": "source.txt"}),
+            action("filesystem.create", {"path": "report.md", "content": "sample report"}),
+            action("filesystem.read", {"path": "report.md"}),
+            {"kind": "done", "reason": "Report read and verified."})
+    start = api(hub, "/start", {"goal": "Create report", "mode": "unattended",
+                               "workspace": str(folder), "policy_confirmed": True})
+    assert start["background"]
+    # No step, approve, or status requests while the worker runs.
+    deadline = time.monotonic() + 6
+    while hub.computer_task.task.state not in autonomy.TERMINAL and time.monotonic() < deadline:
+        time.sleep(.05)
+    row = background_result(hub, start["id"])
+    assert row["state"] == "completed", row
+    assert (folder / "report.md").read_text() == "sample report"
+    assert all(h["authorization"] == "policy" and h["ok"] for h in row["history"])
+    approvals = hub.tools.list_approvals()["approvals"]
+    assert len(approvals) == 4 and all(a["state"] == "consumed" for a in approvals)
+
+
+def test_smart_requires_confirmation_and_sensitive_actions(hub, tmp_path):
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    assert request(hub, "/v1/computer-task/start", "POST",
+                   {"goal": "test", "mode": "smart"})[0] == 403
+    planner(hub, action("filesystem.create", {"path": "new.txt", "content": "new"}),
+            action("terminal.exec", {"argv": [sys.executable, "-c", "print(1)"], "cwd": str(folder)}))
+    tid = api(hub, "/start", {"goal": "Create then run command", "mode": "smart",
+                             "workspace": str(folder), "policy_confirmed": True})["id"]
+    assert api(hub, "/" + tid + "/step", {})["state"] == "running"
+    row = wait(hub, tid)
+    assert row["history"][0]["authorization"] == "policy"
+    row = api(hub, "/" + tid + "/step", {})
+    assert row["state"] == "awaiting_approval" and row["proposal"]["tool"] == "terminal.exec"
+    api(hub, "/" + tid + "/cancel", {})
+
+
+@pytest.mark.parametrize("kind", ["escape", "overwrite", "symlink", "hardlink", "terminal", "hidden", "secret"])
+def test_unattended_rejects_outside_or_unsafe_operation(hub, tmp_path, kind):
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("untouched")
+    (folder / "existing.txt").write_text("original")
+    (folder / "link.txt").symlink_to(outside)
+    import os
+    os.link(outside, folder / "hard.txt")
+    plans = {
+        "escape": action("filesystem.create", {"path": str(outside), "content": "bad"}),
+        "overwrite": action("filesystem.create", {"path": "existing.txt", "content": "bad", "overwrite": True}),
+        "symlink": action("filesystem.read", {"path": "link.txt"}),
+        "hardlink": action("filesystem.read", {"path": "hard.txt"}),
+        "terminal": action("terminal.exec", {"argv": ["true"], "cwd": str(folder)}),
+        "hidden": action("filesystem.create", {"path": ".hidden.txt", "content": "bad"}),
+        "secret": action("filesystem.create", {"path": "api_key.txt", "content": "bad"}),
+    }
+    planner(hub, plans[kind], {"kind": "done", "reason": "not really done"})
+    tid = api(hub, "/start", {"goal": "test boundary", "mode": "unattended",
+                             "workspace": str(folder), "policy_confirmed": True})["id"]
+    row = background_result(hub, tid)
+    assert row["state"] == "blocked", row
+    assert outside.read_text() == "untouched" and (folder / "existing.txt").read_text() == "original"
+    assert not (folder / ".hidden.txt").exists() and not (folder / "api_key.txt").exists()
+
+
+def test_unattended_must_verify_created_file(hub, tmp_path):
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    planner(hub, action("filesystem.create", {"path": "report.txt", "content": "report"}),
+            action("filesystem.list", {"path": str(folder)}),
+            {"kind": "done", "reason": "not read back"})
+    tid = api(hub, "/start", {"goal": "test verification", "mode": "unattended",
+                             "workspace": str(folder), "policy_confirmed": True})["id"]
+    assert background_result(hub, tid)["state"] == "blocked"
+
+
+def test_unattended_cancellation_during_planning(hub, tmp_path):
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    entered, release = threading.Event(), threading.Event()
+    def slow(*args):
+        entered.set()
+        release.wait(2)
+        return json.dumps(action("filesystem.create", {"path": "never.txt", "content": "never"}))
+    hub.computer_task.planner = slow
+    tid = api(hub, "/start", {"goal": "create", "mode": "unattended",
+                             "workspace": str(folder), "policy_confirmed": True})["id"]
+    assert entered.wait(2)
+    assert api(hub, "/" + tid + "/cancel", {})["state"] == "cancelled"
+    release.set()
+    time.sleep(.1)
+    assert not (folder / "never.txt").exists()
+    assert hub.tools.list_approvals()["approvals"] == []
+
+
+def test_grant_cannot_be_redirected_by_workspace_replacement(hub, tmp_path):
+    from jarvis_hub.computer_use.task_policy import TaskPolicy
+    from jarvis_hub.computer_use.contracts import ToolContext, ToolError
+    folder = tmp_path / "workspace"
+    folder.mkdir()
+    policy = TaskPolicy.grant("unattended", str(folder), True)
+    op = policy.prepare(hub.tools.engine, action("filesystem.create", {"path": "report.txt", "content": "safe"}))
+    folder.rename(tmp_path / "original")
+    folder.mkdir()
+    ctx = ToolContext("fixture", threading.Event(), lambda *a: None, lambda *a: None, lambda: False)
+    result = hub.tools.engine.execute(op, ctx)
+    assert not result["ok"]
+    assert not (folder / "report.txt").exists()
+    assert not (tmp_path / "original" / "report.txt").exists()
+    with pytest.raises(ToolError):
+        TaskPolicy.grant("unattended", str(tmp_path / "missing"), True)

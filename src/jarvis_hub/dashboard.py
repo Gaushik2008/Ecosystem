@@ -526,9 +526,9 @@ class Handler(BaseHTTPRequestHandler):
                     {"tool": tool, "arguments": arguments, "session_id": match[1]})
             if path == "/v1/computer-task/start":
                 data = self._body()
-                if not isinstance(data, dict) or not {"goal"} <= set(data) <= {"goal", "lease"}:
+                if not isinstance(data, dict) or not {"goal"} <= set(data) <= {"goal", "lease", "mode", "workspace", "policy_confirmed"}:
                     raise SessionError(400, "Provide goal and optional live sharing lease.")
-                return 201, self.server.computer_task.start(data["goal"], data.get("lease"))
+                return 201, self.server.computer_task.start(data["goal"], data.get("lease"), mode=data.get("mode", "manual"), workspace=data.get("workspace"), policy_confirmed=data.get("policy_confirmed", False))
             if match := re.fullmatch(r"/v1/computer-task/(" + ID + ")/(step|approve|cancel)", path):
                 task_id, operation = match.groups()
                 data = self._body()
@@ -1310,5 +1310,6 @@ def command(args: argparse.Namespace):
     except (OSError, ValueError):
         pass
     return 0
+
 
 

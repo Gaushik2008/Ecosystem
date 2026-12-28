@@ -79,7 +79,11 @@ class ToolEngine:
         tool = self.get(prepared.tool)
         started = time.monotonic()
         try:
-            result = tool.execute(prepared, context)
+            if "task_policy" in prepared.scope:
+                from jarvis_hub.computer_use.task_policy import execute_folder
+                result = execute_folder(prepared, context)
+            else:
+                result = tool.execute(prepared, context)
         except ToolError as exc:
             duration = int((time.monotonic() - started) * 1000)
             body = {
@@ -221,3 +225,4 @@ def _probe_atspi() -> bool:
         return desktop.get_child_count() >= 0
     except Exception:
         return False
+
