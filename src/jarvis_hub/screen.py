@@ -262,7 +262,7 @@ def ask(key: str, question: str, *, study: bool = False, cancelled=lambda: False
 
     def watch():  # the client went away: stop the model
         while not stop.wait(0.5):
-            if cancelled():
+            if cancelled() or not enabled():  # the client went away, or access was revoked mid-answer
                 stop.set()
     threading.Thread(target=watch, daemon=True, name="screen-watch").start()
     pieces: list[str] = []
@@ -275,6 +275,8 @@ def ask(key: str, question: str, *, study: bool = False, cancelled=lambda: False
         raise ScreenError(503, str(exc) if isinstance(exc, ValueError) else "The local model is not answering.") from None
     finally:
         stop.set()
+    if not enabled():
+        raise ScreenError(403, "Screen access was switched off, so the answer was dropped.")
     if cancelled():
         raise ScreenError(499, "Cancelled.")
     return {"answer": "".join(pieces).strip(), "via": via, "model": model, "local": True, "ocr_confidence": round(confidence),
