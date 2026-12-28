@@ -712,10 +712,10 @@ class Handler(BaseHTTPRequestHandler):
                                 or type(data.get("prepare", False)) is not bool):
                             raise SessionError(400, "Provide optional select and prepare flags.")
                         started = time.monotonic()
-                        shot = screen.capture(data.get("select", False))
+                        shot = screen.capture(data.get("select", False), cancelled=self._client_gone)
                         out = {"id": shot, "capture_seconds": round(time.monotonic() - started, 2)}
                         if data.get("prepare"):
-                            out["context"] = screen.prepare(shot)  # read now; the model starts on it in the background
+                            out["context"] = screen.prepare(shot, cancelled=self._client_gone)  # read now; the model starts on it in the background
                         return 201, out
                     if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study", "keep"}
                             or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool or type(data.get("keep", False)) is not bool

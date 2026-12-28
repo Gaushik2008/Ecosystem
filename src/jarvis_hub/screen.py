@@ -55,6 +55,7 @@ STUDY = ("The user is practising, and help is allowed. Find the question shown a
          "Confidence: <high, medium or low; low when you cannot verify the answer or the question is unclear>")
 
 _lock = threading.Lock()
+_generation = 0  # invalidates work that was reading a capture when it was cleared/replaced
 _captures: dict[str, tuple[float, bytes]] = {}
 _contexts: dict[str, dict] = {}  # what was read from an approved capture, for follow-up questions; RAM only
 _partial: dict[str, str] = {}  # the answer so far, by capture id, while it is being written
@@ -88,11 +89,21 @@ def set_enabled(on: bool) -> dict:
     return status()
 
 
+def _clear_locked():
+    global _generation
+    _generation += 1
+    for ctx in _contexts.values():
+        if ctx.get("warm_stop") is not None:
+            ctx["warm_stop"].set()
+    _captures.clear()
+    _contexts.clear()
+    _partial.clear()
+
+
 def forget() -> None:
     """Drop every capture and everything read from one."""
     with _lock:
-        _captures.clear()
-        _contexts.clear()
+        _clear_locked()
 
 
 def partial(key: str) -> dict:
@@ -174,30 +185,37 @@ def _portal(select: bool) -> bytes:
             pass
 
 
-def capture(select: bool = False) -> str:
+def capture(select: bool = False, *, cancelled=lambda: False) -> str:
     if not enabled():
         raise ScreenError(403, "Screen access is off. Turn it on in Settings, under Screen Awareness.")
+    with _lock:
+        _clear_locked()  # new request invalidates old in-flight work, including OCR and warm-up
+        generation = _generation
     png = _portal(select)
     key = secrets.token_hex(16)
     now = time.monotonic()
     with _lock:
-        for old in [k for k, (at, _) in _captures.items() if now - at > KEEP_SECONDS]:
-            del _captures[old]
-        _captures.clear()
-        _contexts.clear()  # a new capture replaces the old one and its conversation
+        if cancelled() or not enabled() or generation != _generation:
+            raise ScreenError(499, "Capture cancelled or screen access cleared.")
         _captures[key] = (now, png)
     return key
 
 
-def prepare(key: str, *, reply=None) -> dict:
+def prepare(key: str, *, reply=None, cancelled=lambda: False) -> dict:
     """Read the capture now (OCR, once) and start warming the model with it in the background.
     Returns at once with what was read, so the caller can accept questions straight away."""
     started = time.monotonic()
     ctx = _context(key)
     info = {"via": ctx["via"], "chars": len(ctx["text"]), "ocr_confidence": round(ctx["confidence"]),
             "captured_at": ctx["captured_at"], "ocr_seconds": round(time.monotonic() - started, 2)}
+    if cancelled():
+        with _lock:
+            if _contexts.get(key) is ctx:
+                _clear_locked()
+        raise ScreenError(499, "Capture cancelled.")
     if ctx.get("warm") is None:
         ctx["warm"] = threading.Event()
+        ctx["warm_stop"] = threading.Event()
         threading.Thread(target=_warm, args=(key, ctx, reply or dashboard_chat.stream_reply), daemon=True, name="screen-warm").start()
     return info
 
@@ -215,9 +233,9 @@ def _first_messages(ctx: dict) -> list[dict]:
 
 def _warm(key: str, ctx: dict, reply) -> None:
     pieces: list[str] = []
-    stop = threading.Event()
+    stop = ctx["warm_stop"]
     try:
-        with inference.slot("chat", "screen", cancelled=lambda: key not in _contexts or not enabled(), timeout=dashboard_chat.CHAT_SECONDS):
+        with inference.slot("chat", "screen", cancelled=lambda: stop.is_set() or key not in _contexts or not enabled(), timeout=dashboard_chat.CHAT_SECONDS):
             reply([*_first_messages(ctx), {"role": "user", "content": WARM_QUESTION}], pieces.append, stop, 16)
         ctx["gist"] = "".join(pieces)
     except Exception:
@@ -302,6 +320,7 @@ def _context(key: str) -> dict:
     no readable text and the model must look at it)."""
     now = time.monotonic()
     with _lock:
+        generation = _generation
         ctx = _contexts.get(key)
         if ctx and now - ctx["used"] > CONTEXT_SECONDS:
             del _contexts[key]
@@ -311,12 +330,14 @@ def _context(key: str) -> dict:
         return ctx
     png = _take(key)
     text, confidence = read_text(png)
-    ctx = {"used": now, "captured_at": time.strftime("%H:%M"), "confidence": confidence, "turns": []}
+    ctx = {"generation": generation, "used": now, "captured_at": time.strftime("%H:%M"), "confidence": confidence, "turns": []}
     if readable(text, confidence):
         ctx.update(via="text", text=text[:MAX_TEXT], image=None)
     else:
         ctx.update(via="image", text="", image=_image(png))
     with _lock:
+        if generation != _generation or not enabled():
+            raise ScreenError(499, "Screen access was cleared or a new capture replaced this one.")
         _contexts.clear()
         _contexts[key] = ctx
     return ctx
@@ -335,9 +356,13 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     via, confidence = ctx["via"], ctx["confidence"]
     if ctx.get("warm") is not None and not ctx["warm"].is_set():
         # The content is being read into the model right now: wait for that instead of reading it twice.
+        warm_deadline = time.monotonic() + dashboard_chat.CHAT_SECONDS
         while not ctx["warm"].wait(0.3):
-            if cancelled() or not enabled():
+            if cancelled() or not enabled() or ctx["generation"] != _generation:
                 raise ScreenError(499, "Cancelled.")
+            if time.monotonic() >= warm_deadline:
+                ctx["warm_stop"].set()
+                raise ScreenError(503, "The local model did not finish preparing the screen. Try asking again or choose a smaller region.")
     waited = time.monotonic() - started
     messages = _first_messages(ctx)
     for asked, answered in ctx["turns"][-MAX_TURNS:]:
@@ -348,17 +373,20 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
 
     def watch():  # the client went away: stop the model
         while not stop.wait(0.5):
-            if cancelled() or not enabled():  # the client went away, or access was revoked mid-answer
+            if cancelled() or not enabled() or ctx["generation"] != _generation:  # client left, or capture cleared/replaced
                 stop.set()
     threading.Thread(target=watch, daemon=True, name="screen-watch").start()
     pieces: list[str] = []
     first_at: list[float] = []
 
     def emit(piece):
-        if not first_at:
-            first_at.append(time.monotonic())
-        pieces.append(piece)
-        _partial[key] = "".join(pieces)
+        with _lock:
+            if stop.is_set() or ctx["generation"] != _generation:
+                return
+            if not first_at:
+                first_at.append(time.monotonic())
+            pieces.append(piece)
+            _partial[key] = "".join(pieces)
     _partial[key] = ""
     try:
         with inference.slot("chat", "screen", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS):
@@ -375,10 +403,12 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
                 _contexts.pop(key, None)
     if not enabled():
         raise ScreenError(403, "Screen access was switched off, so the answer was dropped.")
-    if cancelled():
-        raise ScreenError(499, "Cancelled.")
+    if cancelled() or ctx["generation"] != _generation:
+        raise ScreenError(499, "Cancelled or screen context cleared.")
     raw = "".join(pieces)
     answer = raw.strip()
+    if not answer:
+        raise ScreenError(503, "The local model returned no screen answer. Try again or choose a smaller region.")
     if keep:
         ctx["turns"].append((messages[-1]["content"], raw))  # word for word, so the next question continues the same conversation
         ctx["used"] = time.monotonic()
