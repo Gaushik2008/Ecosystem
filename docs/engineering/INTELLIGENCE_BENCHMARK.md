@@ -25,6 +25,7 @@ runs need the owner's approval.
 | Model | Configuration | Accuracy (95% interval) | Median | P95 | Right within 5 s | Errors |
 |---|---|---|---|---|---|---|
 | `qwen3.5:4b`, Ollama, this laptop | letter only | 65/100 (55%-74%) | 2.95 s | 5.09 s | 62% | 3 |
+| `qwen3.5:4b`, Ollama, this laptop | three sentences of reasoning first, **first 67 questions only** | 60/67 (80%-95%) | 11.38 s | 24.12 s | 0% | 1 |
 
 Measured while other work was using the laptop, so the times are upper bounds for this machine.
 The three errors were requests that did not complete; they count as wrong.
@@ -34,9 +35,11 @@ software engineering 4; AI/ML, chemistry, DBMS, OS, physics, probability, securi
 mathematics 1; computer architecture 0; quantitative aptitude 0.
 
 By type: concept 32/35, numerical 15/43, code output 6/10. Asked for a bare letter, the model
-cannot work a calculation out, which is where it fails. A second configuration that lets it reason
-in three sentences first is in `run.py` (`--config reason`); its result is added to
-`results/` when the run completes.
+cannot work a calculation out, which is where it fails. Allowed three sentences of reasoning first
+(`--config reason`), numerical questions went to 23/25 and computer architecture from 0/5 to 5/5,
+at about four times the response time. That run was stopped at 67 of 100 questions when the laptop
+ran out of memory; it covers 14 of the 20 subjects, so the two rows are not directly comparable.
+Run the same command again to resume it.
 
 ## Against the targets
 

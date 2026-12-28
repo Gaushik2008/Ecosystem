@@ -2,23 +2,23 @@
  "leaderboard": [
   {
    "model": "ollama:qwen3.5:4b [reason]",
-   "questions": 1,
-   "accuracy": 1.0,
-   "ci95_low": 0.207,
-   "ci95_high": 1.0,
-   "first_token_p50_s": 2.33,
-   "p50_s": 9.21,
-   "p90_s": 9.21,
-   "p95_s": 9.21,
-   "p99_s": 9.21,
+   "questions": 67,
+   "accuracy": 0.896,
+   "ci95_low": 0.8,
+   "ci95_high": 0.948,
+   "first_token_p50_s": 2.65,
+   "p50_s": 11.38,
+   "p90_s": 19.16,
+   "p95_s": 24.12,
+   "p99_s": 152.79,
    "correct_within_5s": 0.0,
-   "correct_within_10s": 1.0,
-   "correct_within_20s": 1.0,
-   "correct_within_30s": 1.0,
-   "errors": 0,
+   "correct_within_10s": 0.328,
+   "correct_within_20s": 0.806,
+   "correct_within_30s": 0.866,
+   "errors": 1,
    "no_letter": 0,
-   "prompt_tokens": 70,
-   "completion_tokens": 52
+   "prompt_tokens": 5949,
+   "completion_tokens": 5205
   },
   {
    "model": "ollama:qwen3.5:4b [fast]",
@@ -86,13 +86,34 @@
   },
   "ollama:qwen3.5:4b [reason]": {
    "subject": {
-    "java": "1/1"
+    "ai_ml": "5/5",
+    "arch": "5/5",
+    "c_cpp": "4/5",
+    "dbms": "4/5",
+    "dsa": "5/5",
+    "java": "4/5",
+    "math": "5/5",
+    "networks": "5/5",
+    "os": "3/5",
+    "prob": "2/2",
+    "python": "4/5",
+    "se": "5/5",
+    "security": "5/5",
+    "web": "4/5"
    },
    "difficulty": {
-    "easy": "1/1"
+    "easy": "21/21",
+    "expert": "5/6",
+    "hard": "10/13",
+    "medium": "24/27"
    },
    "type": {
-    "concept": "1/1"
+    "algorithm-selection": "1/1",
+    "code-output": "7/10",
+    "complexity": "2/2",
+    "concept": "26/28",
+    "error-identification": "1/1",
+    "numerical": "23/25"
    }
   }
  }
