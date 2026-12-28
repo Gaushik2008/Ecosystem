@@ -950,3 +950,43 @@ def test_adaptive_ocr_keeps_native_result_on_recovery_timeout(monkeypatch):
 
     monkeypatch.setattr(screen, "_ocr_pass", recognize)
     assert screen.read_text(_shot("Synthetic screen")) == ("Readable document with several useful lines", 85)
+
+
+def test_capture_deferred_ocr_is_ready_to_ask_immediately(hub, fake_ollama, monkeypatch):
+    import threading
+    from jarvis_hub import screen
+    began, release = threading.Event(), threading.Event()
+    reads = []
+    monkeypatch.setattr(screen, "_portal", lambda select: b"png")
+
+    def read(png):
+        reads.append(png)
+        began.set()
+        assert release.wait(5)
+        return "A readable document about networking and algorithms.", 98
+
+    monkeypatch.setattr(screen, "read_text", read)
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    try:
+        code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"defer": True})
+        assert code == 201 and shot["context"]["pending"] is True
+        assert began.wait(2) and not release.is_set()
+        assert not fake_ollama[0]
+        release.set()
+        code, out, _ = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "Explain this", "keep": True})
+        assert code == 200 and out["via"] == "text"
+        assert reads == [b"png"] and len(fake_ollama[0]) == 1
+    finally:
+        release.set()
+        screen.forget()
+
+
+def test_long_readable_screen_does_not_force_vision():
+    from jarvis_hub import screen
+    text = "Readable text about software development and local computer networks. " * 20
+    assert screen.visual_reason("What can you see?", text) is None
+    assert screen.visual_reason("Summarize the page", text, truncated=True) is None
+    assert screen.visual_reason("Explain this chart", text) is not None
+    assert screen.visual_reason("What can you see?", "Photo viewer open") is not None
+    prompt = screen._first_messages({"text": text, "truncated": True})[0]["content"]
+    assert "Only part of the text fit" in prompt

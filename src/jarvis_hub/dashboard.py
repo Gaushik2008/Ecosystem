@@ -760,14 +760,16 @@ class Handler(BaseHTTPRequestHandler):
                             raise SessionError(400, "Provide enabled as true or false.")
                         return 200, screen.set_enabled(data["enabled"])
                     if path == "/v1/screen/capture":
-                        if (not isinstance(data, dict) or set(data) - {"select", "prepare"} or type(data.get("select", False)) is not bool
-                                or type(data.get("prepare", False)) is not bool):
-                            raise SessionError(400, "Provide optional select and prepare flags.")
+                        if (not isinstance(data, dict) or set(data) - {"select", "prepare", "defer"} or type(data.get("select", False)) is not bool
+                                or type(data.get("prepare", False)) is not bool or type(data.get("defer", False)) is not bool):
+                            raise SessionError(400, "Provide optional select, prepare and defer flags.")
                         started = time.monotonic()
                         shot = screen.capture(data.get("select", False), cancelled=self._client_gone)
                         out = {"id": shot, "capture_seconds": round(time.monotonic() - started, 2)}
-                        if data.get("prepare"):
-                            out["context"] = screen.prepare(shot, cancelled=self._client_gone)  # read now; the model starts on it in the background
+                        if data.get("defer"):
+                            out["context"] = screen.prepare_background(shot)
+                        elif data.get("prepare"):
+                            out["context"] = screen.prepare(shot, cancelled=self._client_gone)
                         return 201, out
                     if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study", "keep"}
                             or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool or type(data.get("keep", False)) is not bool

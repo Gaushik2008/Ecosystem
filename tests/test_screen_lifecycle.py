@@ -51,3 +51,39 @@ class ScreenLifecycle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_deferred_ocr_cannot_restore_revoked_context():
+    import threading
+    began, release, finished = threading.Event(), threading.Event(), threading.Event()
+    original = screen._read_context
+    def wrapped(key):
+        try:
+            return original(key)
+        finally:
+            finished.set()
+    screen.forget()
+    try:
+        with patch.object(screen, "enabled", return_value=True), patch.object(screen, "_portal", return_value=b"image"):
+            key = screen.capture()
+
+            def read(_png):
+                began.set()
+                assert release.wait(5)
+                return "There is sufficient readable text for this test", 99
+
+            with patch.object(screen, "read_text", side_effect=read), patch.object(screen, "_read_context", side_effect=wrapped):
+                assert screen.prepare_background(key)["pending"]
+                assert began.wait(2)
+                event = screen._preparing[key]
+                screen.forget()
+                release.set()
+                assert event.wait(2) and finished.wait(2)
+                with patch.object(screen, "enabled", return_value=False):
+                    with unittest.TestCase().assertRaises(screen.ScreenError):
+                        screen.ask(key, "What is on screen?")
+                assert key not in screen._contexts
+    finally:
+        release.set()
+        screen.forget()
