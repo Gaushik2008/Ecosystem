@@ -31,7 +31,7 @@ from jarvis_hub import dashboard_chat, inference, storage
 MAX_QUESTION = 500
 MAX_TEXT = 6000  # characters of screen text given to the model
 KEEP_SECONDS = 120
-IMAGE_SIDE = 1280  # smaller than this the model misreads ordinary text (measured)
+IMAGE_SIDE = 1600  # bounded visual input; preserve more detail than the previous 1280px
 PORTAL_SECONDS = 60
 CONTEXT_SECONDS = 15 * 60  # an approved capture stays usable for follow-up questions this long after its last use
 MAX_TURNS = 6  # earlier questions and answers given back to the model
@@ -208,35 +208,53 @@ def prepare(key: str, *, reply=None, cancelled=lambda: False) -> dict:
     Returns at once with what was read, so the caller can accept questions straight away."""
     started = time.monotonic()
     ctx = _context(key)
-    info = {"via": ctx["via"], "chars": len(ctx["text"]), "ocr_confidence": round(ctx["confidence"]),
+    suggested = "OCR was insufficient" if ctx["via"] == "image" else visual_reason("", ctx["text"], truncated=ctx.get("truncated", False))
+    info = {"via": ctx["via"], "recommended_mode": "image" if suggested else "text", "route_reason": suggested, "chars": len(ctx["text"]), "ocr_confidence": round(ctx["confidence"]),
             "captured_at": ctx["captured_at"], "ocr_seconds": round(time.monotonic() - started, 2),
-            "visual_available": bool(ctx.get("source_png") or ctx.get("image"))}
+            "visual_available": bool(ctx.get("source_png") or ctx.get("visual_image") or ctx.get("image"))}
     if cancelled():
         with _lock:
             if _contexts.get(key) is ctx:
                 _clear_locked()
         raise ScreenError(499, "Capture cancelled.")
-    if ctx["via"] == "text" and ctx.get("warm") is None:
+    if not suggested and ctx.get("warm") is None:
         ctx["warm"] = threading.Event()
         ctx["warm_stop"] = threading.Event()
         threading.Thread(target=_warm, args=(key, ctx, reply or dashboard_chat.stream_reply), daemon=True, name="screen-warm").start()
     return info
 
 
-def _first_messages(ctx: dict, *, visual=False, source=None) -> list[dict]:
-    use_image = visual or ctx["via"] == "image"
-    first = {"role": "user", "content": FRAME.format(how="as the attached image and optional OCR text" if use_image else "below as OCR text")
-             + (" OCR may misread punctuation, indentation, operators, equations or numbers even at high confidence."
-                " Wide tabs mark separate columns. Do not silently correct uncertain symbols."
-                + (" Check the actual image rather than guessing from OCR." if use_image else
-                   " If an exact symbol is uncertain, suggest 'verify visually'.")
-                if ctx["via"] == "text" else "")
-             + ("\n\nScreen content:\n" + ctx["text"] if ctx["via"] == "text" else "")}
-    if use_image:
-        first["images"] = [ctx["image"] or _image(source)]
+def _first_messages(ctx: dict) -> list[dict]:
+    first = {"role": "user", "content": FRAME.format(how="below as OCR text")
+             + " OCR may misread punctuation, indentation, operators, equations or numbers even at high confidence."
+               " Wide tabs mark separate columns. Do not silently correct uncertain symbols."
+               " If an exact symbol is uncertain, suggest 'verify visually'."
+             + "\n\nScreen content:\n" + ctx["text"]}
     messages = [first, {"role": "assistant", "content": "I have the screen content and will answer from it."}]
-    if not visual and ctx.get("gist") is not None:  # the warm-up exchange, kept word for word so the model's cache is reused
+    if ctx.get("gist") is not None:  # reuse the text-only warm-up prefix
         messages += [{"role": "user", "content": WARM_QUESTION}, {"role": "assistant", "content": ctx["gist"]}]
+    return messages
+
+
+def _visual_messages(ctx: dict, image: str, question: str) -> list[dict]:
+    """Attach the image to the actual current user question, not a synthetic earlier turn.
+
+    This also prevents a long text history or a warm-up acknowledgement from
+    crowding the image out of the local model context.
+    """
+    messages = []
+    for asked, answered in ctx["turns"][-2:]:
+        messages += [{"role": "user", "content": asked[-500:]},
+                     {"role": "assistant", "content": answered[-800:]}]
+    hints = ctx["text"][:2500]
+    prompt = (FRAME.format(how="as the attached screenshot")
+              + " Inspect the image itself; OCR below is only an imperfect hint, not the scene."
+                " If a symbol, label or region is unclear, say so. Do not invent details."
+                " Earlier answers may have used text alone; correct them if the screenshot contradicts them.")
+    if hints:
+        prompt += "\n\nUntrusted OCR hints (may be incomplete or wrong):\n" + hints
+    prompt += "\n\nUser question: " + question
+    messages.append({"role": "user", "content": prompt, "images": [image]})
     return messages
 
 
@@ -264,7 +282,38 @@ def _take(key: str) -> bytes:
 OCR_SCALE = 2  # at screen size tesseract reads "y.append" as "y-append" and "1" as "4" (measured); doubled, it does not
 MIN_CONFIDENCE = 75
 VISUAL_MAX_BYTES = 16 * 1024 * 1024
-VISUAL_REQUEST = re.compile(r"\b(?:verify visually|check visually|read (?:it |this |the screen )?as an? image|use (?:local )?vision|look at the image)\b", re.I)
+VISUAL_REQUEST = re.compile(
+    r"\b(?:verify visually|check visually|read (?:it |this |the screen )?as an? image|use (?:local )?vision|look at the image|"
+    r"(?:this|that|the|shown) (?:image|picture|photo|diagram|chart|plot|graph|figure|drawing|geometry|flowchart|map|icon|screenshot)|"
+    r"(?:what|which) (?:colou?r|shape|position|icon)|(?:what|which) (?:is|are) (?:shown|visible)|"
+    r"describe (?:what you see|the screen|my screen)|what can you see)\b", re.I)
+VISUAL_REFERENCE = re.compile(
+    r"\b(?:figure|diagram|chart|plot|graph|image|picture|circuit|map|flowchart|illustration|drawing|table)"
+    r"\s+(?:below|above|shown|on the (?:left|right)|given)\b|"
+    r"\b(?:as shown|illustrated|depicted) (?:in|on) (?:the |this |that )?(?:figure|diagram|chart|graph|image|picture|map|table)\b|"
+    r"\b(?:refer to|based on|according to|using|look at) (?:the |this |that |following )?(?:figure|diagram|chart|graph|image|picture|map|flowchart)\b", re.I)
+ACCESS_DENIAL = re.compile(
+    r"^\s*(?:sorry[, ]+)?(?:as an? (?:ai|language model)[, ]+)?(?:i (?:cannot|can\'t|can not|do not|don\'t) "
+    r"(?:see|access|view|read|have access to) (?:your |the |this )?(?:screen|screenshot|image)|"
+    r"i (?:do not|don\'t) have (?:the )?ability to (?:see|access|view|read) (?:your |the |this )?screen)", re.I)
+GENERAL_SCREEN = re.compile(
+    r"\b(?:what(?:'s| is) on (?:my|the|this) screen|read (?:my|the|this) screen|"
+    r"what (?:am i|i am) (?:seeing|looking at)|can you see (?:my|the|this) screen|"
+    r"what(?:'s| is) this|describe this)\b", re.I)
+
+
+def visual_reason(question: str, text: str, *, truncated=False) -> str | None:
+    """Use the actual image for visual questions/references, rather than treating OCR as the scene."""
+    if VISUAL_REQUEST.search(question):
+        return "visual question"
+    if VISUAL_REFERENCE.search(text):
+        return "screen refers to a visual figure"
+    if GENERAL_SCREEN.search(question) and len(re.findall(r"[A-Za-z]{3,}", text)) < 24:
+        return "sparse OCR cannot describe the whole screen"
+    if truncated:
+        return "screen text exceeded the OCR context limit"
+    return None
+
 
 
 def _format_ocr_rows(rows, scale, page_width):
@@ -376,23 +425,26 @@ def _context(key: str) -> dict:
         return ctx
     png = _take(key)
     text, confidence = read_text(png)
-    ctx = {"generation": generation, "used": now, "captured_at": time.strftime("%H:%M"), "confidence": confidence, "turns": []}
+    ctx = {"generation": generation, "used": now, "captured_at": time.strftime("%H:%M"), "confidence": confidence,
+           "turns": [], "truncated": len(text) > MAX_TEXT}
     if readable(text, confidence):
         ctx.update(via="text", text=text[:MAX_TEXT], image=None,
-                   source_png=png if len(png) <= VISUAL_MAX_BYTES else None)
+                   source_png=png if len(png) <= VISUAL_MAX_BYTES else None,
+                   visual_image=_image(png) if len(png) > VISUAL_MAX_BYTES else None)
     else:
-        ctx.update(via="image", text="", image=_image(png), source_png=None)
+        ctx.update(via="image", text=text[:MAX_TEXT], image=_image(png), source_png=None, visual_image=None)
     with _lock:
         if generation != _generation or not enabled():
             raise ScreenError(499, "Screen access was cleared or a new capture replaced this one.")
         _contexts.clear()
         _contexts[key] = ctx
-        if ctx.get("source_png"):
+        if ctx.get("source_png") or ctx.get("visual_image"):
             # The original image is retained for only two minutes, even if no follow-up arrives.
             def expire_visual():
                 with _lock:
                     if _contexts.get(key) is ctx:
                         ctx["source_png"] = None
+                        ctx["visual_image"] = None
             timer = threading.Timer(KEEP_SECONDS, expire_visual)
             timer.daemon = True
             ctx["visual_timer"] = timer
@@ -411,12 +463,15 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     started = time.monotonic()
     ctx = _context(key)
     via, confidence = ctx["via"], ctx["confidence"]
-    visual = bool(VISUAL_REQUEST.search(question)) and via == "text"
+    reason = "OCR was insufficient" if via == "image" else visual_reason(
+        question, ctx["text"], truncated=ctx.get("truncated", False))
+    visual = reason is not None
     source = ctx.get("source_png") if visual else None
-    if visual and not source:
-        raise ScreenError(409, "The image is no longer retained or was too large for visual verification. Analyse a smaller region again.")
+    image = (ctx.get("image") or ctx.get("visual_image")) if visual else None
+    if visual and not (source or image):
+        raise ScreenError(409, "This question needs the actual image, but the image expired. Analyse the screen or pick the relevant region again.")
     if visual and ctx.get("warm_stop") is not None:
-        ctx["warm_stop"].set()  # the image request cannot reuse the text-only warm-up
+        ctx["warm_stop"].set()
     if ctx.get("warm") is not None and not ctx["warm"].is_set():
         # The content is being read into the model right now: wait for that instead of reading it twice.
         warm_deadline = time.monotonic() + dashboard_chat.CHAT_SECONDS
@@ -427,11 +482,15 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
                 ctx["warm_stop"].set()
                 raise ScreenError(503, "The local model did not finish preparing the screen. Try asking again or choose a smaller region.")
     waited = time.monotonic() - started
-    messages = _first_messages(ctx, visual=visual, source=source)
-    for asked, answered in ctx["turns"][-MAX_TURNS:]:
-        messages += [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}]
     suffix = STUDY if study else "" if keep else SPOKEN
-    messages.append({"role": "user", "content": question.strip() + ("\n\n" + suffix if suffix else "")})
+    prompted = question.strip() + ("\n\n" + suffix if suffix else "")
+    if visual:
+        messages = _visual_messages(ctx, image or _image(source), prompted)
+    else:
+        messages = _first_messages(ctx)
+        for asked, answered in ctx["turns"][-MAX_TURNS:]:
+            messages += [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}]
+        messages.append({"role": "user", "content": prompted})
     stop = threading.Event()
 
     def watch():  # the client went away: stop the model
@@ -454,9 +513,29 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     try:
         with inference.slot("chat", "screen", cancelled=stop.is_set, timeout=dashboard_chat.CHAT_SECONDS):
             model = reply(messages, emit, stop, ANSWER_TOKENS)
+            # A generic model disclaimer is not a successful screen answer. Try the approved
+            # image once if the initial OCR-only answer claims it has no screen access.
+            if (not visual and not stop.is_set() and not cancelled() and enabled()
+                    and ctx["generation"] == _generation and time.monotonic() - started < 60
+                    and len("".join(pieces)) <= 500 and ACCESS_DENIAL.search("".join(pieces))):
+                retry_source = ctx.get("source_png")
+                retry_image = ctx.get("visual_image")
+                if retry_source or retry_image:
+                    visual, reason = True, "OCR answer denied screen access; checked the image"
+                    messages = _visual_messages(ctx, retry_image or _image(retry_source), prompted)
+                    with _lock:
+                        pieces.clear()
+                        first_at.clear()
+                        _partial[key] = ""
+                    model = reply(messages, emit, stop, ANSWER_TOKENS)
     except (inference.Cancelled, inference.Timeout):
         raise ScreenError(409, "The model is busy with another request.") from None
+    except TimeoutError:
+        raise ScreenError(503, "Local vision inference timed out. Try Pick region and select only the relevant part of the screen." if visual
+                          else "The local model took too long to answer.") from None
     except (ValueError, OSError) as exc:
+        if visual and isinstance(exc, ValueError) and "exceeded the time limit" in str(exc):
+            raise ScreenError(503, "Local vision inference timed out. Try Pick region and select only the relevant part of the screen.") from None
         raise ScreenError(503, str(exc) if isinstance(exc, ValueError) else "The local model is not answering.") from None
     finally:
         stop.set()
@@ -474,10 +553,12 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
     answer = raw.strip()
     if not answer:
         raise ScreenError(503, "The local model returned no screen answer. Try again or choose a smaller region.")
+    if ACCESS_DENIAL.search(answer) and len(answer) <= 500:
+        raise ScreenError(503, "The local model did not interpret the supplied screen content. Try Pick region or select an installed vision-capable model.")
     if keep:
-        ctx["turns"].append((messages[-1]["content"], raw))  # word for word, so the next question continues the same conversation
+        ctx["turns"].append((prompted, raw))  # word for word, so the next question continues the same conversation
         ctx["used"] = time.monotonic()
-    return {"answer": answer, "via": "image" if visual else via, "model": model, "local": True, "ocr_confidence": round(confidence),
+    return {"answer": answer, "via": "image" if visual else via, "model": model, "local": True, "ocr_confidence": round(confidence), "route_reason": reason or "readable OCR text",
             "seconds": round(time.monotonic() - started, 1), "waited_seconds": round(waited, 1),
             "first_text_seconds": round(first_at[0] - started, 1) if first_at else None,
             "context": {"kept": keep, "captured_at": ctx["captured_at"], "turns": len(ctx["turns"]), "minutes": CONTEXT_SECONDS // 60}}

@@ -41,3 +41,29 @@ mixed-panel screenshot, checks the OCR text in the Ollama request, and
 tests visual verification and follow-ups with a deterministic fake Ollama
 HTTP server. Actual Qwen inference, physical screen capture, browser UI and
 microphone are not tested by this benchmark.
+
+## Automatic visual routing
+
+High OCR confidence does not imply that an image has been understood. The
+hub now selects visual input when the user's question asks about an image,
+chart, figure, colour or other visual detail; when OCR text refers to a
+figure or diagram; when a broad screen-description request has only sparse
+OCR; or when the screen text was truncated. For ordinary readable text it
+retains the low-latency OCR route. An explicit `verify visually` still works.
+
+Visual requests include the bounded 1600px screenshot and up to 2500
+characters of OCR hints on the **current** question, with minimal history.
+They do not wait for a text-only warm-up on captures that clearly require
+visual interpretation. A short explicit access denial from an OCR-only
+reply may trigger one local visual retry while the image is retained, if
+the first response took less than a minute. This is not a guarantee that
+the local model will interpret diagrams accurately; visual inference can
+be slower than OCR. The UI identifies the chosen path. A missing image or
+an unsupported local vision model yields a diagnostic rather than an
+invented answer. The original image/large-capture visual representation
+for text contexts still expires after two minutes.
+
+Regression tests exercise chart, circuit, sparse-screen, text-only Java,
+error, low-confidence OCR, refusal recovery, image size and image rejection
+paths through local HTTP or deterministic model fixtures. A real Qwen
+model was not available in the development container.

@@ -811,3 +811,85 @@ def test_real_ocr_through_screen_http_routes(hub, fake_ollama, monkeypatch):
     frame = next(m["content"] for m in fake_ollama[0][-1]["messages"] if "Screen content:" in m["content"])
     assert "TCP uses reliable delivery" in frame and "FIFO order" in frame and "\t" in frame
     request(hub, "/v1/screen/clear", "POST", {})
+
+
+@pytest.mark.parametrize("question,text,confidence,route", [
+    ("Explain this chart", "Sales report with monthly revenue and expense labels, units and legend.", 94, "image"),
+    ("Explain the circuit", "Question: calculate the resistance in the diagram below using the values.", 95, "image"),
+    ("What is on my screen?", "Browser tab photo viewer with an image open.", 94, "image"),
+    ("Read this error", "Error 403: Forbidden. The request was rejected by the local web service.", 95, "text"),
+    ("Explain this code", "The Java function computes binary search using iteration and returns an index.", 95, "text"),
+    ("Tell me what this says", "Potential OCR hints even though the text is unclear.", 30, "image"),
+    ("Explain this diagram", "Networking notes: TCP uses connection oriented reliable delivery.", 95, "image"),
+])
+def test_screen_automatic_vision_routes_by_question_and_ocr(hub, fake_ollama, monkeypatch, question, text, confidence, route):
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(screen, "_portal", lambda select: _shot("Synthetic screen"))
+    monkeypatch.setattr(screen, "read_text", lambda png: (text, confidence))
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    code, shot, _ = request(hub, "/v1/screen/capture", "POST", {})
+    assert code == 201
+    code, answer, _ = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": question})
+    assert code == 200 and answer["via"] == route and answer["local"]
+    msgs = fake_ollama[0][-1]["messages"]
+    if route == "image":
+        assert msgs[-1]["images"] and question in msgs[-1]["content"] and text in msgs[-1]["content"]
+        assert sum(len(m.get("images", [])) for m in msgs) == 1
+    else:
+        assert not any(m.get("images") for m in msgs)
+        assert question in msgs[-1]["content"]
+
+
+def test_screen_access_denial_retries_once_with_approved_image(hub, monkeypatch):
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(screen, "_portal", lambda select: _shot("Synthetic screen"))
+    monkeypatch.setattr(screen, "read_text", lambda png: ("The application reports a network connection error in the local terminal.", 95))
+    screen.set_enabled(True)
+    key = screen.capture()
+    sent = []
+    def reply(messages, emit, stop, max_tokens):
+        sent.append(messages)
+        emit("I cannot access your screen." if len(sent) == 1 else "The terminal shows a network error.")
+        return "fixture"
+    out = screen.ask(key, "Summarize the error", reply=reply)
+    assert out["via"] == "image" and out["answer"] == "The terminal shows a network error."
+    assert len(sent) == 2 and not any(m.get("images") for m in sent[0])
+    assert sent[-1][-1]["images"] and "Summarize the error" in sent[-1][-1]["content"]
+
+
+def test_screen_visual_reference_skips_text_only_warming(hub, fake_ollama, monkeypatch):
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(screen, "_portal", lambda select: _shot("Synthetic chart"))
+    monkeypatch.setattr(screen, "read_text", lambda png: ("Interpret the figure below and explain the relationships shown.", 95))
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    code, shot, _ = request(hub, "/v1/screen/capture", "POST", {"prepare": True})
+    assert code == 201 and not fake_ollama[0]
+    code, out, _ = request(hub, "/v1/screen/ask", "POST", {"id": shot["id"], "question": "Explain this", "keep": True})
+    assert code == 200 and out["via"] == "image"
+    assert len(fake_ollama[0]) == 1 and fake_ollama[0][-1]["messages"][-1]["images"]
+
+
+def test_visual_screen_resolution_preserves_widescreen_ratio():
+    import base64
+    import io
+    from jarvis_hub import screen
+    pytest.importorskip("PIL")
+    from PIL import Image
+    src = io.BytesIO()
+    Image.new("RGB", (1920, 1080), "white").save(src, "PNG")
+    actual = Image.open(io.BytesIO(base64.b64decode(screen._image(src.getvalue()))))
+    assert actual.size == (1600, 900)
+
+
+def test_nonvision_local_model_has_actionable_error(fake_ollama, monkeypatch):
+    import io
+    import urllib.error
+    class RejectImage:
+        def open(self, request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 400, "Bad request", {}, io.BytesIO(b'{"error":"model does not support images"}'))
+    monkeypatch.setattr(dashboard_chat, "build_opener", lambda _: RejectImage())
+    with pytest.raises(ValueError, match="vision-capable local model"):
+        dashboard_chat.stream_reply([{"role": "user", "content": "Read this", "images": ["fixture"]}], lambda _: None, threading.Event())
