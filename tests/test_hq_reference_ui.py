@@ -10,6 +10,10 @@ from test_dashboard import hub, request  # noqa: F401
 def test_reference_dashboard_ui(hub):
     from playwright.sync_api import expect, sync_playwright
 
+    for content in ("Evaluation memory for test cases", "I prefer local AI"):
+        assert request(hub, "/v1/memory", "POST", {
+            "content": content, "category": "fact", "scope": "global", "project": None
+        })[0] == 201
     errors = []
     with sync_playwright() as browser_api:
         browser = browser_api.chromium.launch(
@@ -53,6 +57,9 @@ def test_reference_dashboard_ui(hub):
                 assert page.locator("#f").evaluate("(e) => e.getBoundingClientRect().bottom <= innerHeight + 1")
                 if name == "Graph":
                     expect(page.locator(".gx-tools")).to_be_visible()
+                    page.wait_for_function("G.real.memories.some(m => m.content === 'I prefer local AI')")
+                    assert page.evaluate("workGraph().nodes.some(n => n.label === 'I prefer local AI')")
+                    assert not page.evaluate("workGraph().nodes.some(n => n.label.startsWith('Evaluation memory'))")
                     page.locator("#kg").focus()
                     page.locator("#kg").press(".")
                     expect(page.locator(".gx-card")).to_be_visible()

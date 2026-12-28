@@ -176,8 +176,9 @@ function linkReal(g){const ids=new Set(g.nodes.map(n=>n.id)),add=n=>{if(!ids.has
 const named=items.filter(i=>i.t.length>=3);
 G.real.projects.forEach(p=>{const id='repo:'+p.name;add({id,label:p.name,r:6,c:'#d6c38a',info:'Registered repository · '+p.path+(p.exists?'':' (missing)')});g.links.push(['me',id,'repository']);
 named.filter(i=>low(i.t)===low(p.name)||(i.x?.repo&&low(i.x.repo).includes(low(p.name)))).forEach(i=>g.links.push([i.id,id,'repository']))});
-if(G.real.memories.length){add({id:'memory',label:'Memory',r:9,c:'#c9a0dc',info:G.real.memories.length+' saved memories'});g.links.push(['me','memory','area'])}
-G.real.memories.forEach(m=>{const id='mem:'+m.memory_id,text=low(m.content);add({id,label:m.content.length>48?m.content.slice(0,47)+'…':m.content,r:4,c:'#c9a0dc',info:m.category+' · '+(m.project?'project '+m.project:'global')});
+const visibleMemories=G.real.memories.filter(m=>!/^\s*evaluation[\s_-]+memory\b/i.test(m.content));
+if(visibleMemories.length){add({id:'memory',label:'Memory',r:9,c:'#c9a0dc',info:visibleMemories.length+' saved memories'});g.links.push(['me','memory','area'])}
+visibleMemories.forEach(m=>{const id='mem:'+m.memory_id,text=low(m.content);add({id,label:m.content.length>48?m.content.slice(0,47)+'…':m.content,r:4,c:'#c9a0dc',info:m.category+' · '+(m.project?'project '+m.project:'global')});
 let linked=false;if(m.project&&ids.has('repo:'+m.project)){g.links.push([id,'repo:'+m.project,'about']);linked=true}
 named.forEach(i=>{if(text.includes(low(i.t))){g.links.push([id,i.id,'mentions']);linked=true}});if(!linked)g.links.push(['memory',id,'contains'])});return g}
 async function loadReal(){if(!TOKEN)return;try{const[m,p]=await Promise.all([api('/memory/search?limit=100&q='),api('/projects')]);
