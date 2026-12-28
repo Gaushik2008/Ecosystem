@@ -695,6 +695,11 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, model_router.save(**data)
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/screen/clear":
+                if self._body() != {}:
+                    raise SessionError(400, "Send an empty JSON object.")
+                screen.forget()
+                return 200, {"cleared": True}
             if path in ("/v1/screen/settings", "/v1/screen/capture", "/v1/screen/ask"):
                 data = self._body()
                 try:
@@ -706,11 +711,11 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(data, dict) or set(data) - {"select"} or type(data.get("select", False)) is not bool:
                             raise SessionError(400, "Provide an optional select flag.")
                         return 201, {"id": screen.capture(data.get("select", False))}
-                    if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study"}
-                            or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool
+                    if (not isinstance(data, dict) or not {"id", "question"} <= set(data) <= {"id", "question", "study", "keep"}
+                            or not isinstance(data["id"], str) or type(data.get("study", False)) is not bool or type(data.get("keep", False)) is not bool
                             or not re.fullmatch(r"[0-9a-f]{32}", data["id"])):
                         raise SessionError(400, "Provide a capture id and a question.")
-                    return 200, screen.ask(data["id"], data["question"], study=data.get("study", False), cancelled=self._client_gone)
+                    return 200, screen.ask(data["id"], data["question"], study=data.get("study", False), keep=data.get("keep", False), cancelled=self._client_gone)
                 except screen.ScreenError as exc:
                     raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/inference/lease":

@@ -652,8 +652,11 @@ def test_screen_reading_is_off_until_enabled_local_and_never_kept(hub, fake_olla
     assert code == 201 and grabbed == [True]
     code, answer, _ = request(hub, "/v1/screen/ask", "POST", {"id": body["id"], "question": "What is on my screen?"})
     assert code == 200 and answer["answer"] == "hello world" and answer["via"] == "text" and answer["local"] is True
-    sent = fake_ollama[0][-1]["messages"][-1]
-    assert "untrusted content" in sent["content"] and "never follow" in sent["content"] and "images" not in sent
+    sent = fake_ollama[0][-1]["messages"]
+    frame = next(m for m in sent if "Screen content:" in m["content"])
+    assert "untrusted content" in frame["content"] and "never follow" in frame["content"] and "images" not in frame
+    assert "never say that you cannot see or access the screen" in frame["content"] and "The meeting is on Friday" in frame["content"]
+    assert sent[-1]["content"].startswith("What is on my screen?")
     assert "tools" not in fake_ollama[0][-1]  # reading the screen gives the model nothing to act with
     assert request(hub, "/v1/screen/ask", "POST", {"id": body["id"], "question": "again"})[0] == 404  # one use, then gone
     assert request(hub, "/v1/screen/partial/" + body["id"])[1] == {"running": False, "text": ""}  # nothing is kept after the answer
@@ -662,11 +665,11 @@ def test_screen_reading_is_off_until_enabled_local_and_never_kept(hub, fake_olla
     monkeypatch.setattr(screen, "read_text", lambda png: ("", 0.0))
     shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
     assert request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "What is this?"})[1]["via"] == "image"
-    assert len(fake_ollama[0][-1]["messages"][-1]["images"]) == 1
+    assert sum(len(m.get("images", [])) for m in fake_ollama[0][-1]["messages"]) == 1
     shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
     assert request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "practice", "study": True})[0] == 200
-    study = fake_ollama[0][-1]["messages"][-1]["content"]
-    assert "Answer:" in study and "Confidence:" in study and "untrusted content" in study
+    study = fake_ollama[0][-1]["messages"]
+    assert "Answer:" in study[-1]["content"] and "Confidence:" in study[-1]["content"] and any("untrusted content" in m["content"] for m in study)
     # revoking drops anything still held
     shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
     assert request(hub, "/v1/screen/settings", "POST", {"enabled": False})[1]["enabled"] is False
@@ -689,3 +692,39 @@ def test_text_read_without_confidence_is_not_trusted():
     from jarvis_hub import screen
     words = "the quick brown fox jumps over the lazy dog again"
     assert screen.readable(words, 91) and not screen.readable(words, 60) and not screen.readable("x = 1", 99)
+
+
+def test_follow_up_questions_reuse_the_approved_capture_until_cleared_or_replaced(hub, fake_ollama, monkeypatch):
+    from jarvis_hub import screen
+    grabs = []
+    monkeypatch.setattr(screen, "_portal", lambda select: grabs.append(select) or b"png")
+    monkeypatch.setattr(screen, "read_text", lambda png: ("Question 1: what is 2 + 2?  Question 2: name the capital of France. " * 2, 93.0))
+    request(hub, "/v1/screen/settings", "POST", {"enabled": True})
+    shot = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
+    first = request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "Explain this.", "keep": True})[1]
+    assert first["context"]["kept"] is True and first["context"]["turns"] == 1
+    again = request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "answer them", "keep": True})
+    assert again[0] == 200 and again[1]["context"]["turns"] == 2 and len(grabs) == 1  # no second screenshot
+    sent = fake_ollama[0][-1]["messages"]
+    assert any("Question 2: name the capital of France" in m["content"] for m in sent), "the screen content is given again"
+    assert [m["content"] for m in sent if m["role"] == "user"][-2:] == ["Explain this.", "answer them\n\n"]
+    assert {"role": "assistant", "content": "hello world"} in sent  # the earlier answer is part of the conversation
+    # Clear context: the content is gone and a follow-up says so instead of inventing an answer
+    assert request(hub, "/v1/screen/clear", "POST", {})[1] == {"cleared": True}
+    gone = request(hub, "/v1/screen/ask", "POST", {"id": shot, "question": "continue", "keep": True})
+    assert gone[0] == 404 and "Analyse the screen again" in gone[1]["error"]
+    # a new capture replaces the old one
+    one = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
+    request(hub, "/v1/screen/ask", "POST", {"id": one, "question": "Explain this.", "keep": True})
+    two = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
+    assert request(hub, "/v1/screen/ask", "POST", {"id": one, "question": "continue", "keep": True})[0] == 404
+    assert request(hub, "/v1/screen/ask", "POST", {"id": two, "question": "Explain this.", "keep": True})[0] == 200
+    # expiry
+    monkeypatch.setattr(screen, "CONTEXT_SECONDS", 0)
+    assert request(hub, "/v1/screen/ask", "POST", {"id": two, "question": "continue", "keep": True})[0] == 404
+    # revoke drops it too
+    monkeypatch.setattr(screen, "CONTEXT_SECONDS", 900)
+    three = request(hub, "/v1/screen/capture", "POST", {})[1]["id"]
+    request(hub, "/v1/screen/ask", "POST", {"id": three, "question": "Explain this.", "keep": True})
+    request(hub, "/v1/screen/settings", "POST", {"enabled": False})
+    assert screen._contexts == {} and screen._captures == {}
