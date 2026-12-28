@@ -61,7 +61,7 @@ def model_info():
             "inference_verified": False}
 
 
-def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: int | None = None):
+def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: int | None = None, *, json_mode: bool = False):
     """Read bounded NDJSON from Ollama; never accept tools or execute output."""
     endpoint, model = local_ollama()
     if not model or not ecosystem._MODEL_RE.fullmatch(model):
@@ -95,6 +95,8 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
          "Do not claim to execute tasks or verify external facts. "
          "Answer in a few sentences unless the user asks for more detail."},
         *messages], "options": options}
+    if json_mode:
+        payload["format"] = "json"
     # A reasoning model otherwise writes hundreds of hidden tokens before its first word (measured on
     # this laptop: 165 s to the first word against 0.7 s). JARVIS_HUB_CHAT_THINK=1 turns reasoning back on.
     if os.environ.get("JARVIS_HUB_CHAT_THINK") != "1":
@@ -160,4 +162,5 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
                     pass
                 return model
     return model
+
 

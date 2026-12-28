@@ -140,7 +140,7 @@ def _atspi_windows() -> List[Dict[str, Any]]:
             for win_index in range(app_obj.get_child_count()):
                 win_obj = app_obj.get_child_at_index(win_index)
                 role = str(win_obj.get_role_name() or "")
-                if "window" not in role.lower():
+                if role.lower() not in ("frame", "dialog", "window") and "window" not in role.lower():
                     continue
                 out.append({
                     "id": f"atspi:{app_index}:{win_index}",
@@ -519,12 +519,153 @@ def _exec_screenshot(op: PreparedOperation, ctx: ToolContext) -> Dict[str, Any]:
             "backend": caps["screenshot"]["backend"]}
 
 
+# Task-mode input is scoped to an observed accessibility window and exact element path.
+# Unlike global X11 input, it never depends on whichever app happens to have focus.
+_TARGET_FIELDS = {
+    "window_id": {"type": "string", "pattern": r"atspi:[0-9]+:[0-9]+", "maxLength": 60},
+    "application": {"type": "string", "minLength": 1, "maxLength": 120},
+    "title": {"type": "string", "maxLength": 300},
+    "pid": {"type": "integer", "minimum": 1},
+    "element_path": {"type": "array", "minItems": 1, "maxItems": 20,
+                     "items": {"type": "integer", "minimum": 0, "maximum": 10000}},
+    "role": {"type": "string", "minLength": 1, "maxLength": 64},
+    "name": {"type": "string", "minLength": 1, "maxLength": 120},
+}
+_CLICK_ROLES = {"push button", "button", "menu item", "check menu item", "radio menu item",
+                "check box", "radio button", "link", "toggle button", "page tab", "list item"}
+_TYPE_ROLES = {"text", "entry", "text field"}
+
+
+def _window_identity(window_id):
+    node = _find_atspi_node(window_id)
+    if node is None:
+        raise ToolError("not_found", "Accessible window is no longer available.", status=404)
+    try:
+        app = node.get_application()
+        return node, {"window_id": window_id, "application": str(app.get_name() or "")[:120],
+                      "title": str(node.get_name() or "")[:300], "pid": int(app.get_process_id())}
+    except Exception:
+        raise ToolError("unsupported_capability", "Could not verify window identity.", status=409) from None
+
+
+def _scoped_node(args):
+    node, identity = _window_identity(args["window_id"])
+    if any(args[key] != value for key, value in identity.items()):
+        raise ToolError("scope_mismatch", "Accessible window identity changed.", status=409)
+    try:
+        for index in args["element_path"]:
+            node = node.get_child_at_index(index)
+        if (str(node.get_role_name() or "") != args["role"] or
+                str(node.get_name() or "") != args["name"]):
+            raise ValueError
+        states = node.get_state_set()
+        if not states.contains(Atspi.StateType.SHOWING) or not states.contains(Atspi.StateType.ENABLED):
+            raise ValueError
+    except Exception:
+        raise ToolError("scope_mismatch", "The proposed accessibility target changed or is not enabled.", status=409) from None
+    return node
+
+
+def _prep_targets(args):
+    return build_prepared("desktop.inspect_targets", dict(args), dict(args),
+                          "Inspect accessible elements in the approved window", "desktop.read", "low", False)
+
+
+def _exec_targets(op, ctx):
+    root, identity = _window_identity(op.arguments["window_id"])
+    elements, queue, count = [], [(root, [])], 0
+    while queue and count < 1200 and len(elements) < 100:
+        if ctx.cancelled():
+            raise ToolError("cancelled", "Inspection cancelled.")
+        node, path = queue.pop()
+        count += 1
+        try:
+            name, role = str(node.get_name() or ""), str(node.get_role_name() or "")
+            states = node.get_state_set()
+            if (path and 0 < len(name) <= 120 and role in _CLICK_ROLES | _TYPE_ROLES
+                    and states.contains(Atspi.StateType.SHOWING) and states.contains(Atspi.StateType.ENABLED)):
+                elements.append({"element_path": path, "role": role, "name": name})
+            if len(path) < 20:
+                for index in reversed(range(min(100, node.get_child_count()))):
+                    child = node.get_child_at_index(index)
+                    if child is not None and len(queue) < 1200:
+                        queue.append((child, path + [index]))
+        except Exception:
+            continue
+    return {**identity, "elements": elements, "truncated": bool(queue), "untrusted_content": True}
+
+
+def _prep_target(args, typing=False):
+    roles = _TYPE_ROLES if typing else _CLICK_ROLES
+    if args["role"] not in roles:
+        raise ToolError("invalid_arguments", "Target role is not supported in task mode.")
+    if typing and re.search(r"password|passcode|secret|token|api.key|credential|otp", args["name"], re.I):
+        raise ToolError("invalid_arguments", "Task mode cannot type into credential fields.")
+    _scoped_node(args)  # bind the identity at preview and verify again at execution
+    tool = "desktop.target_type" if typing else "desktop.target_click"
+    scope = {key: value for key, value in args.items() if key != "text"}
+    if typing:
+        scope["text_length"] = len(args["text"])
+        scope["text_sha256"] = __import__("hashlib").sha256(args["text"].encode()).hexdigest()
+    return build_prepared(tool, dict(args), scope, f"{'Set text in' if typing else 'Click'} {args['name']} in {args['application']}",
+                          "desktop.input", "medium", True)
+
+
+def _exec_target_click(op, ctx):
+    if ctx.cancelled():
+        raise ToolError("cancelled", "Input cancelled.")
+    node = _scoped_node(op.arguments)
+    iface = node.get_action_iface()
+    if not iface:
+        raise ToolError("unsupported_capability", "Target has no accessible action.", status=409)
+    for index in range(iface.get_n_actions()):
+        if str(iface.get_action_name(index)).lower() in ("click", "activate", "press"):
+            if ctx.cancelled():
+                raise ToolError("cancelled", "Input cancelled.")
+            if iface.do_action(index):
+                return {"performed": True, "method": "accessibility", "target": op.scope}
+            break
+    raise ToolError("execution_failed", "Target did not accept the intended click.", status=409)
+
+
+def _exec_target_type(op, ctx):
+    if ctx.cancelled():
+        raise ToolError("cancelled", "Input cancelled.")
+    node = _scoped_node(op.arguments)
+    iface = node.get_editable_text_iface()
+    if not iface:
+        raise ToolError("unsupported_capability", "Target is not editable.", status=409)
+    if ctx.cancelled() or not iface.set_text_contents(op.arguments["text"]):
+        raise ToolError("execution_failed", "Target did not accept the text.", status=409)
+    # Verify without returning the field contents.
+    text_iface = node.get_text_iface()
+    if not text_iface or text_iface.get_text(0, -1) != op.arguments["text"]:
+        raise ToolError("verification_failed", "Text could not be verified in the target.", status=409)
+    return {"performed": True, "verified": True, "characters": len(op.arguments["text"]), "method": "accessibility"}
+
+
+def _target_tools():
+    return [
+        ToolDefinition("desktop.inspect_targets", "desktop", "List named accessible controls with exact window identity and element paths.",
+                       {"type": "object", "additionalProperties": False, "required": ["window_id"],
+                        "properties": {"window_id": _TARGET_FIELDS["window_id"]}},
+                       "desktop.read", "low", False, _prep_targets, _exec_targets),
+        ToolDefinition("desktop.target_click", "desktop", "Click an exact accessible target listed by desktop.inspect_targets; never global coordinates.",
+                       {"type": "object", "additionalProperties": False, "required": list(_TARGET_FIELDS),
+                        "properties": _TARGET_FIELDS}, "desktop.input", "medium", True, _prep_target, _exec_target_click),
+        ToolDefinition("desktop.target_type", "desktop", "Replace text in an exact named accessible field; no credential fields.",
+                       {"type": "object", "additionalProperties": False, "required": [*list(_TARGET_FIELDS), "text"],
+                        "properties": {**_TARGET_FIELDS, "text": {"type": "string", "minLength": 1, "maxLength": 2000}}},
+                       "desktop.input", "medium", True, lambda a: _prep_target(a, True), _exec_target_type),
+    ]
+
+
 _EMPTY = {"type": "object", "additionalProperties": False, "properties": {}}
 _CAP_SCHEMA = _EMPTY
 
 
 def build_tools(engine=None) -> List[ToolDefinition]:
-    return [
+    return _target_tools() + [
         ToolDefinition("desktop.capabilities", "desktop", "Detect the desktop environment and supported capabilities.",
                        _CAP_SCHEMA, "desktop.read", "low", False, _prep_capabilities, _exec_capabilities),
         ToolDefinition("desktop.list_apps", "desktop", "List installed desktop applications from .desktop files.",
@@ -568,3 +709,4 @@ def build_tools(engine=None) -> List[ToolDefinition]:
                                        "window_id": {"type": "string", "minLength": 1, "maxLength": 128}}},
                        "desktop.screenshot", "medium", True, _prep_screenshot, _exec_screenshot),
     ]
+

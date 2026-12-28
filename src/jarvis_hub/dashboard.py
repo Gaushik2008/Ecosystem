@@ -32,6 +32,7 @@ def _discovery_path() -> Path:
 
 from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, model_router, screen, voice_local, voice_tts, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
+from jarvis_hub.computer_use.autonomy import TaskLoop
 from jarvis_hub.computer_use.contracts import ToolError
 from jarvis_hub.computer_use.service import ToolService
 from jarvis_hub.http_client import build_opener
@@ -162,12 +163,13 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, port=8765):
         self.closed = threading.Event()
         # Bind first: socketserver calls server_close() when the port is taken, before anything below exists.
-        self.sessions = self.api = self.tools = self.workflows = None
+        self.sessions = self.api = self.tools = self.workflows = self.computer_task = None
         super().__init__(("127.0.0.1", port), Handler)
         self.token = secrets.token_urlsafe(32)
         self.sessions = Sessions()
         self.api = LocalApi(self.sessions)
         self.tools = ToolService(ToolEngine(), sessions=self.sessions)
+        self.computer_task = TaskLoop(self.tools)
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         self.desktop = 0  # open event streams from the DO.IT/EMO desktop app
         self.desktop_lock = threading.Lock()
@@ -201,7 +203,7 @@ class DashboardServer(ThreadingHTTPServer):
     def server_close(self):
         self.closed.set()
         voice_tts.shutdown()
-        for part, end in ((self.workflows, "stop"), (self.tools, "close"), (self.api, "close"),
+        for part, end in ((self.workflows, "stop"), (self.computer_task, "close"), (self.tools, "close"), (self.api, "close"),
                           (self.sessions, "close")):
             if part is not None:
                 getattr(part, end)()
@@ -458,6 +460,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, api.list_approvals()
             if match := re.fullmatch(r"/v1/approvals/(" + ID + ")", path):
                 return 200, api.get_approval(match[1])
+            if match := re.fullmatch(r"/v1/computer-task/(" + ID + ")", path):
+                return 200, self.server.computer_task.status(match[1])
             if path == "/v1/tools/capabilities":
                 return 200, self.server.tools.capabilities()
             if path == "/v1/tools/approvals":
@@ -520,6 +524,27 @@ class Handler(BaseHTTPRequestHandler):
                 tool, arguments = parse_intent(data["text"])
                 return 201, self.server.tools.create_approval(
                     {"tool": tool, "arguments": arguments, "session_id": match[1]})
+            if path == "/v1/computer-task/start":
+                data = self._body()
+                if not isinstance(data, dict) or not {"goal"} <= set(data) <= {"goal", "lease"}:
+                    raise SessionError(400, "Provide goal and optional live sharing lease.")
+                return 201, self.server.computer_task.start(data["goal"], data.get("lease"))
+            if match := re.fullmatch(r"/v1/computer-task/(" + ID + ")/(step|approve|cancel)", path):
+                task_id, operation = match.groups()
+                data = self._body()
+                allowed = {"frame", "scope_digest"} if operation == "approve" else {"frame"} if operation == "step" else set()
+                if not isinstance(data, dict) or set(data) - allowed:
+                    raise SessionError(400, "Unexpected task fields.")
+                if data.get("frame") is not None and (not isinstance(data["frame"], str) or not re.fullmatch(r"[0-9a-f]{32}", data["frame"])):
+                    raise SessionError(400, "Invalid live frame.")
+                try:
+                    if operation == "step":
+                        return 200, self.server.computer_task.step(task_id, data.get("frame"), cancelled=self._client_gone)
+                    if operation == "approve":
+                        return 200, self.server.computer_task.approve(task_id, data.get("scope_digest"), data.get("frame"))
+                    return 200, self.server.computer_task.cancel(task_id)
+                except screen.ScreenError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/tools/approvals":
                 return 201, self.server.tools.create_approval(self._body())
             if match := re.fullmatch(r"/v1/tools/approvals/(" + ID + ")/approve", path):
@@ -1285,4 +1310,5 @@ def command(args: argparse.Namespace):
     except (OSError, ValueError):
         pass
     return 0
+
 

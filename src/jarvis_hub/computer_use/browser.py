@@ -922,7 +922,9 @@ def build_tools(manager: BrowserManager) -> List[ToolDefinition]:
             "browser.scroll": f"Scroll {direction} on {current['origin']}",
             "browser.close_tab": f"Close tab showing {current['origin']}",
         }[tool]
-        return build_prepared(tool, normalized, scope, summary, "browser.control", "medium", True)
+        return build_prepared(tool, normalized, scope, summary,
+                              "browser.read" if tool == "browser.inspect" else "browser.control",
+                              "low" if tool == "browser.inspect" else "medium", tool != "browser.inspect")
 
     def prep_inspect(args):
         return require_browser_origin("browser.inspect", args)
@@ -1093,3 +1095,4 @@ def build_tools(manager: BrowserManager) -> List[ToolDefinition]:
                        "Close the managed Chrome instance (only the instance started by Ecosystem).",
                        _empty, "browser.control", "low", True, prep_close, exec_close),
     ]
+

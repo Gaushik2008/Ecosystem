@@ -282,6 +282,7 @@ def live_frame(lease: str, png: bytes, *, cancelled=lambda: False) -> dict:
         _live_check_locked(lease)
         if cancelled() or generation != _generation:
             raise ScreenError(499, "Screen frame cancelled.")
+        _live["frame_at"] = time.monotonic()
         old = _live.get("key")
         ctx = _contexts.get(old)
         if (_live.get("digest") == digest and ctx and time.monotonic() - ctx["used"] < KEEP_SECONDS
@@ -292,6 +293,36 @@ def live_frame(lease: str, png: bytes, *, cancelled=lambda: False) -> dict:
         _captures[key] = (time.monotonic(), png)
         _live.update(key=key, digest=digest)
     return {"id": key, "changed": True}
+
+
+def agent_live_active(lease: str) -> bool:
+    """A read-only lease check; does not renew sharing on behalf of a disconnected client."""
+    with _lock:
+        return bool(enabled() and _live.get("id") == lease and _live.get("until", 0) > time.monotonic())
+
+
+def agent_live_observation(lease: str, key: str, *, pixels=True, question="") -> dict:
+    """Read a recent explicitly supplied live frame for a task; never capture independently."""
+    with _lock:
+        if (not enabled() or _live.get("id") != lease or _live.get("until", 0) <= time.monotonic()
+                or _live.get("key") != key or time.monotonic() - _live.get("frame_at", 0) > 15):
+            raise ScreenError(409, "A fresh live frame is needed before continuing.")
+        digest = _live["digest"]
+        capture = _captures.get(key)
+        ctx = _contexts.get(key, {})
+        png = capture[1] if capture else ctx.get("source_png")
+        image = ctx.get("image") or ctx.get("visual_image")
+    if not pixels:
+        return {"digest": digest}
+    if not (png or image):
+        raise ScreenError(409, "The live image expired. Read another frame.")
+    ctx = _context(key)
+    if not agent_live_active(lease):
+        raise ScreenError(409, "Live sharing ended.")
+    reason = visual_reason(question, ctx["text"], truncated=ctx.get("truncated", False))
+    needs_image = ctx["via"] == "image" or reason or re.search(r"\b(?:click|button|icon|layout|window|scroll|visually)\b", question, re.I)
+    return {"digest": digest, "text": ctx["text"][:2500],
+            **({"image": image or _image(png)} if needs_image else {})}
 
 
 def prepare(key: str, *, reply=None, cancelled=lambda: False) -> dict:
@@ -653,5 +684,6 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
             "seconds": round(time.monotonic() - started, 1), "waited_seconds": round(waited, 1),
             "first_text_seconds": round(first_at[0] - started, 1) if first_at else None,
             "context": {"kept": keep, "captured_at": ctx["captured_at"], "turns": len(ctx["turns"]), "minutes": CONTEXT_SECONDS // 60}}
+
 
 
