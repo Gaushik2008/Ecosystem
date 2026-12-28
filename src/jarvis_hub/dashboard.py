@@ -291,6 +291,18 @@ class Handler(BaseHTTPRequestHandler):
             raise SessionError(400, "Incomplete audio body.")
         return raw
 
+    def _screen_frame_body(self):
+        if (self.headers.get_all("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1
+                or self.headers.get_all("Content-Type", []) != ["image/png"]):
+            raise SessionError(415, "Send one PNG frame with a Content-Length.")
+        length = self.headers["Content-Length"]
+        if not re.fullmatch(r"[0-9]{1,9}", length) or not 0 < int(length) <= screen.LIVE_MAX_BYTES:
+            raise SessionError(413, "Screen frame is too large.")
+        raw = self.rfile.read(int(length))
+        if len(raw) != int(length):
+            raise SessionError(400, "Incomplete screen frame.")
+        return raw
+
     def _client_gone(self):
         """True when the client closed the connection while its request was still waiting."""
         try:
@@ -695,6 +707,21 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, model_router.save(**data)
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/screen/live/start":
+                self._empty_body()
+                try:
+                    return 201, screen.live_start()
+                except screen.ScreenError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
+            if match := re.fullmatch(r"/v1/screen/live/(frame|heartbeat|stop)/([0-9a-f]{32})", path):
+                operation, lease = match.groups()
+                try:
+                    if operation == "frame":
+                        return 200, screen.live_frame(lease, self._screen_frame_body(), cancelled=self._client_gone)
+                    self._empty_body()
+                    return 200, screen.live_heartbeat(lease) if operation == "heartbeat" else screen.live_stop(lease)
+                except screen.ScreenError as exc:
+                    raise SessionError(exc.status, str(exc)) from None
             if path == "/v1/screen/clear":
                 if self._body() != {}:
                     raise SessionError(400, "Send an empty JSON object.")
@@ -1258,3 +1285,4 @@ def command(args: argparse.Namespace):
     except (OSError, ValueError):
         pass
     return 0
+

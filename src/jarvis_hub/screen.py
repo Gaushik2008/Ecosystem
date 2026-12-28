@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import io
+import hashlib
 import json
 import os
 import re
@@ -58,6 +59,9 @@ _lock = threading.Lock()
 _generation = 0  # invalidates work that was reading a capture when it was cleared/replaced
 _captures: dict[str, tuple[float, bytes]] = {}
 _contexts: dict[str, dict] = {}  # what was read from an approved capture, for follow-up questions; RAM only
+_live: dict = {}  # one explicitly started, short-lived screen sharing lease
+LIVE_TTL = 30
+LIVE_MAX_BYTES = 8 * 1024 * 1024
 _partial: dict[str, str] = {}  # the answer so far, by capture id, while it is being written
 
 
@@ -105,6 +109,7 @@ def _clear_locked():
 def forget() -> None:
     """Drop every capture and everything read from one."""
     with _lock:
+        _live.clear()
         _clear_locked()
 
 
@@ -120,7 +125,7 @@ def status() -> dict:
     except ValueError:
         model = None
     return {"enabled": enabled(), "model": model or None, "local": True, "ocr": bool(shutil.which("tesseract")),
-            "live": False, "stored": False}
+            "live": bool(_live and _live.get("until", 0) > time.monotonic()), "live_supported": True, "stored": False}
 
 
 def _portal(select: bool) -> bytes:
@@ -191,6 +196,7 @@ def capture(select: bool = False, *, cancelled=lambda: False) -> str:
     if not enabled():
         raise ScreenError(403, "Screen access is off. Turn it on in Settings, under Screen Awareness.")
     with _lock:
+        _live.clear()
         _clear_locked()  # new request invalidates old in-flight work, including OCR and warm-up
         generation = _generation
     png = _portal(select)
@@ -201,6 +207,91 @@ def capture(select: bool = False, *, cancelled=lambda: False) -> str:
             raise ScreenError(499, "Capture cancelled or screen access cleared.")
         _captures[key] = (now, png)
     return key
+
+
+def _expire_live(lease: str) -> None:
+    with _lock:
+        if _live.get("id") != lease:
+            return
+        remaining = _live["until"] - time.monotonic()
+        if remaining <= 0:
+            _live.clear()
+            _clear_locked()
+            return
+    timer = threading.Timer(remaining, _expire_live, args=(lease,))
+    timer.daemon = True
+    timer.start()
+
+
+def live_start() -> dict:
+    with _lock:
+        if not enabled():
+            raise ScreenError(403, "Screen access is off. Turn it on in Settings.")
+        _clear_locked()
+        _live.clear()
+        lease = secrets.token_hex(16)
+        _live.update(id=lease, until=time.monotonic() + LIVE_TTL)
+    timer = threading.Timer(LIVE_TTL, _expire_live, args=(lease,))
+    timer.daemon = True
+    timer.start()
+    return {"id": lease, "ttl": LIVE_TTL}
+
+
+def _live_check_locked(lease: str) -> None:
+    if not enabled() or _live.get("id") != lease or _live.get("until", 0) <= time.monotonic():
+        raise ScreenError(403, "Live sharing ended or screen access was revoked. Start Live screen again.")
+    _live["until"] = time.monotonic() + LIVE_TTL
+
+
+def live_heartbeat(lease: str) -> dict:
+    with _lock:
+        _live_check_locked(lease)
+    return {"active": True}
+
+
+def live_stop(lease: str) -> dict:
+    with _lock:
+        if _live.get("id") == lease:
+            _live.clear()
+            _clear_locked()
+    return {"active": False}
+
+
+def live_frame(lease: str, png: bytes, *, cancelled=lambda: False) -> dict:
+    """Receive one bounded frame from the approved stream, only on an explicit question.
+    Identical frames reuse OCR and conversation; changed frames invalidate the older context.
+    """
+    with _lock:
+        _live_check_locked(lease)
+        generation = _generation
+    if not isinstance(png, bytes) or not 0 < len(png) <= LIVE_MAX_BYTES:
+        raise ScreenError(413, "Screen frame is too large.")
+    try:
+        from PIL import Image
+    except ImportError:
+        raise ScreenError(503, "Live screen reading needs Pillow.") from None
+    try:
+        with Image.open(io.BytesIO(png)) as im:
+            if im.format != "PNG" or im.width * im.height > 4_000_000:
+                raise ValueError
+            im.verify()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise ScreenError(400, "Invalid screen frame or missing Pillow.") from None
+    digest = hashlib.sha256(png).hexdigest()
+    with _lock:
+        _live_check_locked(lease)
+        if cancelled() or generation != _generation:
+            raise ScreenError(499, "Screen frame cancelled.")
+        old = _live.get("key")
+        ctx = _contexts.get(old)
+        if (_live.get("digest") == digest and ctx and time.monotonic() - ctx["used"] < KEEP_SECONDS
+                and (ctx.get("image") or ctx.get("source_png") or ctx.get("visual_image"))):
+            return {"id": old, "changed": False}
+        _clear_locked()
+        key = secrets.token_hex(16)
+        _captures[key] = (time.monotonic(), png)
+        _live.update(key=key, digest=digest)
+    return {"id": key, "changed": True}
 
 
 def prepare(key: str, *, reply=None, cancelled=lambda: False) -> dict:
@@ -562,4 +653,5 @@ def ask(key: str, question: str, *, study: bool = False, keep: bool = False, can
             "seconds": round(time.monotonic() - started, 1), "waited_seconds": round(waited, 1),
             "first_text_seconds": round(first_at[0] - started, 1) if first_at else None,
             "context": {"kept": keep, "captured_at": ctx["captured_at"], "turns": len(ctx["turns"]), "minutes": CONTEXT_SECONDS // 60}}
+
 
