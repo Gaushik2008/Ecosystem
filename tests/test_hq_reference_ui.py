@@ -33,6 +33,21 @@ def test_reference_dashboard_ui(hub):
         expect(page.locator("#ans")).to_be_hidden()
         expect(page.locator("#log")).to_contain_text("Planner: no results.")
 
+        # Results and approvals use separate in-flow sections, not overlays.
+        page.evaluate("answer('Planner', ['Example task'])")
+        expect(page.locator("#inline-actions #ans")).to_be_visible()
+        page.evaluate("panel('Approve example', el('p', 'Explicit approval required'))")
+        expect(page.locator("#inline-actions #action")).to_be_visible()
+        page.evaluate("answer('Planner', [])")
+        expect(page.locator("#ans")).to_be_hidden()
+        expect(page.locator("#action")).to_be_visible()
+        page.locator("#action .x").click()
+        page.evaluate("void inlineConfirm('Check permission')")
+        expect(page.locator("#permission")).to_be_visible()
+        page.locator("#permission").get_by_role("button", name="Cancel").click()
+        expect(page.locator("#permission")).to_be_hidden()
+        expect(page.locator("dialog")).to_have_count(0)
+        assert page.locator("#inline-actions").evaluate("(e) => getComputedStyle(e).position === 'static'")
         expect(page.locator("#voice-toggle")).to_be_visible()
         expect(page.locator("#mic")).to_have_count(1)
         assert page.locator("#in").evaluate("(e) => e.tagName") == "TEXTAREA"
@@ -50,6 +65,10 @@ def test_reference_dashboard_ui(hub):
         page.locator(".quick button").click()
         expect(page.locator("#board")).to_contain_text("Dashboard UI test")
         # Real save, not a local demo state.
+        page.locator("#board .open").filter(has_text="Dashboard UI test").first.click()
+        expect(page.locator("#inline-actions #entry-editor")).to_be_visible()
+        page.locator("#entry-editor").get_by_role("button", name="Cancel").click()
+        expect(page.locator("#entry-editor")).to_be_hidden()
         page.wait_for_function("!saving")
         assert any(i["t"] == "Dashboard UI test" for i in request(hub, "/v1/hq")[1]["items"])
         for width, height in [(1440, 900), (1024, 768), (390, 844)]:
@@ -69,6 +88,11 @@ def test_reference_dashboard_ui(hub):
                     page.locator("#kg").focus()
                     page.locator("#kg").press(".")
                     expect(page.locator(".gx-card")).to_be_visible()
+                    assert page.evaluate("""() => {
+                        const graph = document.querySelector('.gx-surface').getBoundingClientRect();
+                        const detail = document.querySelector('.gx-card').getBoundingClientRect();
+                        return detail.left >= graph.right - 1 || detail.top >= graph.bottom - 1;
+                    }"""), "Graph details must not cover the canvas"
                     page.get_by_role("button", name="Close node details").click()
                     expect(page.locator(".gx-card")).not_to_be_visible()
         assert not errors

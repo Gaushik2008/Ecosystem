@@ -308,11 +308,11 @@ h2,.app h2{font:700 14px 'Manrope',sans-serif;letter-spacing:0;color:var(--t);te
 .app .cell{min-height:78px;height:auto;padding:5px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:3px;background:#080b11;letter-spacing:0}
 .app .cell.out{opacity:.4}.app .cell[aria-pressed=true]{background:#14203a;border-color:#6b9fe8}
 .cell em{font-style:normal;font-size:11px;background:#1d2a40;border-radius:4px;padding:0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.app dialog{margin:auto;width:min(480px,calc(100% - 24px));max-height:88dvh;overflow:auto;background:#0d121c;color:var(--t);border:1px solid #2b3a55;border-radius:16px;padding:18px}
-.app dialog::backdrop{background:rgba(0,0,0,.7)}
-.app dialog form{display:block;max-width:none;margin:0}
-.app dialog label{display:block;color:var(--mut);font-size:12px;margin-bottom:10px}
-.app dialog :is(input,select,textarea){width:100%;display:block;margin:4px 0 0;font-size:14px;padding:9px 11px;color:var(--t);color-scheme:dark}
+.app #entry-editor{margin:auto;width:min(480px,calc(100% - 24px));max-height:88dvh;overflow:auto;background:#0d121c;color:var(--t);border:1px solid #2b3a55;border-radius:16px;padding:18px}
+
+.app #entry-editor form{display:block;max-width:none;margin:0}
+.app #entry-editor label{display:block;color:var(--mut);font-size:12px;margin-bottom:10px}
+.app #entry-editor :is(input,select,textarea){width:100%;display:block;margin:4px 0 0;font-size:14px;padding:9px 11px;color:var(--t);color-scheme:dark}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sub{display:flex;gap:8px;align-items:center;margin:6px 0}.app .sub input[type=checkbox]{width:20px;height:20px;margin:0;flex:none}.app .sub input[type=text]{margin:0}
 .acts{display:flex;gap:8px;margin-top:14px}.app .acts .del{margin-right:auto;color:var(--hi)}
@@ -520,8 +520,8 @@ body .app .rv .row2 span{color:var(--mute)}body .app .rv .row2 b{font:200 20px v
 body .app .rv .row2 button{border-radius:30px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),transparent);border:0;border-left:2px solid var(--c)}
 body .app .rv .tools button,body .app .tools button{border-radius:30px}
 /* popups */
-body .app dialog,body #chat,body #ans{border:1px solid color-mix(in srgb,var(--c) 35%,transparent);border-radius:28px;background:linear-gradient(160deg,#111a33f2,#070a14fa);box-shadow:0 30px 80px #000c,0 0 50px color-mix(in srgb,var(--c) 18%,transparent)}
-body #chat button,body .app dialog button{border-radius:30px}
+body .app #entry-editor,body #chat,body #ans{border:1px solid color-mix(in srgb,var(--c) 35%,transparent);border-radius:28px;background:linear-gradient(160deg,#111a33f2,#070a14fa);box-shadow:0 30px 80px #000c,0 0 50px color-mix(in srgb,var(--c) 18%,transparent)}
+body #chat button,body .app #entry-editor button{border-radius:30px}
 @media(max-width:920px){body .app #nav{border-radius:30px}body #nav button{flex:none}body .app .kan{grid-auto-columns:68%}}
 @media(max-width:580px){body .app .stats{justify-content:space-between;gap:4px}body .app .stats button{flex-direction:column;gap:4px}body .app .stats b{width:52px;height:52px}body .app .dash{gap:28px}body .app .quick input{font-size:16px}}
 
@@ -667,7 +667,7 @@ body .app .cmd .cbar #send::after{color:#0b0d12;font-weight:700}
 body .app .cmd .cbar #quick-actions{border-radius:8px}
 body .app .cmd #plus{z-index:12;max-width:calc(100% - 20px)}
 body .app .cmd #plus button{letter-spacing:0}
-body #chat,body #ans,body .app dialog{border-radius:14px;background:#12151d;border-color:#2b3342;box-shadow:0 14px 40px #0008}
+body #chat,body #ans,body .app #entry-editor{border-radius:14px;background:#12151d;border-color:#2b3342;box-shadow:0 14px 40px #0008}
 body #chat,body #ans,#undo{bottom:calc(var(--cmdh,120px) + 8px)!important}
 body .app #board:not([hidden]){min-width:0}
 body .app .stats{flex-wrap:wrap}
@@ -765,3 +765,44 @@ body .app .stats b{background:radial-gradient(closest-side,#0b0d12 84%,transpare
 
 body .app,body #chat,body #ans{color-scheme:dark;scrollbar-color:#3a4356 transparent;scrollbar-width:thin}
 body .app *{scrollbar-color:#3a4356 transparent;scrollbar-width:thin}
+
+/* All command responses and permission decisions occupy normal-flow space. */
+.workspace{display:contents}
+body .app .cmd{position:static!important;inset:auto!important;min-width:0}
+body .app #inline-actions{max-width:760px;width:100%;margin:0 auto 8px;max-height:min(32dvh,340px);overflow:auto;overflow-wrap:anywhere;border-top:1px solid #2b3342}
+body .app #inline-actions:not(:has(> :not([hidden]))){display:none}
+body .app #inline-actions > [hidden]{display:none!important}
+body .app #inline-actions > :not([hidden]){position:static!important;inset:auto!important;transform:none!important;width:100%;max-width:none;max-height:none;min-width:0;overflow:visible;box-shadow:none;animation:none;background:transparent;border:0;border-radius:0;margin:0;padding:10px 8px;color:var(--t);z-index:auto}
+body .app #inline-actions > :not([hidden]) + :not([hidden]){border-top:1px solid #2b3342}
+body .app #inline-actions h2{margin:0 0 6px}
+body .app #inline-actions button.x{position:static;float:right;margin:0 0 6px 8px}
+body .app #inline-actions p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+body .app #inline-actions :is(#action,#permission,#chat) button{margin:4px 6px 4px 0}
+body .app #inline-actions #undo{border:1px solid #2b3342;border-radius:8px;text-align:left;white-space:normal}
+body .app #inline-actions #entry-editor form{max-width:none}
+body .app #inline-actions #entry-editor .acts{flex-wrap:wrap}
+body .app .cmd #plus{position:static;inset:auto;display:flex;flex-wrap:wrap;gap:4px;min-width:0;max-width:100%;width:100%;background:transparent;box-shadow:none;border:0;border-top:1px solid #2b3342;border-radius:0;padding:6px 0 0;z-index:auto}
+body .app .cmd #plus button{width:auto;border:1px solid #2b3342;border-radius:8px}
+body .app .board:has(.gx) .gx{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px}
+body .app .board:has(.gx) .gx:has(.gx-card:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(210px,290px)}
+body .app .gx .gx-surface{position:relative;min-width:0;min-height:0;overflow:hidden}
+body .app .gx .gwrap{position:absolute;inset:0;width:100%;height:100%;min-height:0}
+body .app .gx .gx-card{position:relative;inset:auto;width:auto;max-width:none;max-height:none;min-width:0;min-height:0;z-index:auto;animation:none;background:#12151d;box-shadow:none;align-self:stretch;overflow:auto}
+body .app .gx:has(.gx-card:not([hidden])) .gx-tools{top:60px;left:12px;right:12px;justify-content:flex-start;max-width:none}
+@media(max-width:920px){
+ body .app{height:100dvh;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "nav" "workspace" "cmd";padding:10px;gap:8px;overflow:hidden}
+ body .app .workspace{grid-area:workspace;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"core core" "l r";align-content:start;gap:8px;min-height:0;min-width:0;overflow:auto}
+ body .app.wide .workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"core"}
+ body .app.wide .board{grid-row:auto;grid-column:1/-1;min-height:0;min-width:0;overflow:visible}
+ body .app .cmd{padding:0 0 env(safe-area-inset-bottom);border:0;min-width:0}
+ body .app #nav{position:static}
+ body .app .workspace .col{overflow:visible}
+ body .app .board:has(.gx) .gx,body .app .board:has(.gx) .gx:has(.gx-card:not([hidden])){height:auto;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+ body .app .gx .gx-surface{height:440px}
+ body .app .gx .gx-card{max-height:240px}
+}
+@media(max-width:580px){
+ body .app .workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"core" "l" "r"}
+ body .app.wide .workspace{grid-template-areas:"core"}
+ body .app .core{height:290px}
+}

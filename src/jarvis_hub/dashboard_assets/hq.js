@@ -190,7 +190,7 @@ const E=data.links.map(([a,b,rel])=>{const A=map.get(a),B=map.get(b);A.nb.push([
 const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph with ${N.length} nodes. Arrow keys rotate, plus and minus zoom, full stop and comma step to the next and previous node, Home fits the view, Escape clears the selection.`);
 const side=el('div',null,'card gside'),detail=el('div',null,'gx-card');
 const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();detail.hidden=!n;if(!n)return;
-$('#ans')&&($('#ans').hidden=true);const close=btn('✕',()=>pick(null));close.className='gx-x';close.setAttribute('aria-label','Close node details');
+if($('#ans'))$('#ans').hidden=true;const close=btn('✕',()=>pick(null));close.className='gx-x';close.setAttribute('aria-label','Close node details');
 detail.style.setProperty('--k',n.c||'#7aa2ff');detail.append(close,el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>{const b=btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)});b.className='gx-link';return b}))};
 const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say('Loaded '+G.ext.nodes.length+' of '+G.ext.total+' nodes.')}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
@@ -199,7 +199,7 @@ const segment=el('div',null,'gx-seg');segment.append(tog('Sample','sample',()=>{
 const bar=el('div',null,'gx-tools'),head=el('div',null,'gx-head');head.append(el('h2','Knowledge graph'),el('p',N.length+' nodes · '+E.length+' connections'+(G.src==='sample'?' · Sample data':'')));
 bar.append(search,segment,btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()));
 side.append(file);
-const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph gx');g.append(wrap,head,bar,detail,side);bd.replaceChildren(g);pick(map.get(G.sel));
+const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph gx');const surface=el('div',null,'gx-surface');surface.append(wrap,head,bar);g.append(surface,detail,side);bd.replaceChildren(g);pick(map.get(G.sel));
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const TINT=['#a78bfa','#5fe3e8','#8b7bff','#67c8ff','#c4a6ff','#7cf0d6','#b18cff','#7dd3fc'];
 const centre=['me','core'].includes(N[0]?.id)?N[0]:null,groups=new Map();N.forEach(n=>{if(n!==centre)(groups.get(n.c)||groups.set(n.c,[]).get(n.c)).push(n)});
@@ -340,8 +340,8 @@ return[c,...AREA.map((n,i)=>{const tr=el('div',null,'track'),f=el('i');f.style.w
 const baseSave=save;save=function(){items.forEach(i=>{if(closed(i))i.dn=i.dn||iso();else delete i.dn});baseSave()};
 
 function answer(title,rows){const a=$('#ans');
-// Empty tracker/search results should not create a floating card over the dashboard.
-if(!rows.length){if(a.dataset.kind!=='action'){a.hidden=true;a.replaceChildren()}const msg=title+': no results.';log(msg);say(msg);return}
+// Empty tracker/search results belong in the activity log, not in a response panel.
+if(!rows.length){a.hidden=true;a.replaceChildren();const msg=title+': no results.';log(msg);say(msg);return}
 a.dataset.kind='answer';a.replaceChildren(el('h2',title),closeBtn(a),...rows.map(r=>el('p',r)));a.hidden=false}
 const KIND={task:'planner',agent:'agent',project:'project',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};
 const label=i=>i.t+' · '+ST[i.k][i.st]+(i.d&&!closed(i)?' · '+when(i.d):'');
@@ -387,7 +387,7 @@ if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`O
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
 if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)||(talking&&/^(stop|cancel|never ?mind)$/.test(q))){log('> '+raw.trim());cancelTalk();return voice.stop()}
 if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
-if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const on=q.endsWith('on');if(on&&window.Notification&&Notification.permission==='default')Notification.requestPermission().catch(()=>{});
+if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const on=q.endsWith('on');
 return api('/hq/reminders','POST',{enabled:on}).then(r=>say(on?`Reminders on. Quiet from ${r.body.quiet_start}:00 to ${r.body.quiet_end}:00.`:'Reminders off.')).catch(e=>say(e.message))}
 {const qh=q.match(/^quiet hours? (\d{1,2})(?::00)? ?(?:to|-) ?(\d{1,2})(?::00)?$/);if(qh){log('> '+raw.trim());return api('/hq/reminders','POST',{quiet_start:+qh[1],quiet_end:+qh[2]}).then(()=>say(`Quiet hours ${qh[1]}:00 to ${qh[2]}:00.`)).catch(e=>say(e.message))}}
 if(/^(briefing|daily briefing|brief me|good morning)$/.test(q)){log('> '+raw.trim());return api('/hq/briefing').then(r=>{answer('Briefing',r.body.lines);say(r.body.lines.slice(0,2).join(' '))}).catch(e=>say(e.message))}
@@ -444,7 +444,10 @@ try{const send=async()=>{me.sid=sessionStorage.getItem('jarvis-chat')||'';if(!me
  else{show(out);if(out.length>220)answer('Jarvis',out.split('\n').filter(Boolean))}}
 catch(e){say(e.message)}finally{flash=null;talking=null;core()}}
 $('#in').placeholder='Tell Jarvis anything, or ask: what is due this week?';
-{const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');document.body.append(a)}
+{const a=el('div',null,'card');a.id='ans';a.hidden=true;a.setAttribute('aria-live','polite');$('#inline-actions').append(a)}
+{const a=el('section');a.id='action';a.hidden=true;a.setAttribute('aria-label','Task and workflow actions');$('#inline-actions').append(a)}
+let permissionPending=false;
+function inlineConfirm(message){if(permissionPending)return Promise.resolve(false);permissionPending=true;const p=$('#permission');return new Promise(resolve=>{const finish=ok=>{p.hidden=true;p.replaceChildren();permissionPending=false;resolve(ok)};p.replaceChildren(el('h2','Permission required'),el('p',message),btn('Allow',()=>finish(true)),btn('Cancel',()=>finish(false)));p.hidden=false;p.scrollIntoView({block:'nearest'})})}
 async function command(text){core('Thinking');try{const r=(await api('/hq/command','POST',{text})).body;answer(text,r.text.split('\n').filter(Boolean).slice(0,40));say(r.ok?'Done.':'That command did not succeed.')}catch(e){say(e.message)}finally{core()}}
 /* agent execution: auto-routed, shown as an exact-scope approval, run only after the user approves */
 let runningTask=null,currentWf=null;
@@ -467,7 +470,7 @@ panel('Workflow · '+wf.state,kv('Goal',wf.goal),...note,...rows,...ctl);core(WF
 async function refreshWorkflow(id,state){if(id!==currentWf)return;try{const wf=(await api('/hq/workflows/'+id)).body;showWorkflow(wf);
 const once={once:'wf:'+id+':'+state};if(state==='succeeded')say('Workflow finished. All steps verified.',once);else if(state==='failed')say('Workflow stopped: a step failed.',once);else if(state==='awaiting_approval')say('A step that writes files needs your approval.',once)}catch{}}
 function closeBtn(a){const b=btn('✕',()=>a.hidden=true);b.className='x';b.setAttribute('aria-label','Close');return b}
-function panel(title,...nodes){const a=$('#ans');a.dataset.kind='action';a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;return a}
+function panel(title,...nodes){const a=$('#action');a.dataset.kind='action';a.replaceChildren(el('h2',title),closeBtn(a),...nodes);a.hidden=false;a.scrollIntoView({block:'nearest'});return a}
 function kv(k,v){const p=el('p');p.append(el('b',k+': '),document.createTextNode(String(v)));return p}
 async function orchestrate(task){flash='Planning';core();try{
 const r=await api('/approvals','POST',{platform:'auto',task});if(r.status!==201)throw new Error(r.body.error||'The task could not be prepared.');const ap=r.body,sc=ap.scope;flash=null;core('Awaiting approval');
@@ -475,7 +478,7 @@ const rows=[kv('Task',sc.task),kv('Agent',sc.platform+(ap.route?' · fit '+ap.ro
 ...(ap.route?[...ap.route.reasons,...ap.route.warnings].slice(0,4).map(x=>el('small',x)):[]),el('small','Runs with this agent\'s own permissions in that directory. Inference is not verified until the task finishes.')];
 const go=btn('Approve and run',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'+ap.id+'/approve','POST',{scope_digest:ap.scope_digest});
 const t=(await api('/tasks','POST',{approval_id:ap.id})).body;runningTask=t.id;showRun(sc,runningTask,t.state||'queued');const now=(await api('/tasks/'+t.id)).body;if(TERMINAL.includes(now.state))taskFinished(t.id,now.state)}catch(e){say(e.message);core()}}),
-no=btn('Deny',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'+ap.id+'/deny','POST',{})}catch{}$('#ans').hidden=true;say('Denied. Nothing ran.');core()});
+no=btn('Deny',async()=>{go.disabled=no.disabled=true;try{await api('/approvals/'+ap.id+'/deny','POST',{})}catch{}$('#action').hidden=true;say('Denied. Nothing ran.');core()});
 panel('Approve agent task',...rows,go,no);say('This needs your approval before anything runs.')}
 catch(e){flash=null;core();panel('Agent task not started',el('p',e.message));say(e.message)}}
 function showRun(sc,id,state){const cancel=btn('Cancel task',async()=>{cancel.disabled=true;try{await api('/tasks/'+id+'/cancel','POST',{})}catch(e){say(e.message)}});
@@ -506,7 +509,7 @@ const vs=await voice.load(),sp=vs.speech,vc=sp.settings,vctl=el('div',null,'xgri
 const box=k=>{const i=el('input');i.type='checkbox';i.checked=vc[k];i.onchange=()=>vset({[k]:i.checked});return i},pickOf=(k,opts)=>{const x=el('select');opts.forEach(([a,b])=>x.add(new Option(b,a)));x.value=vc[k];x.onchange=()=>vset({[k]:x.value});return x},
 slide=(k,min,max)=>{const i=el('input');i.type='range';i.min=min;i.max=max;i.step=.05;i.value=vc[k];i.onchange=()=>vset({[k]:+i.value});return i};
 const vset=async o=>{try{await voice.set(o);if(tab===at)renderSystem(bd)}catch(e){say(e.message)}};
-const cloudBox=el('input');cloudBox.type='checkbox';cloudBox.checked=vc.cloud;cloudBox.onchange=()=>{if(cloudBox.checked&&!confirm('Cloud speech sends the text of each spoken reply to ElevenLabs and uses your paid credits. Allow it?')){cloudBox.checked=false;return}vset({cloud:cloudBox.checked})};
+const cloudBox=el('input');cloudBox.type='checkbox';cloudBox.checked=vc.cloud;cloudBox.onchange=async()=>{if(!cloudBox.checked)return vset({cloud:false});cloudBox.checked=false;cloudBox.disabled=true;try{if(await inlineConfirm('Cloud speech sends the text of each spoken reply to ElevenLabs and uses your paid credits. Allow it?')){cloudBox.checked=true;await vset({cloud:true})}}finally{cloudBox.disabled=false}};
 const kk=sp.kokoro,vname={kokoro:kk.voice_label,amelia:'Amelia (ElevenLabs, cloud)',local:'Piper Cori',browser:'Browser voice'};
 const vstate=el('p','Active voice: '+sp.label+(sp.active==='kokoro'?' · local processing · no API key required · no monthly character quota · no subscription required':sp.active==='local'?' ('+sp.local.voice+', on this computer)':sp.active==='amelia'&&sp.amelia.voice_name?' ('+sp.amelia.voice_name+')':'')+'. Preferred: '+vname[vc.voice]+'. Automatic fallback: '+(vc.fallback==='none'?'off':'on')+'.');vstate.id='vstate';
 const kstate=el('p',kk.available?'Kokoro model: '+kk.model+' · '+(kk.loading?'loading…':kk.loaded?'loaded'+(kk.memory_mb?' ('+kk.memory_mb+' MB)':''):'not loaded (loads when JARVIS next speaks)')+' · speech service on this computer only (127.0.0.1) · works offline.':'Kokoro is not installed. '+kk.setup);kstate.id='kstate';
@@ -548,7 +551,7 @@ if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='i
 if(e.entity_type==='workflow')return 'workflow · '+e.category.replace('_',' ')+(d.step?' · '+d.step:'')+' · '+e.state;return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
 function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='workflow')refreshWorkflow(e.entity_id,e.state);if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
-if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.',{once:'reminder:'+e.seq});if(window.Notification?.permission==='granted')try{new Notification('JARVIS',{body:e.detail.text})}catch{}}
+if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.',{once:'reminder:'+e.seq});}
 if(live&&e.category?.startsWith('voice.'))voice.onEvent(e);
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
 async function stream(cursor){while(true){try{const r=await fetch('/v1/events',{headers:{Authorization:'Bearer '+TOKEN,'Last-Event-ID':String(cursor)},cache:'no-store'});if(r.status===401){online=false;link='expired';core();say('This link stopped working because JARVIS was restarted. Run “jarvis-hub dashboard” and open the link it prints.',{quiet:true});log('session token rejected');return}if(!r.ok)throw 0;
@@ -608,7 +611,7 @@ const mic=el('button','Talk');mic.type='button';mic.className='mic';mic.setAttri
 mic.onclick=async()=>{if(v.listening){v.clip?.stop();v.rec?.stop();return}if(v.busy||v.wakeBusy)return;
 if(await v.status()){try{const text=await v.listenLocal();if(text){log('heard · '+text);$('#in').value='';run(text)}else say('I did not hear anything.')}catch(e){say(e.message)}return}
 if(!SR){say('No speech recognition is available. Install the local engine to talk to JARVIS.');return}
-if(!localStorage.getItem('jarvis-mic-ok')){if(!confirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?"))return;localStorage.setItem('jarvis-mic-ok','1')}
+if(!localStorage.getItem('jarvis-mic-ok')){if(!(await inlineConfirm("Voice input uses your browser's speech recognition service, which may send audio to its provider. Continue?")))return;localStorage.setItem('jarvis-mic-ok','1')}
 v.halt();const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
 r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value='';run(t)}};r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('Voice input unavailable: '+e.error+'.')};
 r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic);
@@ -674,7 +677,7 @@ window.jsmart=smart;
 const chips=(o)=>[o.d&&el('span',fmt(o.d),'chip'),o.tm&&el('span',clock(o.tm),'chip'),o.p&&el('span',PRN[o.p],'chip '+PR[o.p]),o.rep&&el('span',REP[o.rep],'chip')].filter(Boolean);
 
 /* editor */
-const dlg=el('dialog');dlg.setAttribute('aria-label','Edit entry');$('.app').append(dlg);dlg.addEventListener('keydown',e=>e.stopPropagation());
+const dlg=el('section');dlg.id='entry-editor';dlg.hidden=true;dlg.setAttribute('aria-label','Edit entry');$('#inline-actions').append(dlg);const closeEditor=()=>{dlg.hidden=true;dlg.replaceChildren()};dlg.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')closeEditor()});
 function edit(id){const i=items.find(x=>x.id===id);if(!i)return;const sub=(i.sub||[]).map(s=>({...s})),f=el('form');
  const lab=(t,c)=>{const l=el('label',t);l.append(c);return l};
  const inp=(type,v)=>{const x=el(type==='area'?'textarea':'input');if(type!=='area')x.type=type;x.value=v||'';return x};
@@ -687,14 +690,14 @@ function edit(id){const i=items.find(x=>x.id===id);if(!i)return;const sub=(i.sub
  more.maxLength=120;const push=()=>{if(more.value.trim()&&sub.length<20){sub.push({t:more.value.trim(),done:false});more.value='';draw()}};
  more.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();push()}};
  const two=(...k)=>{const w=el('div',null,'two');w.append(...k);return w};
- const go_=el('button','Save');go_.type='submit';const del=btn('Delete',()=>{dlg.close();remove(i.id)});del.className='del';
- const acts=el('div',null,'acts');acts.append(del,btn('Cancel',()=>dlg.close()),go_);
+ const go_=el('button','Save');go_.type='submit';const del=btn('Delete',()=>{closeEditor();remove(i.id)});del.className='del';
+ const acts=el('div',null,'acts');acts.append(del,btn('Cancel',()=>closeEditor()),go_);
  const link=safeUrl(i.url),a=el('a','Open link ↗');if(link){a.href=link;a.target='_blank';a.rel='noopener';a.style.color='var(--c)'}
  f.append(el('h2',TABS[i.k]),lab('Title',name),two(lab('Date',d),lab('Time',tm)),two(lab('Status',st),lab('Priority',p)),...(i.k==='planner'?[two(lab('Repeat',rep),lab('Link',url))]:[lab('Link',url)]),...kind,...(link?[a]:[]),lab('Notes',note),el('label','Steps'),steps,more,acts);
- f.onsubmit=e=>{e.preventDefault();const cur=items.find(x=>x.id===id);if(!cur||!name.value.trim())return dlg.close();push();
+ f.onsubmit=e=>{e.preventDefault();const cur=items.find(x=>x.id===id);if(!cur||!name.value.trim())return closeEditor();push();
   const x={...(cur.x||{})};for(const f in xd){if(xd[f])x[f]=xd[f];else delete x[f]}cur.x=x;
-  Object.assign(cur,{t:name.value.trim(),d:d.value,tm:tm.value,st:+st.value,p:+p.value,rep:rep.value,url:url.value.trim(),note:note.value.trim(),sub:sub.filter(s=>s.t.trim())});dlg.close();save();render()};
- dlg.replaceChildren(f);dlg.showModal()}
+  Object.assign(cur,{t:name.value.trim(),d:d.value,tm:tm.value,st:+st.value,p:+p.value,rep:rep.value,url:url.value.trim(),note:note.value.trim(),sub:sub.filter(s=>s.t.trim())});closeEditor();save();render()};
+ dlg.replaceChildren(f);dlg.hidden=false;name.focus({preventScroll:true});dlg.scrollIntoView({block:'nearest'})}
 function remove(id){const at=items.findIndex(x=>x.id===id);if(at<0)return;const[i]=items.splice(at,1);save();render();const u=$('#undo');u.hidden=false;u.textContent='Undo delete: '+i.t;u.setAttribute('aria-label','Undo delete of '+i.t);clearTimeout(u.t);u.t=setTimeout(()=>u.hidden=true,6000);u.onclick=()=>{items.splice(at,0,i);save();render();u.hidden=true}}
 
 const change=(i,o)=>{Object.assign(i,o);save();render()};
@@ -792,12 +795,12 @@ const show=(on,jump)=>{box.hidden=!on;try{localStorage.setItem(HK,on?'':'1')}cat
 const btnSw=btn('⏱ Stopwatch',()=>show(box.hidden||tab!=='hq',true));btnSw.id='swbtn';$('.app header').append(btnSw);
 const box=el('section',null,'p'),time=el('div'),info=el('small'),row=el('div',null,'swrow'),start=btn('Start',()=>S.on?pause():begin()),skip=btn('Skip break',()=>{next('work');paint()});
 time.id='swtime';box.id='swbox';try{box.hidden=!!localStorage.getItem(HK)}catch{}row.append(start,skip,btn('Reset',()=>{S=fresh();keep();paint()}));const x=btn('✕',()=>show(false));x.id='swx';x.setAttribute('aria-label','Close stopwatch');box.append(el('h2','Stopwatch'),x,time,info,row);$('.col.r').append(box);
-const alertBox=el('dialog'),head=el('h2'),text=el('p'),okRow=el('div',null,'swrow');alertBox.id='brk';okRow.append(btn('OK',()=>alertBox.close()));alertBox.append(head,text,okRow);$('.app').append(alertBox);
+const alertBox=el('section'),head=el('h2'),text=el('p'),okRow=el('div',null,'swrow');alertBox.id='brk';alertBox.hidden=true;alertBox.setAttribute('role','status');okRow.append(btn('Dismiss',()=>alertBox.hidden=true));alertBox.append(head,text,okRow);$('#inline-actions').append(alertBox);
 let audio;
 function beep(){try{audio.resume();[0,.3,.6].forEach(t=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.18)})}catch{}}
-function tell(h,m){head.textContent=h;text.textContent=m;if(!alertBox.open)alertBox.showModal();beep();navigator.vibrate?.([200,100,200]);try{if(window.Notification&&Notification.permission==='granted')new Notification(h,{body:m,tag:'jarvis-break'})}catch{}log(h.toLowerCase())}
+function tell(h,m){head.textContent=h;text.textContent=m;alertBox.hidden=false;beep();navigator.vibrate?.([200,100,200]);log(h.toLowerCase())}
 function next(phase){S.phase=phase;S.acc=0;S.since=Date.now();keep()}
-function begin(){try{audio=audio||new AudioContext()}catch{}try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch{}S.on=true;S.since=Date.now();keep();paint()}
+function begin(){try{audio=audio||new AudioContext()}catch{}S.on=true;S.since=Date.now();keep();paint()}
 function pause(){S.acc=span();S.on=false;keep();paint()}
 function paint(){load();if(S.on&&S.phase==='work'&&span()>=WORK){S.total+=WORK;D.focus[iso()]=Math.min(720,(+D.focus[iso()]||0)+25);next('break');tell('Take a break','25 minutes done. Rest for 5 minutes.')}
  else if(S.on&&S.phase==='break'&&span()>=REST){next('work');tell('Break over','Your next 25 minutes have started.')}
@@ -809,7 +812,7 @@ setInterval(paint,500);paint();
 document.querySelectorAll('.chips button').forEach(b=>{if(b.textContent==='Stopwatch')b.onclick=()=>{show(true,true);if(!S.on)begin()}});
 
 /* ---------- command box: ask, confirm, then save ---------- */
-const chat=el('div');chat.id='chat';chat.hidden=true;chat.setAttribute('aria-live','polite');document.body.append(chat);
+const chat=el('div');chat.id='chat';chat.hidden=true;chat.setAttribute('aria-live','polite');$('#inline-actions').append(chat);
 let queue=[],cur=null,waiting=null;
 const TYPES={Task:'planner',Project:'project',Agent:'agent',Hackathon:'hack',Internship:'intern'};
 const WORD={task:'planner',project:'project',agent:'agent',hackathon:'hack',hack:'hack',internship:'intern',intern:'intern'};

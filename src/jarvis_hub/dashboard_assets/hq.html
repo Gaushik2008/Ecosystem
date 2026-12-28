@@ -13,10 +13,10 @@
 <div id="boot"><h2>JARVIS</h2><div id="bar"><i></i></div><div id="bootlog"></div></div>
 <canvas id="bg"></canvas><div id="fx"></div>
 
-<button id="undo" aria-label="Undo delete" hidden></button>
 <main class="app">
 <header><h1>JARVIS</h1><span class="tag">Mode: <b id="mode">Standby</b></span><span class="tag" id="stamp"></span></header>
 <nav id="nav" aria-label="Sections"></nav>
+<div class="workspace">
 <aside class="col l">
 <section class="p"><h2>MISSION VITALS</h2><div id="meters"></div></section>
 <section class="p"><h2>NEXT DEADLINES</h2><div id="due"></div></section>
@@ -31,7 +31,8 @@
 <section class="p"><h2>ACTIVITY LOG</h2><div id="log"></div></section>
 </aside>
 
-<div class="cmd"><div class="chips"><button>Today</button><button>Stopwatch</button><button>Timer 25</button></div>
+</div>
+<div class="cmd"><div id="inline-actions" aria-label="Command results and actions"><button id="undo" aria-label="Undo delete" hidden></button><section id="permission" aria-label="Permission request" hidden></section></div><div class="chips"><button>Today</button><button>Stopwatch</button><button>Timer 25</button></div>
 <form id="f"><textarea id="in" rows="1" autocomplete="off" enterkeyhint="send" placeholder="How can I help you today?" aria-label="Command"></textarea><button type="submit">Send</button></form></div>
 </main>
 
