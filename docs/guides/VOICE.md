@@ -6,7 +6,7 @@
 | Fallback recogniser | browser Web Speech API, after one-time consent (audio may leave the machine) | Chromium with a stand-in recogniser |
 | Speech output | `voice_tts.py`: Kokoro 82M `af_heart` (default, local), Piper Cori (local fallback), browser voice, Amelia (ElevenLabs, optional). See below | real Piper audio played in Chromium; ElevenLabs against a local stand-in only |
 | Voice activity detection | energy-based end of speech in the browser; silent clips are never sent to whisper | unit and browser tests |
-| Wake word "Jarvis" | optional, **off by default**, local engine only, only while the page is visible | not tested with a person speaking |
+| Wake word "Jarvis" | **on by default** for the Command Centre unless explicitly disabled, local engine only, only while the page is visible | not tested with a person speaking |
 
 Setup (one engine shared with DO.IT, no sudo; this is what was used on the owner's laptop):
 
@@ -91,8 +91,7 @@ different person's voice and is never labelled Amelia. No voice was cloned from 
 recording, and the recording is not played back as a reply.
 
 Speech is **on by default** on a new installation, with Kokoro if it is installed, else Piper,
-else the browser voice. A mute you saved earlier is kept. Cloud speech, the wake
-word and continuous listening stay off until you turn them on. Nothing is spoken on page
+else the browser voice. A mute you saved earlier is kept. Cloud speech stays off until you turn it on. The Command Centre wake word defaults on unless explicitly disabled; browser microphone permission and the local recognition engine are required. Nothing is spoken on page
 load; JARVIS speaks replies to what you asked, reminders and workflow results, and an
 announcement that reaches several open windows is spoken by one of them only.
 
@@ -142,7 +141,7 @@ Settings (System tab; stored in the execution database, so they survive restarts
 shared with DO.IT): speak replies (mute), speak automatically, voice, fallback voice,
 allow cloud speech, cloud characters per day, volume, speaking rate, push-to-talk button,
 cache repeated short phrases. The microphone and the
-wake word are stored per browser. `Voice on/off`, "mute", "unmute", "stop speaking" and
+wake word are stored per browser. An existing wake-word opt-out is preserved; enable it in System → Voice if previously disabled. `Voice on/off`, "mute", "unmute", "stop speaking" and
 Escape work as before; Escape and "stop speaking" stop every client; a reply that starts afterwards is not cut off.
 
 One speaker at a time: every utterance names its owner (a Command Centre window, or
