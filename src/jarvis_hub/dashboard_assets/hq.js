@@ -668,8 +668,8 @@ if(!localStorage.getItem('jarvis-mic-ok')){if(!(await inlineConfirm("Voice input
 v.halt();const r=new SR();v.rec=r;r.lang=navigator.language||'en-US';r.interimResults=false;r.maxAlternatives=1;
 r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value='';run(t)}};r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')say('Voice input unavailable: '+e.error+'.')};
 r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic);
-/* optional wake word: off by default, local engine only, listens only while this page is open and visible */
-v.wake=localStorage.getItem('jarvis-wake')==='on';v.wakeBusy=false;
+/* Wake word defaults on; explicit opt-out persists. Local engine only, visible page only. */
+v.wake=localStorage.getItem('jarvis-wake')!=='off';v.wakeBusy=false;
 v.setWake=async on=>{if(on&&!(await v.status())){say('The wake word needs the local speech engine.');return false}v.wake=on;localStorage.setItem('jarvis-wake',on?'on':'off');if(on)wakeLoop();say(on?'Wake word on. Say "Jarvis" followed by a command.':'Wake word off.');return true};
 async function wakeLoop(){if(v.wakeBusy)return;v.wakeBusy=true;try{while(v.wake){if(document.hidden||v.speaking||v.busy||!online||Date.now()<v.quietUntil){await new Promise(r=>setTimeout(r,800));continue}
 let text='';try{text=await v.listenLocal({maxMs:6000,silenceMs:700,waitMs:4000})}catch{await new Promise(r=>setTimeout(r,3000));continue}
