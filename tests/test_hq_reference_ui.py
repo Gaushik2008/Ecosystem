@@ -85,6 +85,31 @@ def test_reference_dashboard_ui(hub):
                     page.wait_for_function("G.real.memories.some(m => m.content === 'I prefer local AI')")
                     assert page.evaluate("workGraph().nodes.some(n => n.label === 'I prefer local AI')")
                     assert not page.evaluate("workGraph().nodes.some(n => n.label.startsWith('Evaluation memory'))")
+
+                    # Scope wins over tags, registered repos belong under Projects,
+                    # and unrelated global data never joins a project by substring.
+                    assert page.evaluate("""() => {
+                        const saved=G.real,oldItems=items;
+                        try {
+                            items=[{id:'tracker-demo',k:'project',t:'Demo',st:0,d:''}];
+                            G.real={projects:[{name:'demo',exists:true},{name:'Lab',exists:true}],memories:[
+                                {memory_id:'a',scope:'project',project:'DEMO',category:'fact',tags:['education'],content:'A project fact'},
+                                {memory_id:'b',scope:'global',category:'fact',tags:['education'],content:'Study Demo at college'},
+                                {memory_id:'c',scope:'global',category:'preference',tags:[],content:'A preference'},
+                                {memory_id:'d',scope:'project',project:'Unregistered',category:'goal',tags:[],content:'A project goal'},
+                                {memory_id:'e',scope:'global',category:'fact',tags:['privacy'],content:'A private fact'},
+                                {memory_id:'f',scope:'global',category:'fact',tags:[],content:'Evaluation memory for testing'},
+                            ]};
+                            const g=workGraph(),has=(a,b)=>g.links.some(e=>e[0]===a&&e[1]===b);
+                            return has('project','tracker-demo')&&!g.nodes.some(n=>n.id==='repo:demo')&&
+                                has('tracker-demo','mem:a')&&has('topic:education','mem:b')&&
+                                has('topic:preferences','mem:c')&&has('project','repo:lab')&&
+                                has('project','repo:unregistered')&&has('repo:unregistered','mem:d')&&
+                                has('topic:privacy','mem:e')&&!g.nodes.some(n=>n.id==='mem:f')&&
+                                !has('me','repo:lab')&&!has('tracker-demo','mem:b')&&
+                                g.links.every(e=>g.nodes.some(n=>n.id===e[0])&&g.nodes.some(n=>n.id===e[1]));
+                        } finally {G.real=saved;items=oldItems}
+                    }""")
                     page.locator("#kg").focus()
                     page.locator("#kg").press(".")
                     expect(page.locator(".gx-card")).to_be_visible()
