@@ -154,7 +154,10 @@ See [Token Factory setup and limitations](NEBIUS_TOKEN_FACTORY.md).
 stopwatch and command box included; its prototype seed data, browser storage, client-side
 timer and keyword-only replies were replaced by the backend). Items accept the planner
 fields `tm` (HH:MM), `p` (1-3), `url` (http/https) and `sub` (up to 20 steps) in `x`.
-Speech output is described in [the voice guide](../guides/VOICE.md). `POST /v1/inference/lease` and
+Speech output is described in [the voice guide](../guides/VOICE.md). Related authenticated endpoints:
+`GET/POST /v1/personality`, `GET/POST /v1/hq/proactive`, `GET /v1/hq/proactive/history`;
+`GET /v1/voice/status` includes aggregate synthesis metrics without spoken text.
+`POST /v1/inference/lease` and
 `DELETE /v1/inference/lease/{id}` let DO.IT's own local chat hold the shared inference slot
 ([guide](../guides/INFERENCE.md)). It reuses the
 dashboard token (same tab, or `/hq#token=…`). Projects, agents, hackathons,

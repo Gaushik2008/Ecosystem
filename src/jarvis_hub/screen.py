@@ -77,15 +77,17 @@ def _path() -> Path:
 
 
 def enabled() -> bool:
+    path = _path()
+    storage.assert_storage_safe(path.parent)
     try:
-        return json.loads(_path().read_text()).get("enabled") is True
+        return json.loads(path.read_text()).get("enabled") is True
     except (OSError, ValueError, AttributeError):
         return False  # off until the user turns it on
 
 
 def set_enabled(on: bool) -> dict:
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    storage.ensure_private_dir(path.parent)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         json.dump({"enabled": bool(on)}, handle)

@@ -215,6 +215,10 @@ The Command Centre can also plan and run **multi-step workflows** with per-step 
 ([guide](docs/guides/WORKFLOWS.md)), listen through **local speech recognition** and speak with a
 shared voice (local Kokoro 82M `af_heart` by default, Piper and the browser voice as fallbacks, optional ElevenLabs: [voice](docs/guides/VOICE.md)), drive DO.IT's EMO robot ([DO.IT](docs/guides/DESKTOP_ASSISTANT.md)),
 and search memory semantically ([benchmark](docs/engineering/MEMORY_BENCHMARK.md)).
+Advanced local conversation adds adaptive endpointing, cancellable streaming speech,
+label-only emotion cues, a persistent personality profile (`/v1/personality`) and
+opt-in proactive suggestions (`/v1/hq/proactive`); modern voice benchmarks are in the
+voice guide.
 Status per requirement: [JARVIS_PROGRESS.md](docs/engineering/JARVIS_PROGRESS.md).
 
 The **JARVIS Command Centre** (the landing page `/`, also at `/hq`) keeps projects,
@@ -228,7 +232,10 @@ sent message with **Save as memory**, and opt in
 to relevant memory recall for a single local chat reply. Conversations remain
 ephemeral; no chats are saved automatically. Memory is never automatically sent
 to task providers, and other projects are excluded from recall. The SQLite
-store uses private filesystem permissions, not encryption; do not store secrets. A full
+store uses private filesystem permissions by default; set `JARVIS_HUB_REQUIRE_ENCRYPTED_STORAGE=1`
+to fail closed unless the state directory is on a mounted encrypted filesystem (see
+[voice and storage guide](docs/guides/VOICE.md#encrypted-storage-policy-and-recovery) and
+`jarvis-hub storage-check`). Do not store secrets. A full
 scope (500 records) refuses new records instead of evicting old ones, and expired
 records cannot be corrected. Replies render tables and code with copy actions. Read the
 [API guide](docs/engineering/DASHBOARD_API.md) and [platform audit](docs/engineering/UNIFIED_PLATFORM_AUDIT.md).

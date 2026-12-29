@@ -67,8 +67,10 @@ def _path() -> Path:
 
 def settings() -> dict:
     """Cloud is off, for every provider, until the user turns it on."""
+    path = _path()
+    storage.assert_storage_safe(path.parent)
     try:
-        raw = json.loads(_path().read_text())
+        raw = json.loads(path.read_text())
     except (OSError, ValueError):
         raw = {}
     raw = raw if isinstance(raw, dict) else {}
@@ -93,7 +95,7 @@ def save(*, cloud=None, mode=None, providers=None) -> dict:
             raise ValueError("providers must map known provider names to true or false.")
         cur["providers"].update(providers)
     path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    storage.ensure_private_dir(path.parent)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         json.dump(cur, handle)

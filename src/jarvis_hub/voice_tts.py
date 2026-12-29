@@ -61,6 +61,58 @@ class SpeechError(ValueError):
         self.status = status
 
 
+def _blank_metrics() -> dict[str, Any]:
+    """Aggregate latency only. Spoken text, owners and prompts are deliberately never recorded."""
+    return {"requests": 0, "completed": 0, "failed": 0, "cancelled": 0, "cache_hits": 0,
+            "providers": {}, "lat_samples": []}
+
+
+def _store() -> dict[str, Any]:
+    return _state.setdefault("metrics", _blank_metrics())
+
+
+def _latency_ms() -> dict[str, Any]:
+    samples = sorted(_store().get("lat_samples", []))
+    if not samples:
+        return {"count": 0, "last": None, "avg": None, "p95": None, "max": None}
+    idx = min(len(samples) - 1, max(0, int(0.95 * (len(samples) - 1) + 0.999)))
+    return {"count": len(samples), "last": round(samples[-1], 1),
+            "avg": round(sum(samples) / len(samples), 1), "p95": round(samples[idx], 1),
+            "max": round(samples[-1], 1)}
+
+
+def metrics() -> dict[str, Any]:
+    """Snapshot of synthesis latency/outcome counters, safe for unauthenticated-free local clients."""
+    m = _store()
+    return {"requests": m.get("requests", 0), "completed": m.get("completed", 0),
+            "failed": m.get("failed", 0), "cancelled": m.get("cancelled", 0),
+            "cache_hits": m.get("cache_hits", 0), "providers": dict(m.get("providers", {})),
+            "latency_ms": _latency_ms()}
+
+
+def reset_metrics() -> dict[str, Any]:
+    _state["metrics"] = _blank_metrics()
+    return metrics()
+
+
+def _metric_done(kind: str, provider: str | None, started: float) -> None:
+    m = _store()
+    if kind == "completed":
+        m["completed"] = m.get("completed", 0) + 1
+        elapsed = round((time.perf_counter() - started) * 1000, 1)
+        samples = m.setdefault("lat_samples", [])
+        samples.append(elapsed)
+        if len(samples) > 200:  # bounded in memory; only aggregates are exposed
+            del samples[: len(samples) - 200]
+        if provider:
+            providers = m.setdefault("providers", {})
+            providers[provider] = providers.get(provider, 0) + 1
+    elif kind == "cancelled":
+        m["cancelled"] = m.get("cancelled", 0) + 1
+    else:
+        m["failed"] = m.get("failed", 0) + 1
+
+
 def _roots() -> list[Path]:
     roots = [Path(os.environ["JARVIS_HUB_TTS_DIR"])] if os.environ.get("JARVIS_HUB_TTS_DIR") else []
     return roots + [Path.home() / ".cache" / "doit-tts"]
@@ -262,8 +314,10 @@ def _provider_path() -> Path:
 
 
 def _saved_provider() -> dict:
+    path = _provider_path()
+    storage.assert_storage_safe(path.parent)
     try:
-        data = json.loads(_provider_path().read_text())
+        data = json.loads(path.read_text())
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -413,6 +467,7 @@ def status() -> dict:
     files = _cache_files()
     return {"settings": cfg, "saved": body is not None, "active": active, "label": label, "error": _state["error"],
             "cache": {"phrases": len(files), "bytes": sum(f.stat().st_size for f in files)},
+            "metrics": metrics(),
             "amelia": {"configured": cloud is not None, "has_key": bool(_key()), "allowed": cfg["cloud"],
                        "voice_id": cloud[1] if cloud else _saved_provider().get("voice_id") or None,
                        "voice_name": verified, "used_today": usage["chars"], "plan": _state["plan"],
@@ -462,10 +517,14 @@ def _check_owner(owner: Any) -> None:
 
 
 def stop(owner: Any = "all") -> dict:
-    """Tell every client to stop talking now. The client that asked names itself, so the
-    signal coming back does not cut off its own next reply."""
+    """Tell every client to stop talking now and cancel any queued synthesis.
+
+    The client that asked names itself, so the signal coming back does not cut off its own next
+    reply. In-flight synthesis checks the generation before returning audio, so a barge-in never
+    ships a late clip."""
     _check_owner(owner)
     _state["owner"] = None
+    _state["generation"] = _state.get("generation", 0) + 1
     _event(owner, "stopped")
     return {"stopped": True}
 
@@ -573,8 +632,9 @@ def _amelia(text: str, rate: float, limit: int) -> bytes:
 def speak(text: Any, owner: Any, *, preview: bool = False, cancelled=None) -> tuple[bytes, str, str]:
     """Synthesise one short utterance. Returns (audio, mime type, voice used).
 
-    ``cancelled()`` is asked once the request reaches the front of the queue: speech nobody is
-    waiting for any more (interrupted, superseded) is not generated."""
+    ``cancelled()`` is asked once the request reaches the front of the queue and again before the
+    finished clip is returned: speech nobody is waiting for any more (interrupted, superseded, or
+    stopped through /v1/voice/stop) is not generated or shipped late."""
     if not isinstance(text, str) or not text.strip() or len(text) > MAX_CHARS:
         raise SpeechError(f"Provide 1 to {MAX_CHARS} characters of text.")
     _check_owner(owner)
@@ -584,12 +644,26 @@ def speak(text: Any, owner: Any, *, preview: bool = False, cancelled=None) -> tu
     order = [v for v in _order(cfg) if v != "browser"]
     if not order:
         raise SpeechError("No server voice is available; use the browser voice.", 503)
+    gen = _state.get("generation", 0)
+    started = time.perf_counter()
+    m = _store()
+    m["requests"] = m.get("requests", 0) + 1
+
+    def stale() -> bool:
+        return _state.get("generation", 0) != gen or bool(cancelled and cancelled())
+
+    if stale():
+        _metric_done("cancelled", None, started)
+        _event(owner, "cancelled")
+        raise SpeechError("Cancelled.", 499)
     if _state["owner"] != owner:  # a new speaker: everyone else goes quiet
         _state["owner"] = owner
         _event(owner, "speaking")
     error, text = None, text.strip()
     with _LOCK:
-        if cancelled and cancelled():
+        if stale():
+            _metric_done("cancelled", None, started)
+            _event(owner, "cancelled")
             raise SpeechError("Cancelled.", 499)
         for name in order:
             mime = "audio/mpeg" if name == "amelia" else "audio/wav"
@@ -601,17 +675,32 @@ def speak(text: Any, owner: Any, *, preview: bool = False, cancelled=None) -> tu
                 if cfg["cache"]:
                     cached = _cache_dir() / (key + ".audio")
                     if cached.is_file():
+                        if stale():
+                            _metric_done("cancelled", None, started)
+                            _event(owner, "cancelled")
+                            raise SpeechError("Cancelled.", 499)
                         os.utime(cached)
                         _state["error"] = error
+                        m = _store()
+                        m["cache_hits"] = m.get("cache_hits", 0) + 1
+                        _metric_done("completed", name, started)
                         return cached.read_bytes(), mime, name
                 audio = (_amelia(text, cfg["rate"], cfg["cloud_limit"]) if name == "amelia"
                          else _kokoro_say(said, cfg["kokoro_voice"], cfg["rate"]) if name == "kokoro"
                          else _piper(said, cfg["rate"]))
+                if stale():  # a barge-in while synthesising: never cache or return the stale clip
+                    _metric_done("cancelled", None, started)
+                    _event(owner, "cancelled")
+                    raise SpeechError("Cancelled.", 499)
                 if cfg["cache"]:
                     _remember(key, text, audio)
                 _state["error"] = error
+                _metric_done("completed", name, started)
                 return audio, mime, name
             except SpeechError as exc:
+                if exc.status == 499:
+                    raise
                 error = error or str(exc)
     _state["error"] = error
+    _metric_done("failed", None, started)
     raise SpeechError(error or "Speech failed.", 503)

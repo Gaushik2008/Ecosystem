@@ -189,3 +189,61 @@ Troubleshooting:
 
 Not verified: how the voices sound to a person, loudspeaker output, and the exact Amelia
 voice. Tests check that real audio is generated, decoded and played, not its quality.
+
+## Advanced local conversation (2026-12-30)
+
+All of this stays on this computer; nothing here adds a cloud call, a paid API or a new model.
+
+| Area | Implementation | Verified with |
+| --- | --- | --- |
+| Voice lifecycle | `jarvis_voice.py` states: `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`, plus `USER_SPEAKING`, `PROCESSING`, `WAITING`, `INTERRUPTED`, `DO_NOT_DISTURB`, `ERROR_RECOVERY`. Transitions reject stale tokens after an interrupt, error or do-not-disturb. | unit tests (`tests/test_voice_advanced.py`) |
+| Adaptive turn detection | `voice_local.EndpointDetector` and the browser recorder's opt-in adaptive mode stretch the silence wait from the base value toward a cap when measured room noise is high, while steady noise cannot hold the microphone open or be learned as speech. | unit tests; benchmarked below |
+| Streaming speech and interruption | Replies are split into sentence pieces; the next piece is synthesized while the current one plays. Stopping aborts the in-flight request (renderer `AbortSignal` → preload → Electron main `AbortController` → destroyed hub HTTP request), discards stale audio and never falls back to a robot voice. | node tests; Electron unit tests |
+| Metrics without text | `GET /v1/voice/status` includes aggregate synthesis counts and latency (requests, completed, failed, cancelled, cache hits, per-provider counts, avg/p95/max ms). Spoken text, prompts and owners are never stored. | unit tests; inspect `/v1/voice/status` |
+| Emotion cues | `emotion.py` maps a fixed English word list to label/intensity/arousal/valence plus a safe response-style instruction. It is not a diagnosis, never returns the input text and is injected into chat only as a short label. | unit tests |
+| Personality | `GET/POST /v1/personality` stores `name`, `tone`, `verbosity`, `humor`, `empathy`, `traits`, `proactivity` in the hub database; `dashboard_chat.py` includes the saved profile in its local chat system prompt. | unit + HTTP tests |
+| Proactive suggestions | `GET/POST /v1/hq/proactive` and `GET /v1/hq/proactive/history` control opt-in quiet-hours-aware suggestions; default proactivity is `quiet`, with a per-hour cap and deduplication. | unit + HTTP tests |
+
+Measured on the target laptop (`python3 scripts/bench_voice.py` and
+`python3 scripts/bench_voice_advanced.py`, 5 runs, temporary state directory):
+
+| Measurement | Result |
+| --- | --- |
+| Kokoro first request including model load | 4.22 s |
+| Kokoro short / medium / long utterance median | 1.05 s / 3.59 s / 7.94 s |
+| Kokoro 3-sentence reply as one whole clip | 4.88 s median before first audio |
+| Same reply streamed: first sentence | 0.78 s median before first audio (6.3× sooner, 4.1 s saved) |
+| Kokoro worker memory loaded | ~710–720 MB RSS |
+| Kokoro CPU per audio second | ~1.7–1.85 s (4 threads) |
+| Cached fixed phrase | ~1.1 ms median |
+| Local whisper.cpp `base.en` ASR on a 1.4 s clip | ~1.1 s median (RTF ~0.77) |
+| Adaptive endpoint wait (base 700 ms, cap 1500 ms) | ~1.12 s quiet room, ~1.64 s noisy room |
+| Dashboard request latency idle vs while speaking | 2.2 ms vs 2.8 ms median |
+
+Limits: Kokoro synthesis is not true audio streaming; latency is improved by
+sentence-level pipelining. Cancellation stops late audio being returned or played,
+but a Kokoro subprocess already mid-inference may finish in the background. CPU
+and memory figures vary with other workloads; physical loudspeaker/microphone
+echo cancellation still depends on the device and browser.
+
+## Encrypted storage policy and recovery
+
+By default the hub keeps its private state at `~/.jarvis-hub` (or
+`JARVIS_HUB_HOME`) with owner-only permissions, without requiring encryption.
+Set `JARVIS_HUB_REQUIRE_ENCRYPTED_STORAGE=1` to require a real mounted encrypted
+filesystem (for example `gocryptfs`; a directory name or marker file is not
+enough):
+
+```bash
+jarvis-hub storage-check          # read-only policy/report; exit 2 when blocked
+jarvis-hub storage-check --json
+jarvis-hub storage-check --plan   # non-destructive, manual recovery plan
+```
+
+When encryption is required and the state directory is not on a supported
+encrypted mount, database, memory and JSON state access fail closed before
+opening or creating files; existing plaintext files are not modified or replaced.
+The recovery plan walks through creating/unlocking an encrypted mount, copying
+the legacy data read-only while JARVIS is stopped, verifying it, keeping the old
+directory as a backup, and switching `JARVIS_HUB_HOME` to the encrypted mount.
+Nothing is migrated or deleted automatically.

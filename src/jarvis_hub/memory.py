@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from jarvis_hub.storage import default_state_dir
+from jarvis_hub.storage import assert_storage_safe, default_state_dir
 from jarvis_hub import db as _db
 
 # ---------------------------------------------------------------------------
@@ -118,6 +118,7 @@ def _memory_db_path() -> Path:
 
 def _connect() -> sqlite3.Connection:
     path = _memory_db_path()
+    assert_storage_safe(path.parent)  # never silently create or open an unencrypted replacement DB
     _db._check_private_dir(path.parent, create=True)
     # Upgrade legacy databases only when they are ordinary, singly linked
     # files owned by the current user inside the private state directory.

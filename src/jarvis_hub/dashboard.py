@@ -431,6 +431,14 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, self._status()
             if path == "/v1/hq/reminders":
                 return 200, hq_reminders.settings()
+            if path == "/v1/hq/proactive":
+                return 200, {"settings": hq_reminders.settings(),
+                             "history": hq_reminders.proactive_history()}
+            if path == "/v1/hq/proactive/history":
+                return 200, hq_reminders.proactive_history()
+            if path == "/v1/personality":
+                from jarvis_hub import personality
+                return 200, personality.get()
             if path == "/v1/voice/status":
                 return 200, {**voice_local.status(), "speech": voice_tts.status()}
             if path == "/v1/inference":
@@ -691,6 +699,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/hq/reminders":
                 try:
                     return 200, hq_reminders.update_settings(self._body())
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/proactive":
+                try:
+                    return 200, {"settings": hq_reminders.update_settings(self._body()),
+                                 "history": hq_reminders.proactive_history()}
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+            if path == "/v1/personality":
+                from jarvis_hub import personality
+                try:
+                    return 200, personality.update(self._body())
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
             if path == "/v1/voice/settings":

@@ -13,7 +13,9 @@ from typing import Any
 from jarvis_hub import db, hq_store
 
 REPEATS = ("daily", "weekdays", "weekly", "monthly")
-DEFAULT_SETTINGS = {"enabled": False, "quiet_start": 22, "quiet_end": 7, "lead_days": 1, "health": True}
+DEFAULT_SETTINGS = {"enabled": False, "quiet_start": 22, "quiet_end": 7, "lead_days": 1, "health": True,
+                    "proactive": False, "proactive_max_per_hour": 2}
+PROACTIVE_HISTORY = 50
 _CLOSED = {"planner": 1, "agent": 3, "project": 3, "hack": 3, "intern": 4}
 
 
@@ -69,9 +71,11 @@ def update_settings(raw: Any) -> dict:
         raise ValueError("Unknown reminder setting.")
     merged = {**settings(), **raw}
     if (type(merged["enabled"]) is not bool or type(merged["health"]) is not bool
+            or type(merged["proactive"]) is not bool
             or not all(type(merged[k]) is int and 0 <= merged[k] <= 23 for k in ("quiet_start", "quiet_end"))
-            or type(merged["lead_days"]) is not int or not 0 <= merged["lead_days"] <= 14):
-        raise ValueError("Reminders need enabled/health booleans, quiet hours 0-23 and lead_days 0-14.")
+            or type(merged["lead_days"]) is not int or not 0 <= merged["lead_days"] <= 14
+            or type(merged["proactive_max_per_hour"]) is not int or not 1 <= merged["proactive_max_per_hour"] <= 5):
+        raise ValueError("Reminders need enabled/health booleans, proactive cap 1-5, quiet hours 0-23 and lead_days 0-14.")
     with db.connect() as conn, db.transaction(conn):
         _, version = hq_store._doc(conn, "notify")
         hq_store._put_doc(conn, "notify", merged, version + 1)
@@ -144,6 +148,73 @@ def tick(now: float | None = None) -> list[str]:
     return sent
 
 
+def _proactive_candidates(now: float) -> list[tuple[str, str]]:
+    cfg = settings()
+    local = datetime.fromtimestamp(now)
+    today = local.date()
+    items = hq_store.get_state()["items"]
+    out = []
+    for key, text in _candidates(items, today, cfg["lead_days"]):
+        # One quiet, opt-in nudge per due item, never a command or automatic action.
+        if text.startswith("Task"):
+            prompt = text + ". Would a short focus block help?"
+        else:
+            prompt = text + ". Would you like to review it?"
+        out.append((key, prompt))
+    # Deterministic order (nearest due first) and bounded volume.
+    out.sort(key=lambda pair: pair[0])
+    return out
+
+
+def proactive_history() -> dict:
+    with db.connect() as conn:
+        body, _ = hq_store._doc(conn, "proactive")
+    body = body if isinstance(body, dict) else {}
+    return {"sent": list(body.get("sent") or [])[-PROACTIVE_HISTORY:],
+            "count": len(body.get("sent") or [])}
+
+
+def proactive_tick(now: float | None = None) -> list[dict]:
+    """Opt-in, quiet-hours-aware, deduplicated, hourly-rate-limited local suggestions.
+
+    Returns the suggestions created by this call. Suggestions are stored as runtime history and
+    events only; nothing is sent over the network and nothing is changed or executed.
+    """
+    now = time.time() if now is None else float(now)
+    cfg = settings()
+    if not cfg["enabled"] or not cfg["proactive"]:
+        return []
+    local = datetime.fromtimestamp(now)
+    if quiet(local.hour, cfg["quiet_start"], cfg["quiet_end"]):
+        return []
+    today = local.date().isoformat()
+    candidates = _proactive_candidates(now)
+    sent_now = []
+    with db.connect() as conn, db.transaction(conn):
+        body, version = hq_store._doc(conn, "proactive")
+        body = body if isinstance(body, dict) else {}
+        log = {k: v for k, v in (body.get("log") or {}).items() if str(v).startswith(today)}
+        history = list(body.get("sent") or [])
+        hour_ago = now - 3600
+        sent_timestamps = [float(e.get("ts", 0)) for e in history if float(e.get("ts", 0)) >= hour_ago]
+        budget = max(0, cfg["proactive_max_per_hour"] - len(sent_timestamps))
+        for key, text in candidates:
+            daily = f"{key}@{today}"
+            if daily in log or budget <= 0:
+                continue
+            entry = {"key": key, "text": text, "at": local.isoformat(timespec="seconds"), "ts": now}
+            log[daily] = today
+            history.append(entry)
+            sent_now.append({"key": key, "text": text, "at": entry["at"]})
+            budget -= 1
+            db.record_event(conn, "hq", "proactive", "proactive.suggestion", state="suggestion",
+                            detail={"text": text[:300]})
+        if sent_now:
+            hq_store._put_doc(conn, "proactive",
+                              {"log": log, "sent": history[-PROACTIVE_HISTORY:]}, version + 1)
+    return sent_now
+
+
 def briefing(now: float | None = None) -> dict:
     """Deterministic daily briefing from persisted data and measured health."""
     from jarvis_hub import jarvis_briefing
@@ -168,8 +239,10 @@ def loop(stopped, interval: float = 60.0) -> None:
     while not stopped.wait(interval):
         try:
             tick()
+            proactive_tick()
         except Exception:  # noqa: BLE001 - a failed pass is retried next interval
             pass
 
 
-__all__ = ["tick", "briefing", "settings", "update_settings", "recurrences", "next_due", "loop"]
+__all__ = ["tick", "proactive_tick", "proactive_history", "briefing", "settings", "update_settings",
+           "recurrences", "next_due", "loop"]

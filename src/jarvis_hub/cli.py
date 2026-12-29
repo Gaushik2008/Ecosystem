@@ -249,6 +249,10 @@ def main(argv=None) -> int:
 
     doctor = sub.add_parser("doctor", help="check installed tools and services")
     doctor.add_argument("--json", action="store_true", help="emit checks as JSON")
+    storage_check = sub.add_parser("storage-check",
+                                   help="check encrypted-at-rest storage policy (read-only; never migrates)")
+    storage_check.add_argument("--json", action="store_true", help="emit a machine-readable report")
+    storage_check.add_argument("--plan", action="store_true", help="include the reviewed legacy recovery steps")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     c = sub.add_parser("config", help="print a config snippet")
     c.add_argument("target", choices=["openjarvis", "freebuff"])
@@ -288,7 +292,14 @@ def main(argv=None) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         if a.json:
-            print(json.dumps(report, indent=2))
+            out = dict(report)
+            state = out.get("state", out)
+            if state.get("blocked") and "recovery_plan" not in out:
+                # Read-only, reviewed migration guidance; never performed automatically.
+                plan = storage.recovery_plan()
+                out["recovery_plan"] = {"automatic": plan["automatic"], "destructive": plan["destructive"],
+                                        "steps": plan["steps"]}
+            print(json.dumps(out, indent=2))
         else:
             today = report["today"]
             print(f"Today: {today['local_requests']} local requests "
@@ -316,6 +327,34 @@ def main(argv=None) -> int:
         return agency.command(a, _foreground)
     if a.cmd == "multi-agent":
         return multi_agent.command(a, _foreground)
+    if a.cmd == "storage-check":
+        from jarvis_hub import storage
+        try:
+            report = storage.recovery_plan() if a.plan else storage.storage_info()
+        except storage.StorageGuardError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        if a.json:
+            out = dict(report)
+            state = out.get("state", out)
+            if state.get("blocked") and "recovery_plan" not in out:
+                # Read-only, reviewed migration guidance; never performed automatically.
+                plan = storage.recovery_plan()
+                out["recovery_plan"] = {"automatic": plan["automatic"], "destructive": plan["destructive"],
+                                        "steps": plan["steps"]}
+            print(json.dumps(out, indent=2))
+        else:
+            print(f"State directory: {report.get('path', report.get('state', {}).get('path'))}")
+            state = report.get("state", report)
+            print("Encrypted-at-rest: " + ("encrypted (" + str(state.get("fstype")) + ")" if state.get("encrypted") else "not detected"))
+            print("Policy: " + ("required" if state.get("required") else "not required (set JARVIS_HUB_REQUIRE_ENCRYPTED_STORAGE=1 to require)"))
+            if state.get("blocked"):
+                print("BLOCKED: refusing plaintext state. Existing files were not modified.")
+            if report.get("steps"):
+                print("Reviewed recovery steps (manual, non-destructive):")
+                for index, step in enumerate(report["steps"], 1):
+                    print(f"  {index}. {step}")
+        return 2 if report.get("blocked") or report.get("state", {}).get("blocked") else 0
     if a.cmd == "dashboard":
         return dashboard.command(a)
     if a.cmd == "metrics":

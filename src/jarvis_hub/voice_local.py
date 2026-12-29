@@ -41,10 +41,17 @@ def engine() -> tuple[Path, Path] | None:
     return None
 
 
+ENDPOINT = {"silence_ms": 900, "min_silence_ms": 450, "max_silence_ms": 1600,
+            "no_speech_ms": 7000, "max_ms": 15000, "min_threshold": 0.006,
+            "on_factor": 3.0, "off_factor": 1.8, "short_utterance_ms": 1200, "short_extra_ms": 350,
+            "noise_ceiling": 0.02}
+
+
 def status() -> dict:
     found = engine()
     return {"available": found is not None, "engine": "whisper.cpp" if found else None,
             "model": found[1].name if found else None, "network": False,
+            "endpoint": dict(ENDPOINT),
             "setup": None if found else "Build whisper.cpp into ~/.cache/doit-asr (DesktopAssistant "
                                         "scripts/setup-local-asr.sh) or set JARVIS_HUB_ASR_DIR."}
 
@@ -87,6 +94,92 @@ def has_speech(data: bytes, fmt: dict) -> bool:
             loudest = max(loudest, math.sqrt(sum(x * x for x in chunk) / len(chunk)))
     return loudest >= SPEECH_RMS
 
+
+class EndpointDetector:
+    """Adaptive energy-based turn detector for normalized mono RMS frames (0..1).
+
+    The noise floor follows minimum statistics: it drops immediately to quieter frames and creeps
+    up slowly, so a voice is never learned as background. The silence wait adapts between
+    ``min_silence_ms`` and ``max_silence_ms`` based on measured room noise, keeping quiet rooms
+    responsive while tolerating noisy rooms without waiting forever. A soft residual above the
+    release threshold extends the "still hearing something" window, but only a strong speech-level
+    frame can move the endpoint deadline, so steady room noise cannot hold the microphone open.
+    Pure and deterministic: callers pass timestamps in milliseconds. Returns
+    'continue' | 'end' | 'no-speech' | 'max'.
+    """
+
+    def __init__(self, **options):
+        cfg = {**ENDPOINT, **options}
+        if not (0 < cfg["min_silence_ms"] <= cfg["silence_ms"] <= cfg["max_silence_ms"]):
+            raise ValueError("Endpoint silence bounds must satisfy 0 < min <= silence <= max.")
+        self.cfg = cfg
+        self.floor = None
+        self.ema = 0.0
+        self.peak = 0.0
+        self.t0 = None
+        self.heard = False
+        self.speech_start = 0.0
+        self.last_voice = 0.0
+        self.last_strong = 0.0
+        self._last_verdict = "continue"
+
+    @property
+    def noise_floor(self) -> float:
+        return float(self.floor or 0.0)
+
+    def adaptive_silence_ms(self, effective_silence):
+        """Quiet rooms use near the base wait; measured room noise stretches it to the cap."""
+        floor = float(self.floor or 0.0)
+        room = min(1.0, max(0.0, floor / max(0.001, self.cfg["noise_ceiling"])))
+        span = max(0.0, self.cfg["max_silence_ms"] - self.cfg["silence_ms"])
+        return min(self.cfg["max_silence_ms"], effective_silence + span * room)
+
+    def push(self, rms, now):
+        cfg = self.cfg
+        rms = max(0.0, float(rms))
+        now = float(now)
+        if self.t0 is None:
+            self.t0 = now
+            self.last_voice = now
+            self.speech_start = now
+            self.last_strong = now
+        increased = rms > self.ema if self.ema else True
+        self.ema = (self.ema * 0.2 + rms * 0.8) if self.ema and increased else (
+            self.ema * 0.6 + rms * 0.4 if self.ema else rms)
+        # Minimum statistics: start from the first measured frame (so steady fan noise is not
+        # mistaken for speech), drop instantly to quieter frames, creep up slowly so a voice is
+        # never learned as background.
+        self.floor = rms if self.floor is None else min(rms, min(self.floor * 1.015 + 1e-5, 0.03))
+        on = max(cfg["min_threshold"] * 1.5, self.floor * cfg["on_factor"])
+        off = max(cfg["min_threshold"], self.floor * cfg["off_factor"])
+        if self.ema > on:
+            if not self.heard:
+                self.speech_start = now
+            self.heard = True
+            self.peak = max(self.ema, self.peak * 0.995)
+            self.last_voice = now
+            self.last_strong = now
+        elif self.heard and self.ema > off:
+            # Soft residual (room noise, a fan, a fading tail) extends presence only; the
+            # endpoint deadline and backstop below still follow the last clear speech frame.
+            self.last_voice = now
+        if self.heard and now - self.speech_start > cfg["max_ms"]:
+            self._last_verdict = "max"
+            return "max"
+        if self.heard:
+            utterance_ms = self.last_voice - self.speech_start
+            base = cfg["silence_ms"] + (cfg["short_extra_ms"] if utterance_ms < cfg["short_utterance_ms"] else 0)
+            limit = min(cfg["max_silence_ms"], self.adaptive_silence_ms(base))
+            if now - self.last_voice > limit:
+                self._last_verdict = "end"
+                return "end"
+            if now - self.last_strong > max(limit * 2, 2200):
+                self._last_verdict = "end"
+                return "end"
+        if not self.heard and now - self.t0 > cfg["no_speech_ms"]:
+            self._last_verdict = "no-speech"
+            return "no-speech"
+        return "continue"
 
 def transcribe(data: bytes, *, language: str = "en") -> dict:
     fmt = validate_wav(data)

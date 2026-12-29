@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from jarvis_hub.profiles import DEFAULT_PROFILES
-from jarvis_hub.storage import default_state_dir, save_json, writer_lock
+from jarvis_hub.storage import assert_storage_safe, default_state_dir, save_json, writer_lock
 
 VERSION = 1
 MAX_FILE_BYTES = 256 * 1024
@@ -72,6 +72,7 @@ def _validate(data: Any) -> Dict[str, Any]:
 
 def load() -> Dict[str, Any]:
     path = settings_path()
+    assert_storage_safe(path.parent)
     if not path.exists():
         return _defaults()
     if path.is_symlink() or not path.is_file():

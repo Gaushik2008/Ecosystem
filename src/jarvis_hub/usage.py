@@ -42,6 +42,7 @@ def _number(value) -> int:
 
 def _read(path: Path, day: str) -> dict:
     empty = _empty(day)
+    storage.assert_storage_safe(path.parent)
     try:
         with path.open("rb") as handle:
             value = json.loads(handle.read(8193))

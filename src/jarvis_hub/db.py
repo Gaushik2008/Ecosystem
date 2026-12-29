@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from jarvis_hub.storage import default_state_dir
+from jarvis_hub.storage import assert_storage_safe, default_state_dir
 
 SCHEMA_VERSION = 4
 MAX_FOREGROUND_TASKS = 200
@@ -429,6 +429,7 @@ def connect(
     check_integrity: bool = False,
 ) -> Iterator[sqlite3.Connection]:
     path = db_path(state_dir)
+    assert_storage_safe(path.parent)  # fail closed before any plaintext file/directory is created
     if not path.exists() and (not create or read_only):
         raise FileNotFoundError(path)
     _check_private_dir(path.parent, create=create and not read_only)
