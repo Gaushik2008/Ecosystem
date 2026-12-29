@@ -82,6 +82,9 @@ def test_reference_dashboard_ui(hub):
                 assert page.locator("#f").evaluate("(e) => e.getBoundingClientRect().bottom <= innerHeight + 1")
                 if name == "Graph":
                     expect(page.locator(".gx-tools")).to_be_visible()
+                    expect(page.locator(".gx-tools button")).to_have_count(1)
+                    expect(page.locator(".gx-tools button")).to_have_text("Reset view")
+                    expect(page.locator(".gx-tools input[aria-label=\'Search nodes\']")).to_be_visible()
                     page.wait_for_function("G.real.memories.some(m => m.content === 'I prefer local AI')")
                     assert page.evaluate("workGraph().nodes.some(n => n.label === 'I prefer local AI')")
                     assert not page.evaluate("workGraph().nodes.some(n => n.label.startsWith('Evaluation memory'))")
