@@ -150,8 +150,8 @@ const G={src:'work',ext:null,pos:new Map(),cam:null,sel:null,q:'',run:0,real:{me
 const PAL=['#6f9fd8','#8b93c9','#6db0b4','#b9a37a','#b58a9c','#8fa98a','#9aa7b8','#c2906f'];
 function workGraph(){return linkReal(baseGraph())}
 function baseGraph(){const nodes=[{id:'me',label:'Gaushik',r:13,c:'#fff',info:'You'}],links=[],tags={};
-Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name],n)=>{const a=items.filter(i=>i.k===k),done=a.filter(closed).length;nodes.push({id:k,label:name,r:9,c:PAL[n],info:`${done} of ${a.length} complete`});links.push(['me',k,'area']);
-a.forEach(i=>{const p=i.st/(ST[k].length-1);nodes.push({id:i.id,label:i.t,r:6,c:PAL[n],p,info:ST[k][i.st]+(i.d?' · '+when(i.d):''),late:i.d&&!closed(i)&&days(i.d)<0});links.push([k,i.id,'contains']);
+Object.entries(TABS).filter(([k])=>ST[k]).forEach(([k,name],n)=>{const a=items.filter(i=>i.k===k),done=a.filter(closed).length;nodes.push({id:k,label:name,r:9,c:PAL[n],group:k,hub:true,info:`${done} of ${a.length} complete`});links.push(['me',k,'area']);
+a.forEach(i=>{const p=i.st/(ST[k].length-1);nodes.push({id:i.id,label:i.t,r:6,c:PAL[n],group:k,p,info:ST[k][i.st]+(i.d?' · '+when(i.d):''),late:i.d&&!closed(i)&&days(i.d)<0});links.push([k,i.id,'contains']);
 (i.t.match(/#[\w-]+/g)||[]).forEach(t=>{const id=t.toLowerCase();if(!tags[id]){tags[id]=1;nodes.push({id,label:t,r:5,c:'#8fa6c8',info:'Tag'})}links.push([i.id,id,'tagged'])})})});
 return{nodes,links}}
 function sampleGraph(){const groups={
@@ -171,16 +171,69 @@ const deg=new Map(),end=v=>String(v&&typeof v==='object'?v.id:v);es.forEach(e=>[
 const keep=raw.slice().sort((a,b)=>(deg.get(String(b.id))||0)-(deg.get(String(a.id))||0)).slice(0,1200),ids=new Set(keep.map(n=>String(n.id)));
 return{total:raw.length,nodes:keep.map(n=>{const d=deg.get(String(n.id))||0,cm=Number.isInteger(n.community)?n.community:0;return{id:String(n.id),label:String(n.label||n.id),r:Math.min(11,2.5+Math.sqrt(d)),c:PAL[Math.abs(cm)%PAL.length],info:[n.community_name||'Community '+cm,n.source_file,d+' links'].filter(Boolean).join(' · ')}}),
 links:es.map(e=>[end(e.source),end(e.target),String(e.relation||'')]).filter(e=>ids.has(e[0])&&ids.has(e[1]))}}
-/* saved memories and registered repositories, linked to tracker items by name */
-function linkReal(g){const ids=new Set(g.nodes.map(n=>n.id)),add=n=>{if(!ids.has(n.id)){ids.add(n.id);g.nodes.push(n)}},low=s=>s.toLowerCase();
-const named=items.filter(i=>i.t.length>=3);
-G.real.projects.forEach(p=>{const id='repo:'+p.name;add({id,label:p.name,r:6,c:'#d6c38a',info:'Registered repository · '+p.path+(p.exists?'':' (missing)')});g.links.push(['me',id,'repository']);
-named.filter(i=>low(i.t)===low(p.name)||(i.x?.repo&&low(i.x.repo).includes(low(p.name)))).forEach(i=>g.links.push([i.id,id,'repository']))});
-const visibleMemories=G.real.memories.filter(m=>!/^\s*evaluation[\s_-]+memory\b/i.test(m.content));
-if(visibleMemories.length){add({id:'memory',label:'Memory',r:9,c:'#c9a0dc',info:visibleMemories.length+' saved memories'});g.links.push(['me','memory','area'])}
-visibleMemories.forEach(m=>{const id='mem:'+m.memory_id,text=low(m.content);add({id,label:m.content.length>48?m.content.slice(0,47)+'…':m.content,r:4,c:'#c9a0dc',info:m.category+' · '+(m.project?'project '+m.project:'global')});
-let linked=false;if(m.project&&ids.has('repo:'+m.project)){g.links.push([id,'repo:'+m.project,'about']);linked=true}
-named.forEach(i=>{if(text.includes(low(i.t))){g.links.push([id,i.id,'mentions']);linked=true}});if(!linked)g.links.push(['memory',id,'contains'])});return g}
+/* Primary graph ownership is explicit: registered projects under Projects,
+   project memories under their project, and global memories under topics.
+   Classification uses saved metadata only, never an AI or a substring of a title. */
+const MEMORY_TOPICS=[
+ ['identity','Personal profile',['profile','identity','personal','name','location','background']],
+ ['education','Education',['education','college','university','degree','academic','cgpa','school','course','semester']],
+ ['skills','Skills & learning',['skill','skills','learning','programming','dsa','certification','certifications','technology']],
+ ['hack','Hackathons',['hackathon','hackathons','competition','competitions']],
+ ['intern','Internships',['internship','internships','application','applications']],
+ ['career','Career',['career','resume','linkedin','portfolio','job','jobs','employment']],
+ ['achievement','Achievements',['achievement','achievements','award','awards','chess','sports']],
+ ['preferences','Preferences',['preference','preferences','workflow','communication']],
+ ['goals','Goals',['goal','goals','aspiration','aspirations']],
+ ['knowledge','Knowledge',['knowledge','research','reference']],
+ ['privacy','Privacy & security',['privacy','security','confidential','encryption']],
+];
+const MEMORY_FALLBACK={preference:'preferences',goal:'goals',knowledge:'knowledge',decision:'decisions',outcome:'outcomes',task_outcome:'outcomes',conversation:'conversation',fact:'facts'};
+const MEMORY_EXTRA={decisions:'Decisions',outcomes:'Outcomes',conversation:'Conversations',facts:'Other facts',other:'Other memories'};
+function memoryTopic(m){
+ const tokens=new Set((Array.isArray(m.tags)?m.tags:[]).flatMap(t=>String(t).toLowerCase().split(/[^a-z0-9]+/)).filter(Boolean));
+ // A security/privacy tag takes precedence over ordinary topic tags.
+ if(MEMORY_TOPICS.find(([k])=>k==='privacy')[2].some(t=>tokens.has(t)))return 'privacy';
+ let best=null,score=0;
+ for(const [k,,terms] of MEMORY_TOPICS){const n=terms.filter(t=>tokens.has(t)).length;if(n>score){best=k;score=n}}
+ return best||MEMORY_FALLBACK[m.category]||'other';
+}
+function linkReal(g){
+ const nodes=new Map(g.nodes.map(n=>[n.id,n])),edges=new Set(g.links.map(e=>JSON.stringify(e)));
+ const add=n=>{if(!nodes.has(n.id)){nodes.set(n.id,n);g.nodes.push(n)}return nodes.get(n.id)};
+ const edge=(a,b,rel)=>{if(a===b||!nodes.has(a)||!nodes.has(b))return;const e=[a,b,rel],key=JSON.stringify(e);if(!edges.has(key)){edges.add(key);g.links.push(e)}};
+ const norm=s=>String(s||'').trim().toLowerCase(),repos=new Map();
+ const projectItems=items.filter(i=>i.k==='project');
+ const projectColour=nodes.get('project')?.c||'#6db0b4';
+ for(const i of projectItems){const n=nodes.get(i.id);if(n){n.group='project:'+norm(i.t);n.hub=true}}
+ // Reuse a tracker project when its name or explicit repository basename matches.
+ function projectNode(name,p){
+  const key=norm(name);if(!key)return null;
+  if(repos.has(key))return repos.get(key);
+  const match=projectItems.find(i=>norm(i.t)===key||norm(i.x?.repo).replace(/\.git\/?$/,'').replace(/\/$/,'').split('/').pop()===key);
+  const id=match?match.id:'repo:'+key,group='project:'+key;
+  const n=add({id,label:name,r:7,c:projectColour,hub:true,group,info:p?'Registered repository':'Project memories · repository not registered'});
+  n.group=group;n.hub=true;
+  if(p)n.info+=(match?' · Registered repository':'')+(p.exists===false?' (folder missing)':'');
+  if(!match)edge('project',id,'contains');
+  repos.set(key,id);return id;
+ }
+ for(const p of G.real.projects)projectNode(p.name,p);
+ function topicNode(key){
+  if(key==='hack'||key==='intern')return nodes.get(key);
+  const title=MEMORY_TOPICS.find(t=>t[0]===key)?.[1]||MEMORY_EXTRA[key]||'Other memories',id='topic:'+key;
+  const n=add({id,label:title,r:9,c:PAL[(MEMORY_TOPICS.findIndex(t=>t[0]===key)+PAL.length)%PAL.length],hub:true,group:id,info:'Saved memories'});
+  edge('me',id,'area');return n;
+ }
+ for(const m of G.real.memories){
+  if(!m||typeof m.content!=='string'||!m.memory_id||/^\s*evaluation[\s_-]+memory\b/i.test(m.content))continue;
+  const id='mem:'+m.memory_id;if(nodes.has(id))continue;
+  const parent=m.scope==='project'&&m.project?nodes.get(projectNode(m.project)):topicNode(memoryTopic(m));
+  if(!parent)continue;
+  add({id,label:m.content.length>48?m.content.slice(0,47)+'…':m.content,fullLabel:m.content,r:4,c:parent.c,group:parent.group||parent.id,info:m.category+' · '+(m.project?'project '+m.project:'global')});
+  edge(parent.id,id,'contains');
+ }
+ return g;
+}
 async function loadReal(){if(!TOKEN)return;try{const[m,p]=await Promise.all([api('/memory/search?limit=100&q='),api('/projects')]);
 G.real={memories:m.body.entries||[],projects:p.body.projects||[]};if(tab==='graph'&&G.src==='work')render()}catch{}}
 function renderGraph(bd){const hadFocus=document.activeElement?.id==='kg',heard=bd.querySelector('.gwrap .sr')?.textContent||'';  /* a redraw (new data) must not drop keyboard focus or the last announcement */
@@ -191,8 +244,8 @@ const cv=el('canvas');cv.id='kg';cv.setAttribute('aria-label',`Knowledge graph w
 const side=el('div',null,'card gside'),detail=el('div',null,'gx-card');
 const pick=n=>{G.sel=n?.id||null;detail.replaceChildren();detail.hidden=!n;if(!n)return;
 if($('#ans'))$('#ans').hidden=true;const close=btn('✕',()=>pick(null));close.className='gx-x';close.setAttribute('aria-label','Close node details');
-detail.style.setProperty('--k',n.c||'#7aa2ff');detail.append(close,el('h2',n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>{const b=btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)});b.className='gx-link';return b}))};
-const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>n.label.toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
+detail.style.setProperty('--k',n.c||'#7aa2ff');detail.append(close,el('h2',n.fullLabel||n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>{const b=btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)});b.className='gx-link';return b}))};
+const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>(n.fullLabel||n.label).toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>(n.fullLabel||n.label).toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say('Loaded '+G.ext.nodes.length+' of '+G.ext.total+' nodes.')}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
 const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
 const segment=el('div',null,'gx-seg');segment.append(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}));
@@ -202,12 +255,12 @@ side.append(file);
 const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph gx');const surface=el('div',null,'gx-surface');surface.append(wrap,head,bar);g.append(surface,detail,side);bd.replaceChildren(g);pick(map.get(G.sel));
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const TINT=['#a78bfa','#5fe3e8','#8b7bff','#67c8ff','#c4a6ff','#7cf0d6','#b18cff','#7dd3fc'];
-const centre=['me','core'].includes(N[0]?.id)?N[0]:null,groups=new Map();N.forEach(n=>{if(n!==centre)(groups.get(n.c)||groups.set(n.c,[]).get(n.c)).push(n)});
+const centre=['me','core'].includes(N[0]?.id)?N[0]:null,groups=new Map();N.forEach(n=>{if(n!==centre)(groups.get(n.group||n.c)||groups.set(n.group||n.c,[]).get(n.group||n.c)).push(n)});
 const HW=600,WW=HW*Math.max(.55,Math.min(2.4,(cv.clientWidth||900)/(cv.clientHeight||600))),cols=Math.max(1,Math.round(Math.sqrt(groups.size*WW/HW))),rows=Math.ceil(groups.size/cols)||1;
 [...groups.values()].forEach((list,g)=>{const row=Math.floor(g/cols),inRow=Math.min(cols,groups.size-row*cols),cw=WW/inRow,ch=HW/rows,cx=-WW/2+cw*(g%cols+.5)+(rnd()-.5)*cw*.16,cy=-HW/2+ch*(row+.5)+(g%2?1:-1)*ch*.07;
 list.forEach((n,i)=>{const a=i*2.39996+g,d=Math.pow((i+.5)/list.length,.6);Object.assign(n.s,{x:cx+Math.cos(a)*d*cw*.42,y:cy+Math.sin(a)*d*ch*.4,z:(rnd()-.5)*160});n.tint=TINT[g%TINT.length];n.dust=[]})});
 if(centre){Object.assign(centre.s,{x:0,y:0,z:0});centre.tint='#ffffff';centre.dust=[]}
-const each=Math.max(3,Math.min(22,Math.round(2600/N.length)));N.forEach(n=>{for(let i=0;i<each;i++){const a=rnd()*TAU,d=8+Math.pow(rnd(),2)*62;n.dust.push({x:n.s.x+Math.cos(a)*d,y:n.s.y+Math.sin(a)*d,z:n.s.z+(rnd()-.5)*50,s:.6+rnd()*1.3,p:rnd()*TAU})}});
+const each=Math.max(2,Math.min(8,Math.round(480/N.length)));N.forEach(n=>{for(let i=0;i<each;i++){const a=rnd()*TAU,d=8+Math.pow(rnd(),2)*62;n.dust.push({x:n.s.x+Math.cos(a)*d,y:n.s.y+Math.sin(a)*d,z:n.s.z+(rnd()-.5)*50,s:.6+rnd()*1.3,p:rnd()*TAU})}});
 const stars=Array.from({length:260},()=>[rnd(),rnd(),rnd()]);
 const sprite=c=>{const k=document.createElement('canvas');k.width=k.height=64;const g=k.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.12,c);r.addColorStop(.35,c+'44');r.addColorStop(1,c+'00');g.fillStyle=r;g.fillRect(0,0,64,64);return k},SPR={};
 const glow=c=>SPR[c]||(SPR[c]=sprite(c));
