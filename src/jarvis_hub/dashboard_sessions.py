@@ -188,6 +188,13 @@ class Sessions:
             turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
                     "state": "succeeded" if preview is not None else "running",
                     "created_at": _now(), "output": "", "error": None, "model": None}
+            if mode == "chat" and not command and not specialist and not use_memory:
+                from jarvis_hub import planner_chat
+                last = row["turns"][-1] if row["turns"] else {}
+                prior = last.get("planner_query") if last.get("state") == "succeeded" else None
+                spec = planner_chat.intent(text, prior)
+                if spec:
+                    turn["planner_query"] = spec
             if command:
                 turn["public_command"] = command[0]
             if specialist is not None:
@@ -200,7 +207,7 @@ class Sessions:
                 turn["memory_project"] = project
             temporary = bool(row.get("temporary"))
             extraction_project = None
-            if mode == "chat" and not temporary and not command:
+            if mode == "chat" and not temporary and not command and "planner_query" not in turn:
                 try:
                     settings = preferences.load()
                     # Tuple distinguishes global scope (None) from no extraction.
@@ -218,7 +225,7 @@ class Sessions:
             for old in reversed(row["turns"]) if cloud is None else ():
                 # Recalled facts must not leak into later turns through model
                 # output after recall is disabled or the active project changes.
-                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old or "public_command" in old:
+                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old or "public_command" in old or "planner_query" in old:
                     continue
                 cost = len(old["input"]) + len(old["output"])
                 if cost > remaining:
@@ -285,6 +292,13 @@ class Sessions:
                 if turn.get("public_command"):
                     model, reply = chat_commands.execute(chat_commands.parse(turn["input"]), stop)
                     emit(reply)
+                elif "planner_query" in turn:
+                    from jarvis_hub import hq_store, planner_chat
+                    model = "Local planner"
+                    try:
+                        emit(planner_chat.answer(turn["planner_query"], hq_store.get_state()["items"]))
+                    except Exception:
+                        error = "I couldn't read the local planner. Check storage and try again."
                 elif model_router.asks_identity(turn.get("input")):
                     # Which model, provider and voice: read from the running configuration, never
                     # from what the model says about itself.

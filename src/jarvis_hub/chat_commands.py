@@ -98,7 +98,13 @@ def execute(command, stop):
             return "DuckDuckGo", "Web search did not return results. The search service may be unavailable. No answer was invented."
         return "DuckDuckGo", "Public web search results (titles only; verify the sources):\n" + "\n".join(
             f"{i}. {title}\n{url}" for i, (title, url) in enumerate(hits, 1))
-    decision = model_router.route(query, mode="fast")
+    # Explicit depth selection keeps the same consent, privacy and provider checks.
+    deep = re.match(r"^deep(?:\s*:\s*|\s+)(.+)$", query, re.I)
+    if deep:
+        query = deep[1].strip()
+        if not _public(query):
+            return None, "That question cannot be sent to NVIDIA. Nothing was sent."
+    decision = model_router.route(query, mode="deep" if deep else "fast")
     if decision["local"] or decision["provider"] != "nvidia":
         return None, "NVIDIA NIM is not enabled or its key/model is unavailable in JARVIS. Check AI model settings. Nothing was sent."
     from jarvis_hub import nim

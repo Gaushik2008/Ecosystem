@@ -944,7 +944,35 @@ const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim(),q=t.
  const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
  if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}
  const query=/^(what|show|list|find|fetch|get|search|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q)||/^(?:please\s+)?(?:search (?:the )?web for|search online for|ask nvidia)(?:\s|:|$)/i.test(q);
- if(waiting&&!query){log('> '+t);return reply(t)}
+ if(waiting&&!query){
+  log('> '+t);
+  const choice=q.replace(/[.!]+$/,'');
+  if(/^ye+s+$|^yep$|^yeah$/.test(choice)&&waiting.opts.some(x=>x==='Yes'||x==='Save'))return reply('yes');
+  if(/^(?:no+|nah|no+ not that)$/.test(choice)&&waiting.opts.some(x=>x==='Yes'||x==='Save'))return reply('no');
+  if(cur&&cur.tm===undefined&&waiting.opts.includes('No time')&&/^(?:[1-9]|1[0-2])$/.test(choice)){cur.hour=[choice,undefined];return step()}
+  if(cur&&waiting.opts.includes('Save')){
+   const fix=choice.match(/^(?:actually[, ]+)?(?:make it|change (?:it|the time) to|at) (\d{1,2})(?::([0-5]\d))?\s*(am|pm)?(?: instead)?$/);
+   if(fix&&+fix[1]>=1&&+fix[1]<=12){
+    if(!fix[3]){cur.hour=[fix[1],fix[2]];return step()}
+    cur.tm=String(+fix[1]%12+(fix[3]==='pm'?12:0)).padStart(2,'0')+':'+(fix[2]||'00');return step()
+   }
+  }
+  return reply(t)
+ }
+ // Read the saved planner before workflow dispatch or generic keyword searches.
+ const plain=q.replace(/’/g,"'").replace(/[.!?]+$/,'').replace(/^(?:hey |hi )?(?:jarvis[, ]+)?(?:please )?/,'').replace(/^(?:can|could|would) you /,'');
+ if(/^(?:what|how|why) (?:is|are|does|do) (?:a |an )?(?:deadline|deadlines|pending|overdue|project|projects|task|tasks|internship|internships|hackathon|hackathons)(?: mean| work| in .+)?$/.test(plain)){
+  log('> '+t);return converse(t)
+ }
+ if(/^(?:plan (?:my day|today)|what (?:should|do|can) i (?:do|work on|focus on)(?: now| next| first| today)?|what(?:'s| is) next|which project has (?:the )?(?:nearest|next|closest) deadline|what(?:'s| is) (?:my |the )?(?:next|nearest|closest) deadline)$/.test(plain)||
+    /^(?:(?:what|how) (?:abt|about) |and |only )?(?:today|tomorrow|tmrw|this week|overdue)$/.test(plain)&&plain!=='today'||
+    /^(?:(?:show|list|tell|get)(?: me)? |what(?:'s|s| is| are)? |do i have |is there |are there )?(?:(?:all|my|the|any|anything|everything|still) )*(?:pending|unfinished|overdue|due|deadlines?|(?:tasks?|projects?|hackathons?|internships?) (?:pending|left|due))(?:(?: (?:tasks?|projects?|hackathons?|internships?|today|tomorrow|tmrw|this week)))*(?: (?:for|in|on) .+)?$/.test(plain)){
+  log('> '+t);return converse(t)
+ }
+ if(!query&&!/^(?:ask nvidia|search |\/|remember that )/.test(q)&&/\b(?:tmrw|tmr|tomorow|tomorrrow)\b/.test(q)&&/^(?:tmrw|tmr|tomorow|tomorrrow|remind me|i have to|i need to|task|add|submit|finish|complete)\b/.test(q)){
+  const normalized=t.replace(/\b(?:tmrw|tmr|tomorow|tomorrrow)\b/gi,'tomorrow').replace(/^tomorrow\s+(?:i have to|i need to)\s+(.+)$/i,'$1 tomorrow');
+  return before(normalized)
+ }
  if(/^(help|focus( mode)?)$/.test(q)){say('That command has been removed.');return}
  return before(raw)};
 addEventListener('keydown',e=>{if(e.key==='Escape'){lastQ='';if(waiting){queue=[];close('Cancelled. Nothing saved.')}}});
