@@ -70,7 +70,7 @@ const del=btn('✕',()=>{const at=items.indexOf(i);items.splice(at,1);save();ren
 if(i.k==='planner'){const c=check(!!i.st,'Mark '+i.t+(i.st?' not done':' done'),()=>{i.st=i.st?0:1;save();render()});r.classList.add('task');r.append(c)}
 r.append(name,info,date,sel,del);if(DETAILS[i.k])r.append(details(i));return r}
 function render(){vitals();
-$('#nav').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const q=items.filter(i=>!closed(i)&&(k==='planner'?i.d&&days(i.d)<=0:i.k===k)).length,b=btn(v,()=>go(k));b.prepend(navIcon(k));if(q)b.append(el('em',q));b.setAttribute('aria-current',k===tab);return b}));
+$('#nav').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const q=items.filter(i=>!closed(i)&&(k==='planner'?i.d&&days(i.d)<=0:i.k===k)).length,b=btn(v,()=>k==='graph'?openWorkGraph():go(k));b.prepend(navIcon(k));if(q)b.append(el('em',q));b.setAttribute('aria-current',k===tab);return b}));
 if(tab==='graph'&&!G.loaded){G.loaded=true;loadReal()}
 const hq=tab==='hq';$('.app').classList.toggle('wide',!hq);$('.app').dataset.tab=tab;document.body.dataset.tab=tab;$('.core').hidden=!hq;const bd=$('#board');bd.hidden=hq;if(hq)return;
 if(tab==='dash'){renderDash(bd);return}
@@ -247,10 +247,8 @@ if($('#ans'))$('#ans').hidden=true;const close=btn('✕',()=>pick(null));close.c
 detail.style.setProperty('--k',n.c||'#7aa2ff');detail.append(close,el('h2',n.fullLabel||n.label),el('p',n.info),...n.nb.slice(0,30).map(([m,rel])=>{const b=btn(m.label+(rel?' · '+rel:''),()=>{flyTo(m);pick(m)});b.className='gx-link';return b}))};
 const search=field(G.q,'Search nodes',v=>{const n=N.find(n=>(n.fullLabel||n.label).toLowerCase().includes(v.toLowerCase()));if(v&&n){flyTo(n);pick(n)}else if(v)say('No node matches that.')});search.oninput=()=>G.q=search.value;G.find=v=>{const n=N.find(n=>(n.fullLabel||n.label).toLowerCase().includes(v.toLowerCase()));if(n){flyTo(n);pick(n)}return !!n};
 const file=el('input');file.type='file';file.accept='.json';file.hidden=true;file.onchange=async()=>{try{const f=file.files[0];if(!f||f.size>2e7)throw 0;G.ext=readGraphify(JSON.parse(await f.text()));G.src='ext';G.sel=null;G.cam=null;render();say('Loaded '+G.ext.nodes.length+' of '+G.ext.total+' nodes.')}catch{say('I could not read that. Choose graphify-out/graph.json, under 20 MB.')}};
-const tog=(t,src,f)=>{const b=btn(t,f);b.setAttribute('aria-pressed',G.src===src);return b};
-const segment=el('div',null,'gx-seg');segment.append(tog('Sample','sample',()=>{G.src='sample';G.sel=null;G.cam=null;render()}),tog('My work','work',()=>{G.src='work';G.sel=null;G.cam=null;render()}),tog('Code graph','ext',()=>{if(G.ext){G.src='ext';G.sel=null;G.cam=null;render()}else file.click()}));
 const bar=el('div',null,'gx-tools'),head=el('div',null,'gx-head');head.append(el('h2','Knowledge graph'),el('p',N.length+' nodes · '+E.length+' connections'+(G.src==='sample'?' · Sample data':'')));
-bar.append(search,segment,btn('Import graph.json',()=>file.click()),btn('Reset view',()=>fitView()));
+bar.append(search,btn('Reset view',()=>fitView()));
 side.append(file);
 const wrap=el('div',null,'card gwrap');wrap.append(cv);const g=el('div',null,'graph gx');const surface=el('div',null,'gx-surface');surface.append(wrap,head,bar);g.append(surface,detail,side);bd.replaceChildren(g);pick(map.get(G.sel));
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -309,6 +307,7 @@ const walk=d=>{const n=N[(N.indexOf(map.get(G.sel))+d+N.length)%N.length];if(!n)
 cv.tabIndex=0;if(hadFocus)cv.focus({preventScroll:true});cv.onkeydown=e=>{const k={ArrowLeft:()=>G.cam.yaw-=.12,ArrowRight:()=>G.cam.yaw+=.12,ArrowUp:()=>G.cam.pitch=Math.max(-1.5,G.cam.pitch-.12),ArrowDown:()=>G.cam.pitch=Math.min(1.5,G.cam.pitch+.12),'+':()=>fly(speed()),'=':()=>fly(speed()),'-':()=>fly(-speed()),'.':()=>walk(1),',':()=>walk(-1),Home:()=>fitView(),Escape:()=>{pick(null);live.textContent='Selection cleared.';fitView()}}[e.key];if(k){e.preventDefault();spin=false;goal=null;k()}};
 const zoom=el('div',null,'zoom');[['+',1],['−',-1]].forEach(([t,f])=>{const b=btn(t,()=>fly(f*speed()*2));b.setAttribute('aria-label',t==='+'?'Zoom in':'Zoom out');zoom.append(b)});wrap.append(zoom,el('small','Drag to rotate · Ctrl + drag to move · Scroll to zoom','ghint'));const full=btn('Full screen',()=>{if(document.fullscreenElement)document.exitFullscreen?.();else g.requestFullscreen?.().catch(()=>say('Full screen is unavailable.'))});zoom.prepend(full);
 requestAnimationFrame(draw)}
+function openWorkGraph(){if(G.src!=='work'){G.src='work';G.sel=null;G.cam=null}go('graph')}
 function go(k){if(k!==tab&&$('#ans')?.dataset.kind==='answer')$('#ans').hidden=true;tab=k;render()}
 
 let end=0,timerPaused=null;
@@ -438,6 +437,7 @@ items.push(item(k,name,d));return TABS[k]+': '+name+(d?' · '+when(d):'')}
 function organise(text){const parts=text.split(/\n|;|\.\s+|\s+(?:and then|then|also)\s+|,\s*(?=(?:i |need |call |submit |finish|apply|drank |slept |read |done |remind ))/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);
 if(!parts.length)return;const out=parts.map(file);save();dsave();render();say(`Organised ${out.length} ${out.length===1?'thing':'things'}.`);answer('Filed',out)}
 const oldRun=run;run=function(raw){const q=raw.trim().toLowerCase();if(!q)return;
+if(q==='graph'||q==='show graph'||q==='show my graph'||q==='show my work graph')return openWorkGraph();
 if(/^(stop speaking|stop talking|be quiet|silence|shut up)$/.test(q)||(talking&&/^(stop|cancel|never ?mind)$/.test(q))){log('> '+raw.trim());cancelTalk();return voice.stop()}
 if(/^(mute|unmute)( voice)?$/.test(q)){log('> '+raw.trim());return voice.setOn(q.startsWith('unmute'))}
 if(/^(reminders?|notifications?) (on|off)$/.test(q)){log('> '+raw.trim());const on=q.endsWith('on');
@@ -462,7 +462,7 @@ if(/^(what('?s| is) the time|what time is it)( now)?\??$/.test(q)){log('> '+raw.
 if(/^(show|list|find|fetch|get|search)\b/.test(q)||((/^(what|when|which|how|do i|any)\b/.test(q)||/\?$/.test(q))&&TRACK.test(q))){log('> '+raw.trim());
  if(/sample/.test(q)&&/graph/.test(q)){G.src='sample';G.cam=null;return go('graph')}
  if(/code graph/.test(q)){G.src='ext';G.cam=null;go('graph');if(!G.ext)answer('Code graph',['Say "import graph" to load graphify-out/graph.json.']);return}
- const t=Object.keys(TABS).find(k=>new RegExp('^show( me)?( my| the)? '+TABS[k].toLowerCase()+'$').test(q));if(t){$('#ans').hidden=true;go(t);say(TABS[t]+' open.');return}
+ const t=Object.keys(TABS).find(k=>new RegExp('^show( me)?( my| the)? '+TABS[k].toLowerCase()+'$').test(q));if(t){$('#ans').hidden=true;if(t==='graph')openWorkGraph();else go(t);say(TABS[t]+' open.');return}
  return ask(q,raw.trim())}
 if(q==='import graph'){go('graph');return document.querySelector('.gside input[type=file]').click()}
 if(/^(timer\b.*|focus|normal|reset|help|time|today|plan)$/.test(q)||Object.values(TABS).some(v=>v.toLowerCase()===q)){if(q==='help')answer('You can say',['revise DSA tomorrow; hackathon X friday','done revise DSA · slept 7 hours · drank 2 glasses','read 10 pages · mood 4 · note: good day','what is due this week? · show projects · find Python','timer 25 · import graph']);return oldRun(raw)}
