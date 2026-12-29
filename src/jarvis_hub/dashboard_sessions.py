@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from jarvis_hub import chat_commands, dashboard_chat, inference, memory, nebius, planner, preferences
 
 MAX_SESSIONS = 16
-MAX_TURNS = 12
+MAX_TURNS = 128
 
 
 class SessionError(Exception):
@@ -219,20 +219,10 @@ class Sessions:
                 turn["plan"] = preview
                 row["turns"].append(turn)
                 return copy.deepcopy(row)
+            from jarvis_hub.chat_history import history
             context = []
-            remaining = dashboard_chat.MAX_CONTEXT - len(prompt)
-            # A cloud turn sends only its explicitly approved current prompt.
-            for old in reversed(row["turns"]) if cloud is None else ():
-                # Recalled facts must not leak into later turns through model
-                # output after recall is disabled or the active project changes.
-                if old["mode"] != "chat" or old["state"] != "succeeded" or "memory_ids" in old or "public_command" in old or "planner_query" in old:
-                    continue
-                cost = len(old["input"]) + len(old["output"])
-                if cost > remaining:
-                    break
-                remaining -= cost
-                context[0:0] = [{"role": "user", "content": old["input"]},
-                                {"role": "assistant", "content": old["output"]}]
+            if cloud is None and mode == "chat" and not command:
+                context = history(row["turns"], text, dashboard_chat.MAX_CONTEXT - len(prompt))
             context.append({"role": "user", "content": prompt})
             row["turns"].append(turn)
             stop = threading.Event()
