@@ -645,11 +645,13 @@ const chips=$('.chips'),toggle=el('button','Voice off');toggle.type='button';tog
 v.local=null;v.clip=null;v.busy=false;
 v.status=async()=>{if(v.local===null){try{await v.load()}catch{v.local=false}}return v.local};
 async function recordClip({maxMs=15000,silenceMs=900,waitMs=6000}={}){const id=localStorage.getItem('jarvis-mic')||'';
-const stream=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id},echoCancellation:true}:{echoCancellation:true}});
-const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),chunks=[];let started=false,loud=0;const t0=performance.now();
+const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+const stream=await navigator.mediaDevices.getUserMedia({audio:id?{...audio,deviceId:{exact:id}}:audio});
+const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1),chunks=[];let started=false,loud=0,floor=0.002;const t0=performance.now();
 return new Promise(resolve=>{let done=false;const stop=()=>{if(done)return;done=true;node.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close();mic.style.setProperty('--lvl','0');resolve({chunks,rate:ctx.sampleRate,started})};
 v.clip={stop};node.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);chunks.push(new Float32Array(d));let q=0;for(const x of d)q+=x*x;const rms=Math.sqrt(q/d.length),now=performance.now();
-mic.style.setProperty('--lvl',Math.min(1,rms*12).toFixed(2));if(rms>0.02){started=true;loud=now}
+mic.style.setProperty('--lvl',Math.min(1,rms*12).toFixed(2));if(rms>Math.min(.02,Math.max(.006,3*floor))){started=true;loud=now}
+else if(!started)floor=.85*floor+.15*rms;
 if((started&&now-loud>silenceMs)||now-t0>maxMs||(!started&&now-t0>waitMs))stop()};src.connect(node);node.connect(ctx.destination)})}
 function toWav(chunks,rate){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
 const step=rate/16000,len=Math.floor(n/step),buf=new DataView(new ArrayBuffer(44+len*2)),w=(p,str)=>[...str].forEach((ch,i)=>buf.setUint8(p+i,ch.charCodeAt(0)));
@@ -670,12 +672,12 @@ r.onresult=e=>{const t=e.results[0][0].transcript.trim();if(t){$('#in').value=''
 r.onend=()=>{v.listening=false;v.rec=null;mic.textContent='Talk';core()};v.listening=true;mic.textContent='Stop';core();r.start()};chips.append(mic);
 /* Wake word defaults on; explicit opt-out persists. Local engine only, visible page only. */
 v.wake=localStorage.getItem('jarvis-wake')!=='off';v.wakeBusy=false;
-v.setWake=async on=>{if(on&&!(await v.status())){say('The wake word needs the local speech engine.');return false}v.wake=on;localStorage.setItem('jarvis-wake',on?'on':'off');if(on)wakeLoop();say(on?'Wake word on. Say "Jarvis" followed by a command.':'Wake word off.');return true};
+v.setWake=async on=>{if(on&&!(await v.status())){say('The wake word needs the local speech engine.');return false}v.wake=on;if(!on&&v.wakeBusy)v.clip?.stop();localStorage.setItem('jarvis-wake',on?'on':'off');if(on)wakeLoop();say(on?'Wake word on. Say "Jarvis" followed by a command.':'Wake word off.');return true};
 async function wakeLoop(){if(v.wakeBusy)return;v.wakeBusy=true;try{while(v.wake){if(document.hidden||v.speaking||v.busy||!online||Date.now()<v.quietUntil){await new Promise(r=>setTimeout(r,800));continue}
-let text='';try{text=await v.listenLocal({maxMs:6000,silenceMs:700,waitMs:4000})}catch{await new Promise(r=>setTimeout(r,3000));continue}
-const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m)continue;
-let cmd=m[1].trim();if(!cmd){say('Yes?');await new Promise(r=>setTimeout(r,900));cmd=(await v.listenLocal().catch(()=>''))||''}
-if(cmd){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
+let text='';try{text=await v.listenLocal({maxMs:15000,silenceMs:1150,waitMs:4000})}catch{await new Promise(r=>setTimeout(r,3000));continue}
+if(!v.wake||document.hidden)continue;const m=(text||'').match(/^\W*(?:hey |ok |okay )?jarvis\b[\s,.!?]*(.*)$/i);if(!m)continue;
+let cmd=m[1].trim();if(!cmd){say('Listening…');cmd=(await v.listenLocal({silenceMs:1150}).catch(()=>''))||''}
+if(cmd&&v.wake&&!document.hidden){log('heard · '+cmd);run(cmd)}}}finally{v.wakeBusy=false}}
 if(v.wake)setTimeout(()=>v.status().then(ok=>ok?wakeLoop():null),2000);
 addEventListener('keydown',e=>{if(e.key==='Escape'){cancelTalk();if(v.speaking||v.listening)v.stop()}});addEventListener('pagehide',()=>{v.wake=false;v.clip?.stop()});paintToggle();return v})();
 /* everything JARVIS says is also spoken, except {quiet:true}; {once:key} is spoken by one window only */
@@ -939,7 +941,7 @@ function finish(text){const m=text.match(/^(?:i\s+)?(?:have\s+|just\s+)?(done|fi
 function start2(text){cur={};if(finish(text)||tracker(text))return;draft(text)}
 organise=function(text){const parts=text.split(/\n|;|\s+and then\s+/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);if(!parts.length)return;if(waiting){queue.push(...parts);return}queue=parts.slice(1);start2(parts[0])};
 
-const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim(),q=t.toLowerCase();if(!q)return;
+const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim().replace(/^(?:(?:hey|ok|okay)\s+)?jarvis\b[\s,.!?:-]+(?=\w)/i,''),q=t.toLowerCase();if(!q)return;
  if(q===lastQ&&Date.now()-lastAt<600)return;lastQ=q;lastAt=Date.now();  /* a double Enter or double click is one request */
  const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
  if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}
@@ -974,7 +976,7 @@ const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim(),q=t.
   return before(normalized)
  }
  if(/^(help|focus( mode)?)$/.test(q)){say('That command has been removed.');return}
- return before(raw)};
+ return before(t)};
 addEventListener('keydown',e=>{if(e.key==='Escape'){lastQ='';if(waiting){queue=[];close('Cancelled. Nothing saved.')}}});
 })();
 /* Reference composer: retain the original submit handler, shared speaker and microphone. */

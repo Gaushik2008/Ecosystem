@@ -15,6 +15,7 @@ dependencies = []
 dev = ["pytest>=8", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
+jarvis = "jarvis_hub.daily:main"
 jarvis-hub = "jarvis_hub.cli:main"
 
 [tool.setuptools.dynamic]
