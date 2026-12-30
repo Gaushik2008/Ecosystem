@@ -313,8 +313,7 @@ function go(k){if(k!==tab&&$('#ans')?.dataset.kind==='answer')$('#ans').hidden=t
 let end=0,timerPaused=null;
 function tick(){const d=new Date();$('#clock').textContent=d.toTimeString().slice(0,8);$('#date').textContent=d.toDateString();$('#stamp').textContent=d.toDateString();if(end){const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#timer').textContent='T- '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){end=0;syncTimer()}}else if(timerPaused!=null){const s=Math.ceil(timerPaused);$('#timer').textContent='PAUSED '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}}
 setInterval(tick,500);tick();let today=iso();setInterval(()=>{if(today!==iso()){today=iso();render()}},6e4);
-function glitch(){document.body.classList.remove('glitch');void document.body.offsetWidth;document.body.classList.add('glitch')}
-function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;document.body.dataset.core=name;glitch()}
+function mode(cls,name){document.body.classList.remove('alert','focus');if(cls)document.body.classList.add(cls);$('#mode').textContent=name;document.body.dataset.core=name}
 function run(raw){const q=raw.trim().toLowerCase();if(!q)return;log('> '+raw.trim());let m;
 if(m=q.match(/^timer\s*(\d+)?/)){const n=Math.max(1,Math.min(999,+(m[1]||5)));timer('start',n).then(()=>say(`Focus timer running for ${n} minutes.`))}
 else if(m=raw.trim().match(/^(task|agent|project|hack(?:athon)?|intern(?:ship)?)\s+(.+)/i)){const w=m[1].toLowerCase(),k=w==='task'?'planner':w.startsWith('hack')?'hack':w.startsWith('intern')?'intern':w;let t=m[2],d='';const x=t.match(/\s+(today|tomorrow|\d{4}-\d\d-\d\d)$/i);if(x){const v=x[1].toLowerCase();d=v==='today'?iso():v==='tomorrow'?iso(new Date(Date.now()+864e5)):v;t=t.slice(0,x.index)}add(k,t,d);say('Added to '+TABS[k].toLowerCase()+'.')}
@@ -330,23 +329,22 @@ $('#f').onsubmit=e=>{e.preventDefault();run($('#in').value);$('#in').value=''};
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>run(b.textContent));
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='/'){e.preventDefault();$('#in').focus()}const k=Object.keys(TABS)[e.key-1];if(k)go(k)});
 /* scene */
-let mx=0,my=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
 const pts=Array.from({length:620},(_,i)=>{const y=1-2*(i+.5)/620,r=Math.sqrt(1-y*y),a=i*2.39996;return[Math.cos(a)*r,y,Math.sin(a)*r]});
 const stars=Array.from({length:90},()=>[R(),R(),R()]),waves=[];
 $('#orb').onclick=()=>{waves.push(0);energy=1;say('Core pulse acknowledged.')};
 function frame(ms){const t=calm?0:ms/1000,c=col(),c2=col2();if(tab!=='hq'){requestAnimationFrame(frame);return}let[x,w,h]=fit($('#orb'));
 if(w>0&&h>60){const S=Math.min(w,h-60)*.3,cx=w/2,cy=h/2-22;energy*=.97;
 const g=x.createRadialGradient(cx,cy,0,cx,cy,S*(1+energy*.3));g.addColorStop(0,c);g.addColorStop(1,'transparent');x.globalAlpha=.16+energy*.2;x.fillStyle=g;x.fillRect(0,0,w,h);
-const ay=t*.35+mx*1.6,ax=.35+my;
-pts.forEach(([px,py,pz],i)=>{const n=1+Math.sin(py*7+t*3+i*.05)*(.025+energy*.13);
+const ay=0,ax=.35;
+pts.forEach(([px,py,pz],i)=>{const n=1;
 const X=px*Math.cos(ay)+pz*Math.sin(ay),Z=pz*Math.cos(ay)-px*Math.sin(ay),Y=py*Math.cos(ax)-Z*Math.sin(ax),D=py*Math.sin(ax)+Z*Math.cos(ax),k=2.8/(2.8-D);
 x.globalAlpha=.18+(D+1)*.38;x.fillStyle=i%9?c:c2;const s=(D+1.4)*.9;x.fillRect(cx+X*S*n*k,cy+Y*S*n*k,s,s)});
-x.lineCap='butt';[[1.28,.5,[60,18],2,c],[1.42,-.3,[3,9],6,c2],[1.58,.18,[140,60,8,60],1,c]].forEach(([r,v,dash,lw,cl])=>{x.save();x.translate(cx,cy);x.rotate(t*v*(1+energy));x.setLineDash(dash);x.lineWidth=lw;x.strokeStyle=cl;x.globalAlpha=.6;x.beginPath();x.arc(0,0,S*r,0,TAU);x.stroke();x.restore()});
+x.lineCap='butt';[[1.28,.5,[60,18],2,c],[1.42,-.3,[3,9],6,c2],[1.58,.18,[140,60,8,60],1,c]].forEach(([r,v,dash,lw,cl])=>{x.save();x.translate(cx,cy);x.rotate(t*v);x.setLineDash(dash);x.lineWidth=lw;x.strokeStyle=cl;x.globalAlpha=.6;x.beginPath();x.arc(0,0,S*r,0,TAU);x.stroke();x.restore()});
 x.setLineDash([]);x.lineWidth=1;
 for(let i=0;i<3;i++){const tilt=i*TAU/3+t*.15;x.strokeStyle=c2;x.globalAlpha=.35;x.beginPath();x.ellipse(cx,cy,S*1.5,S*.42,tilt,0,TAU);x.stroke();
 const a=t*(1.1+i*.3)+i*2,ex=Math.cos(a)*S*1.5,ey=Math.sin(a)*S*.42;x.fillStyle=c;x.globalAlpha=1;x.shadowColor=c;x.shadowBlur=14;x.beginPath();x.arc(cx+ex*Math.cos(tilt)-ey*Math.sin(tilt),cy+ex*Math.sin(tilt)+ey*Math.cos(tilt),3.5,0,TAU);x.fill();x.shadowBlur=0}
 for(let i=waves.length;i--;){const v=waves[i]+=.018;x.strokeStyle=c;x.globalAlpha=Math.max(0,1-v);x.beginPath();x.arc(cx,cy,S*(1+v*1.3),0,TAU);x.stroke();if(v>1)waves.splice(i,1)}
-x.save();x.textAlign='center';x.textBaseline='middle';const fs=Math.max(18,S*.27)*(1+energy*.08);x.font='700 '+fs+"px 'Chakra Petch',sans-serif";if('letterSpacing' in x)x.letterSpacing=fs*.18+'px';const tx=cx+fs*.09,bg=x.createRadialGradient(cx,cy,0,cx,cy,S*.9);bg.addColorStop(0,'rgba(3,7,18,.85)');bg.addColorStop(1,'rgba(3,7,18,0)');x.globalAlpha=1;x.fillStyle=bg;x.beginPath();x.arc(cx,cy,S*.9,0,TAU);x.fill();x.shadowColor=c;x.shadowBlur=18+energy*24;x.fillStyle='#eaf8ff';x.fillText('JARVIS',tx,cy);x.restore();
+x.save();x.textAlign='center';x.textBaseline='middle';const fs=Math.max(18,S*.27);x.font='700 '+fs+"px 'Chakra Petch',sans-serif";if('letterSpacing' in x)x.letterSpacing=fs*.18+'px';const tx=cx+fs*.09,bg=x.createRadialGradient(cx,cy,0,cx,cy,S*.9);bg.addColorStop(0,'rgba(3,7,18,.85)');bg.addColorStop(1,'rgba(3,7,18,0)');x.globalAlpha=1;x.fillStyle=bg;x.beginPath();x.arc(cx,cy,S*.9,0,TAU);x.fill();x.shadowColor=c;x.shadowBlur=18+energy*24;x.fillStyle='#eaf8ff';x.fillText('JARVIS',tx,cy);x.restore();
 }
 [x,w,h]=fit($('#radar'));const rx=w/2,ry=h/2,rr=Math.max(0,Math.min(w,h)/2-4),sw=(t*1.4)%TAU;x.strokeStyle=c;x.globalAlpha=.3;
 [.33,.66,1].forEach(k=>{x.beginPath();x.arc(rx,ry,rr*k,0,TAU);x.stroke()});x.beginPath();x.moveTo(rx-rr,ry);x.lineTo(rx+rr,ry);x.moveTo(rx,ry-rr);x.lineTo(rx,ry+rr);x.stroke();
@@ -592,7 +590,7 @@ async function syncTimer(){try{showTimer((await api('/hq/timer')).body)}catch{}}
 let timerView=null;
 function showTimer(t){const was=timerView;timerView=t;const skew=Date.now()/1e3-t.server_time;
 end=t.active&&!t.paused?(t.ends_ts+skew)*1e3:0;timerPaused=t.active&&t.paused?t.remaining_seconds:null;if(!t.active)$('#timer').textContent='';
-if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session complete. Take a breath.');glitch()}core();tick()}
+if(was&&was.active&&!t.active&&t.history[0]?.completed){say('Focus session complete. Take a breath.')}core();tick()}
 /* activity log and assistant state from real runtime events */
 const TASK_STATE={running:'Executing',launching:'Executing',queued:'Planning',pending:'Awaiting approval',succeeded:'Task completed',failed:'Error',timed_out:'Error',interrupted:'Error',cancelled:'Standby'};
 let flash=null,flashTimer=0,coreName='';const LINK={connecting:'Connecting',none:'No session',expired:'Session expired',down:'Disconnected'};

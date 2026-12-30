@@ -93,8 +93,6 @@ h2{font-size:12px}button{min-height:36px;font-size:13px}
 #orb{width:100%;height:100%;position:absolute;inset:0;cursor:pointer;touch-action:pan-y}
 #say{position:absolute;bottom:4px;left:0;right:0;text-align:center;font:500 16px 'Chakra Petch',sans-serif;letter-spacing:.06em;min-height:48px;text-shadow:0 0 10px var(--c);padding:0 10px}
 #say::after{content:"▍";color:var(--c);animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
-body.glitch .app{animation:gl .4s steps(2)}
-@keyframes gl{20%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px) skewX(2deg)}80%{transform:translate(-2px,0)}}
 
 
 .cmd{grid-area:cmd}
