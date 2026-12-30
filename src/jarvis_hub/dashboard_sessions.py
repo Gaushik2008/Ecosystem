@@ -1,4 +1,4 @@
-"""Ephemeral shared sessions. No launch authority, disk persistence or replay."""
+"""Ephemeral sessions with separate opt-in local recall. No launch authority or replay."""
 from __future__ import annotations
 
 import copy
@@ -117,6 +117,9 @@ class Sessions:
                 raise SessionError(409, "Stop and wait for the active request before deleting.")
             if any(task_id in self._active_tasks for task_id in row["task_ids"] + row.get("tool_run_ids", [])):
                 raise SessionError(409, "Stop or wait for linked tasks before deleting.")
+            if any(t.get("shared_chat") for t in row["turns"]):
+                from jarvis_hub import continuity
+                continuity.update(sid)
             del self._sessions[sid]
 
     def stop(self, sid, turn_id):
@@ -206,13 +209,39 @@ class Sessions:
                 turn["memory_ids"] = memory_ids
                 turn["memory_project"] = project
             temporary = bool(row.get("temporary"))
+            from jarvis_hub import continuity
+            if mode == "chat" and not specialist and not command and continuity.CONTROL.fullmatch(text):
+                if temporary:
+                    raise SessionError(400, "Change shared settings outside temporary chat.")
+                try:
+                    turn.update(output=continuity.control(text), state="succeeded",
+                                model="Local settings", local_control=True)
+                except Exception:
+                    raise SessionError(503, "Could not access local settings.") from None
+                row["turns"].append(turn)
+                return copy.deepcopy(row)
+            shared = []
+            save = None
             extraction_project = None
             if mode == "chat" and not temporary and not command and "planner_query" not in turn:
                 try:
                     settings = preferences.load()
+                    if not specialist:
+                        turn["workspace"] = settings.get("project")
+                        try:
+                            shared, epoch = continuity.read(settings.get("project"), sid)
+                            if epoch and not use_memory:
+                                save = (sid, settings.get("project"), epoch)
+                                turn["shared_chat"] = True
+                        except Exception:
+                            turn["warning"] = "Shared history unavailable."
+                        try:
+                            prompt += continuity.grounding(text, settings)
+                        except Exception:
+                            turn["warning"] = "Local project context unavailable."
                     # Tuple distinguishes global scope (None) from no extraction.
                     if settings["memoryExtraction"]:
-                        extraction_project = (settings["project"],)
+                        extraction_project = (settings.get("project"),)
                 except (OSError, ValueError):
                     pass
             if preview is not None:
@@ -222,14 +251,17 @@ class Sessions:
             from jarvis_hub.chat_history import history
             context = []
             if cloud is None and mode == "chat" and not command:
-                context = history(row["turns"], text, dashboard_chat.MAX_CONTEXT - len(prompt))
+                prior = [t for t in row["turns"] if not t.get("local_control")
+                         and t.get("workspace") == turn.get("workspace")]
+                combined = sorted(shared + prior, key=lambda t: t.get("created_at", ""))
+                context = history(combined, text, dashboard_chat.MAX_CONTEXT - len(prompt))
             context.append({"role": "user", "content": prompt})
             row["turns"].append(turn)
             stop = threading.Event()
             self._stop = stop
             self._active = sid
             try:
-                threading.Thread(target=self._run, args=(turn, context, stop, cloud, cloud_preview, extraction_project), daemon=True).start()
+                threading.Thread(target=self._run, args=(turn, context, stop, cloud, cloud_preview, extraction_project, save), daemon=True).start()
             except RuntimeError:
                 row["turns"].pop()
                 self._active = self._stop = None
@@ -260,7 +292,7 @@ class Sessions:
             # Extraction failures never fail the user's completed chat turn.
             pass
 
-    def _run(self, turn, context, stop, cloud=None, cloud_preview=None, extraction_project=None):
+    def _run(self, turn, context, stop, cloud=None, cloud_preview=None, extraction_project=None, save=None):
         def emit(piece):
             with self._lock:
                 if not stop.is_set():
@@ -331,6 +363,12 @@ class Sessions:
                 turn["error"] = None if stop.is_set() else error
                 if cloud is None and not turn.get("public_command") and not stop.is_set() and not error:
                     self._maybe_extract(turn, extraction_project)
+                    if save and turn["output"]:
+                        try:
+                            from jarvis_hub import continuity
+                            continuity.update(save[0], turn, save[1], save[2])
+                        except Exception:
+                            turn["warning"] = "Could not save shared history."
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 self._active = self._stop = None
 

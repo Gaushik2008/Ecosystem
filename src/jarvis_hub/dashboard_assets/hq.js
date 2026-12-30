@@ -604,6 +604,7 @@ if(e.category==='reminder')return 'reminder · '+(d.text||'');if(e.category==='i
 if(e.entity_type==='workflow')return 'workflow · '+e.category.replace('_',' ')+(d.step?' · '+d.step:'')+' · '+e.state;return e.entity_type+' '+String(e.entity_id).slice(0,8)+' · '+(e.state||e.category)}
 function onEvent(e,live){log(describe(e));if(live&&e.entity_type==='workflow')refreshWorkflow(e.entity_id,e.state);if(live&&e.entity_type==='task'&&TERMINAL.includes(e.state))taskFinished(e.entity_id,e.state);if(e.entity_type==='task'&&e.state){if(['running','launching'].includes(e.state))liveTasks.add(e.entity_id);else liveTasks.delete(e.entity_id);
 if(live){const n=TASK_STATE[e.state];if(n&&n!=='Executing'){flash=n;clearTimeout(flashTimer);flashTimer=setTimeout(()=>{flash=null;core()},n==='Error'?8000:3000)}energy=1;waves.push(0);core()}}
+if(live&&e.category==='proactive.suggestion'&&e.detail?.text&&!talking){say(e.detail.text,{quiet:true})}
 if(live&&e.category==='reminder'&&e.detail?.text){say(e.detail.text+'.',{once:'reminder:'+e.seq});}
 if(live&&e.category?.startsWith('voice.'))voice.onEvent(e);
 if(live&&e.entity_type==='hq'){if(e.detail?.version>version&&!saving)pull().catch(()=>{});if(e.category.startsWith('timer.'))syncTimer()}}
@@ -942,6 +943,7 @@ function start2(text){cur={};if(finish(text)||tracker(text))return;draft(text)}
 organise=function(text){const parts=text.split(/\n|;|\s+and then\s+/i).map(s=>s.replace(/[.\s]+$/,'').trim()).filter(Boolean);if(!parts.length)return;if(waiting){queue.push(...parts);return}queue=parts.slice(1);start2(parts[0])};
 
 const before=run;let lastQ='',lastAt=0;run=function(raw){const t=raw.trim().replace(/^(?:(?:hey|ok|okay)\s+)?jarvis\b[\s,.!?:-]+(?=\w)/i,''),q=t.toLowerCase();if(!q)return;
+ if(/^(?:continuity|proactive) (?:on|off|clear|status)[.!?]?$/.test(q)){log('> '+t);return converse(t)}
  if(q===lastQ&&Date.now()-lastAt<600)return;lastQ=q;lastAt=Date.now();  /* a double Enter or double click is one request */
  const sw=q.match(/^(?:(start|pause|stop|reset|resume)\s+)?stopwatch(?:\s+(start|pause|stop|reset|resume))?$/);
  if(sw){const a=sw[1]||sw[2];show(true,true);if(a==='pause'||a==='stop')pause();else if(a==='reset'){S=fresh();keep();paint()}else if(!S.on)begin();return}

@@ -102,7 +102,8 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
     # remote identifiers and require a model reported by the local daemon.
     if _cloud_model(model):
         raise ValueError("Cloud model identifiers are not supported by dashboard chat.")
-    if model not in ecosystem._fetch_ollama_models(endpoint):
+    installed = ecosystem._fetch_ollama_models(endpoint)
+    if model not in installed:
         raise ValueError("Selected Ollama model is not installed.")
     if stop.is_set():
         return model
@@ -111,6 +112,14 @@ def stream_reply(messages: list[dict], emit, stop: threading.Event, max_tokens: 
     last = messages[-1].get("content", "") if messages else ""
     detailed = len(last) > 500 or bool(re.search(
         r"\b(?:detail(?:ed|s)?|thorough|step.by.step|code|program|essay|implement|long|full|comprehensive|explain|compare|list|debug|reason|solve|analyse|analyze|evaluate|design|troubleshoot)\b", last, re.I))
+    # Optional higher-capacity local model. Keep images and structured callers on their selected engine.
+    deep = os.environ.get("JARVIS_HUB_DEEP_MODEL", "").strip()
+    if (deep and not json_mode and max_tokens is None and not any(m.get("images") for m in messages)
+            and ecosystem._MODEL_RE.fullmatch(deep) and not _cloud_model(deep) and deep in installed
+            and re.search(r"\b(debug|derive|prove|solve|compare|reason|design|analy[sz]e|optimi[sz]e|think deeply)\b",
+                          last.split("\n\nLocal reference only.")[0], re.I)):
+        model = deep
+        detailed = True
     limit = 2048 if detailed else 384
     if isinstance(max_tokens, int) and max_tokens > 0:
         limit = min(max_tokens, 2048)

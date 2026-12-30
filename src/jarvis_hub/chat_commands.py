@@ -104,11 +104,14 @@ def execute(command, stop):
         query = deep[1].strip()
         if not _public(query):
             return None, "That question cannot be sent to NVIDIA. Nothing was sent."
-    decision = model_router.route(query, mode="deep" if deep else "fast")
+    complex_question = re.search(
+        r"\b(?:debug|prove|derive|reason|solve|compare|analy[sz]e|design|algorithm|complexity|optimi[sz]e)\b",
+        query, re.I)
+    decision = model_router.route(query, mode="deep" if deep or complex_question else "fast")
     if decision["local"] or decision["provider"] != "nvidia":
         return None, "NVIDIA NIM is not enabled or its key/model is unavailable in JARVIS. Check AI model settings. Nothing was sent."
     from jarvis_hub import nim
-    result = nim.chat(query, approve=True, model=decision["model"], timeout=20, max_tokens=1024)
+    result = nim.chat(query, approve=True, model=decision["model"], timeout=20, max_tokens=2048 if deep or complex_question else 1024)
     if stop.is_set():
         return None, ""
     if not result.ok:
