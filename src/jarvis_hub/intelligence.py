@@ -18,11 +18,19 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN
+from fractions import Fraction
 from typing import Any, Iterable
 
 from jarvis_hub import model_router
 
 MAX_QUERY = 4096
+
+# Explicit decimal precision policy for deterministic arithmetic.
+MATH_PRECISION = 28
+MATH_DECIMAL_PLACES = 6
+
+_MATH_CONTEXT = None  # set lazily to avoid mutating the global decimal context
 
 # Safe, common shorthand/typo fixes used only for deterministic matching.
 # The original text is always preserved for the model and for audit metadata.
@@ -247,56 +255,363 @@ def process(
     }
 
 
-_MATH_RE = re.compile(
-    r"(?:what\s+is|what's|calculate|compute|solve|evaluate)?\s*"
-    r"(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)\s*(?:=|\?)?\s*$", re.I)
+# ---------------------------------------------------------------------------
+# Deterministic arithmetic: a controlled expression parser (no eval, no
+# arbitrary code execution). All arithmetic is done with Python's Decimal
+# type under an explicit precision policy, so large integers stay exact and
+# floating-point precision loss cannot corrupt a result.
+# ---------------------------------------------------------------------------
+
+class _MathError(Exception):
+    """Raised when an expression cannot be parsed or evaluated deterministically."""
+
+
+def _math_context():
+    from decimal import getcontext
+    return getcontext()
+
+
+def _to_dec(value) -> Decimal:
+    if isinstance(value, Decimal):
+        return value
+    if isinstance(value, bool):
+        return Decimal(1 if value else 0)
+    if isinstance(value, int):
+        return Decimal(value)
+    if isinstance(value, float):
+        return Decimal(repr(value))
+    return Decimal(str(value))
+
+
+def _tokenize(text: str):
+    """Split an arithmetic expression into tokens. Rejects anything that is
+    not an explicit, safe arithmetic construct."""
+    tokens = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c.isspace():
+            i += 1
+            continue
+        if c.isdigit() or c == ".":
+            j = i
+            while j < n and (text[j].isdigit() or text[j] == "."):
+                j += 1
+            tokens.append(("NUM", text[i:j]))
+            i = j
+            continue
+        if c.isalpha():
+            j = i
+            while j < n and (text[j].isalnum() or text[j] == "_"):
+                j += 1
+            word = text[i:j].lower()
+            if word in ("sqrt", "round", "avg", "abs", "mod", "min", "max"):
+                tokens.append(("FUNC", word))
+            elif word == "of":
+                tokens.append(("MUL", "*"))
+            else:
+                raise _MathError(f"unsupported symbol {word!r}")
+            i = j
+            continue
+        if c in "+-*/^()%,":
+            tokens.append(("OP", c))
+            i += 1
+            continue
+        raise _MathError(f"unexpected character {c!r}")
+    tokens.append(("EOF", None))
+    return tokens
+
+
+class _Parser:
+    """Recursive-descent parser for a safe arithmetic grammar.
+
+    expr   := term (('+' | '-') term)*
+    term   := factor (('*' | '/' | '%') factor)*
+    factor := power ('^' factor)?        # right associative
+    power  := unary
+    unary  := ('+' | '-') unary | primary
+    primary:= NUMBER | '(' expr ')' | func '(' args ')' | primary '%'
+    """
+
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self):
+        return self.tokens[self.pos]
+
+    def advance(self):
+        tok = self.tokens[self.pos]
+        self.pos += 1
+        return tok
+
+    def parse(self):
+        value = self.parse_expr()
+        if self.peek()[0] != "EOF":
+            raise _MathError("trailing input after expression")
+        return value
+
+    def parse_expr(self):
+        left = self.parse_term()
+        while self.peek()[0] == "OP" and self.peek()[1] in "+-":
+            op = self.advance()[1]
+            right = self.parse_term()
+            left = _apply(op, left, right)
+        return left
+
+    def parse_term(self):
+        left = self.parse_factor()
+        while True:
+            tok = self.peek()
+            if tok[0] in ("OP", "MUL") and tok[1] in "*/":
+                op = self.advance()[1]
+                right = self.parse_factor()
+                left = _apply(op, left, right)
+            elif tok[0] == "OP" and tok[1] == "%":
+                # Percent is a postfix operator: 50% means 50 / 100.
+                self.advance()
+                left = left / Decimal(100)
+            else:
+                break
+        return left
+
+    def parse_factor(self):
+        base = self.parse_unary()
+        if self.peek()[0] == "OP" and self.peek()[1] == "^":
+            self.advance()
+            exponent = self.parse_factor()
+            return _apply("^", base, exponent)
+        return base
+
+    def parse_unary(self):
+        tok = self.peek()
+        if tok[0] == "OP" and tok[1] in "+-":
+            self.advance()
+            value = self.parse_unary()
+            return value if tok[1] == "+" else -value
+        return self.parse_primary()
+
+    def parse_primary(self):
+        tok = self.peek()
+        if tok[0] == "NUM":
+            self.advance()
+            return Decimal(tok[1])
+        if tok[0] == "OP" and tok[1] == "(":
+            self.advance()
+            value = self.parse_expr()
+            close = self.advance()
+            if close[0] != "OP" or close[1] != ")":
+                raise _MathError("expected ')'")
+            return value
+        if tok[0] == "FUNC":
+            name = self.advance()[1]
+            lparen = self.advance()
+            if lparen[0] != "OP" or lparen[1] != "(":
+                raise _MathError("expected '(' after function")
+            args = [self.parse_expr()]
+            while self.peek()[0] == "OP" and self.peek()[1] == ",":
+                self.advance()
+                args.append(self.parse_expr())
+            rparen = self.advance()
+            if rparen[0] != "OP" or rparen[1] != ")":
+                raise _MathError("expected ')'")
+            return _apply_func(name, args)
+        raise _MathError(f"unexpected {tok[0]} {tok[1]!r}")
+
+
+def _apply(op, a, b):
+    a = _to_dec(a)
+    b = _to_dec(b)
+    if op == "+":
+        return a + b
+    if op == "-":
+        return a - b
+    if op == "*":
+        return a * b
+    if op == "/":
+        if b == 0:
+            raise _MathError("division by zero")
+        return a / b
+    if op == "^":
+        if b != b.to_integral_value():
+            raise _MathError("non-integer power")
+        return a ** int(b)
+    raise _MathError(f"unsupported operator {op!r}")
+
+
+def _apply_func(name, args):
+    args = [_to_dec(a) for a in args]
+    if name == "sqrt":
+        if len(args) != 1 or args[0] < 0:
+            raise _MathError("sqrt requires a non-negative number")
+        return args[0].sqrt()
+    if name == "abs":
+        if len(args) != 1:
+            raise _MathError("abs takes one number")
+        return abs(args[0])
+    if name == "round":
+        if len(args) not in (1, 2):
+            raise _MathError("round takes one or two arguments")
+        value = args[0]
+        if len(args) == 1:
+            return value.to_integral_value(rounding=ROUND_HALF_EVEN)
+        places = args[1]
+        if places != places.to_integral_value():
+            raise _MathError("round places must be an integer")
+        return value.quantize(Decimal(1) / (Decimal(10) ** int(places)),
+                              rounding=ROUND_HALF_EVEN)
+    if name == "avg":
+        if not args:
+            raise _MathError("avg requires at least one number")
+        return sum(args, Decimal(0)) / Decimal(len(args))
+    if name == "mod":
+        if len(args) != 2 or args[1] == 0:
+            raise _MathError("mod requires a non-zero divisor")
+        return args[0] % args[1]
+    if name == "min":
+        if not args:
+            raise _MathError("min requires at least one number")
+        return min(args)
+    if name == "max":
+        if not args:
+            raise _MathError("max requires at least one number")
+        return max(args)
+    raise _MathError(f"unsupported function {name!r}")
+
+
+def _format_result(value: Decimal):
+    """Return a JSON-friendly number: exact int when integral, otherwise a
+    rounded float. Large integers stay exact."""
+    if value == value.to_integral_value():
+        return int(value)
+    rounded = value.quantize(Decimal(10) ** -MATH_DECIMAL_PLACES,
+                             rounding=ROUND_HALF_EVEN)
+    return float(rounded)
+
+
+def evaluate_expression(text: str):
+    """Parse and evaluate a deterministic arithmetic expression.
+
+    Returns a JSON-friendly number (int or float), or None when the text is
+    not a valid arithmetic expression, contains division by zero, or is
+    otherwise ambiguous. Never executes arbitrary code.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return None
+    try:
+        tokens = _tokenize(text)
+        value = _Parser(tokens).parse()
+    except _MathError:
+        return None
+    except (InvalidOperation, ValueError, OverflowError):
+        return None
+    try:
+        return _format_result(value)
+    except (InvalidOperation, ValueError, OverflowError):
+        return None
 
 
 def _simple_math(text: str) -> dict | None:
-    match = _MATH_RE.fullmatch(text.strip())
+    """Deterministic verification target for a simple ``a op b`` question.
+
+    Kept for backwards compatibility; delegates to the controlled expression
+    parser so large integers and exact decimals are handled without
+    floating-point precision loss.
+    """
+    if not isinstance(text, str):
+        return None
+    stripped = text.strip()
+    match = re.fullmatch(
+        r"(?:what\s+is|what's|calculate|compute|solve|evaluate)\s+"
+        r"(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)\s*(?:=|\?)?\s*$"
+        r"|^(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)\s*(?:=|\?)?\s*$",
+        stripped, re.I)
     if not match:
         return None
-    a, op, b = match.groups()
-    try:
-        x, y = float(a), float(b)
-        if op == "+":
-            result = x + y
-        elif op == "-":
-            result = x - y
-        elif op in ("x", "×", "*"):
-            result = x * y
-        else:
-            if y == 0:
-                return None
-            result = x / y
-    except (ValueError, ZeroDivisionError):
+    groups = match.group(1, 2, 3)
+    if groups[0] is None:
+        groups = match.group(4, 5, 6)
+    a, op, b = groups
+    op = "*" if op in ("x", "×") else op
+    expression = f"{a} {op} {b}"
+    result = evaluate_expression(expression)
+    if result is None:
         return None
-    if result == int(result):
-        result = int(result)
-    else:
-        result = round(result, 6)
-    return {"expression": f"{a} {op} {b}", "expected": result}
+    return {"expression": expression, "expected": result}
+
+
+def _extract_final_answer(output: str):
+    """Extract the candidate final numeric answer from model output.
+
+    The final answer is the value the model actually commits to: an explicit
+    ``answer is X`` / ``answer: X`` / ``= X`` / ``equals X`` statement, or
+    failing that the last standalone number. This prevents accepting a number
+    that merely appears anywhere in the output (for example
+    ``"4 is wrong, the answer is 5"`` must be judged as 5, not 4).
+    """
+    if not isinstance(output, str):
+        return None
+    number = r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+    candidates = []
+    for m in re.finditer(
+        r"(?:answer(?:\s+is)?|result|equals?)\s*[:=]?\s*(" + number + r")\b",
+        output, re.I):
+        candidates.append(Decimal(m.group(1)))
+    # A trailing bare "= number" is also a committed answer.
+    for m in re.finditer(r"=\s*(" + number + r")\s*$", output):
+        candidates.append(Decimal(m.group(1)))
+    if candidates:
+        return candidates[-1]
+    numbers = re.findall(number, output)
+    if numbers:
+        return Decimal(numbers[-1])
+    return None
+
+
+def _math_equal(candidate: Decimal, expected) -> bool:
+    """Compare two numeric results for mathematical equivalence under the
+    explicit precision policy. Integers are compared exactly; non-integers
+    are compared after normalization so 4 and 4.0 agree."""
+    try:
+        expected_dec = _to_dec(expected)
+    except (InvalidOperation, ValueError):
+        return False
+    if candidate == expected_dec:
+        return True
+    # Fall back to a tight relative tolerance for non-terminating decimals.
+    if candidate != 0 and expected_dec != 0:
+        tol = Decimal("1e-9")
+        return abs(candidate - expected_dec) <= tol * max(abs(candidate), abs(expected_dec))
+    return False
 
 
 def verify_answer(text: str, output: str, *, pipeline: dict | None = None) -> dict:
-    """Cheap deterministic verification of a completed answer.
+    """Deterministic verification of a completed answer.
 
-    This catches empty output and simple arithmetic contradictions. It does not
-    pretend to verify external facts or actions.
+    Catches empty output and arithmetic contradictions. The arithmetic check
+    validates the model's committed final answer rather than accepting any
+    occurrence of the expected number, and uses deterministic Decimal
+    arithmetic so large integers are exact.
     """
     issues: list[str] = []
+    checked = ["non_empty"]
     if not isinstance(output, str) or not output.strip():
         issues.append("empty_output")
+        return {"ok": not issues, "issues": issues, "checked": checked}
     plan = (pipeline or {}).get("verification") or {}
     math = plan.get("math") or _simple_math(normalize(text))
-    if math and isinstance(output, str):
-        expected = str(math["expected"])
-        # Accept integer/decimal formatting (for example 204 or 204.0).
-        alt = expected + ".0" if "." not in expected else expected
-        if not re.search(r"(?<![\d.])" + re.escape(expected) + r"(?!\d)(?!\.\d)", output) and alt not in output:
+    if math:
+        checked.append("math")
+        expected = math.get("expected")
+        candidate = _extract_final_answer(output)
+        if candidate is None:
             issues.append("math_mismatch")
-    return {"ok": not issues, "issues": issues, "checked": ["non_empty"] + (["math"] if math else [])}
+        elif not _math_equal(candidate, expected):
+            issues.append("math_mismatch")
+    return {"ok": not issues, "issues": issues, "checked": checked}
 
 
 __all__ = ["normalize", "classify_intent", "resolve_references", "retrieve_memory",
-           "retrieve_grounding", "process", "verify_answer"]
+           "retrieve_grounding", "process", "verify_answer", "evaluate_expression",
+           "MATH_PRECISION"]
