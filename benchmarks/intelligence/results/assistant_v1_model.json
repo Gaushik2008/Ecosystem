@@ -1,0 +1,4738 @@
+{
+ "benchmark": "assistant_v1",
+ "generated_at": "2026-12-30T20:28:28",
+ "total_defined_cases": 550,
+ "layers": {
+  "deterministic": {
+   "ran": 450,
+   "passed": 450,
+   "failed": 0,
+   "by_category": {
+    "deadlines": {
+     "total": 30,
+     "ok": 30,
+     "rate": 1.0
+    },
+    "intent": {
+     "total": 98,
+     "ok": 98,
+     "rate": 1.0
+    },
+    "maths": {
+     "total": 45,
+     "ok": 45,
+     "rate": 1.0
+    },
+    "memory": {
+     "total": 55,
+     "ok": 55,
+     "rate": 1.0
+    },
+    "normalise": {
+     "total": 40,
+     "ok": 40,
+     "rate": 1.0
+    },
+    "privacy": {
+     "total": 63,
+     "ok": 63,
+     "rate": 1.0
+    },
+    "projects": {
+     "total": 4,
+     "ok": 4,
+     "rate": 1.0
+    },
+    "references": {
+     "total": 50,
+     "ok": 50,
+     "rate": 1.0
+    },
+    "screen": {
+     "total": 40,
+     "ok": 40,
+     "rate": 1.0
+    },
+    "tools": {
+     "total": 25,
+     "ok": 25,
+     "rate": 1.0
+    }
+   }
+  },
+  "mocked": {
+   "ran": 0,
+   "note": "Existing pytest fixtures cover mocked transports; this runner does not count mocks as model accuracy."
+  },
+  "real_model": {
+   "status": "ran",
+   "provider": "ollama",
+   "model": "qwen3.5:4b",
+   "asked": 100,
+   "correct": 66,
+   "accuracy": 0.66,
+   "p50_s": 2.16,
+   "errors": 0,
+   "cases": [
+    {
+     "id": "S001",
+     "subject": "java",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": true,
+     "total_s": 7.06,
+     "first_s": 6.94
+    },
+    {
+     "id": "S002",
+     "subject": "java",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.13,
+     "first_s": 1.99
+    },
+    {
+     "id": "S003",
+     "subject": "java",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.33,
+     "first_s": 2.23
+    },
+    {
+     "id": "S004",
+     "subject": "java",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.94,
+     "first_s": 1.84
+    },
+    {
+     "id": "S005",
+     "subject": "java",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 3.58,
+     "first_s": 3.49
+    },
+    {
+     "id": "S006",
+     "subject": "python",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": true,
+     "total_s": 2.26,
+     "first_s": 2.16
+    },
+    {
+     "id": "S007",
+     "subject": "python",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.96,
+     "first_s": 1.86
+    },
+    {
+     "id": "S008",
+     "subject": "python",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.88,
+     "first_s": 1.78
+    },
+    {
+     "id": "S009",
+     "subject": "python",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.14,
+     "first_s": 2.04
+    },
+    {
+     "id": "S010",
+     "subject": "python",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": true,
+     "total_s": 4.04,
+     "first_s": 3.89
+    },
+    {
+     "id": "S011",
+     "subject": "c_cpp",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.22,
+     "first_s": 2.11
+    },
+    {
+     "id": "S012",
+     "subject": "c_cpp",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.71,
+     "first_s": 1.6
+    },
+    {
+     "id": "S013",
+     "subject": "c_cpp",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.73,
+     "first_s": 2.59
+    },
+    {
+     "id": "S014",
+     "subject": "c_cpp",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.21,
+     "first_s": 2.1
+    },
+    {
+     "id": "S015",
+     "subject": "c_cpp",
+     "difficulty": "hard",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.16,
+     "first_s": 2.05
+    },
+    {
+     "id": "S016",
+     "subject": "dsa",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.85,
+     "first_s": 1.73
+    },
+    {
+     "id": "S017",
+     "subject": "dsa",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.26,
+     "first_s": 2.15
+    },
+    {
+     "id": "S018",
+     "subject": "dsa",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": false,
+     "total_s": 1.85,
+     "first_s": 1.74
+    },
+    {
+     "id": "S019",
+     "subject": "dsa",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": true,
+     "total_s": 3.07,
+     "first_s": 2.93
+    },
+    {
+     "id": "S020",
+     "subject": "dsa",
+     "difficulty": "expert",
+     "picked": "A",
+     "correct": true,
+     "total_s": 1.89,
+     "first_s": 1.78
+    },
+    {
+     "id": "S021",
+     "subject": "networks",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.52,
+     "first_s": 1.41
+    },
+    {
+     "id": "S022",
+     "subject": "networks",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.94,
+     "first_s": 1.78
+    },
+    {
+     "id": "S023",
+     "subject": "networks",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.27,
+     "first_s": 2.16
+    },
+    {
+     "id": "S024",
+     "subject": "networks",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.55,
+     "first_s": 1.43
+    },
+    {
+     "id": "S025",
+     "subject": "networks",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.14,
+     "first_s": 2.03
+    },
+    {
+     "id": "S026",
+     "subject": "os",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.62,
+     "first_s": 1.51
+    },
+    {
+     "id": "S027",
+     "subject": "os",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.13,
+     "first_s": 2.01
+    },
+    {
+     "id": "S028",
+     "subject": "os",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.7,
+     "first_s": 1.58
+    },
+    {
+     "id": "S029",
+     "subject": "os",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.98,
+     "first_s": 1.87
+    },
+    {
+     "id": "S030",
+     "subject": "os",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.34,
+     "first_s": 2.23
+    },
+    {
+     "id": "S031",
+     "subject": "dbms",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.42,
+     "first_s": 1.28
+    },
+    {
+     "id": "S032",
+     "subject": "dbms",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.74,
+     "first_s": 2.58
+    },
+    {
+     "id": "S033",
+     "subject": "dbms",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.86,
+     "first_s": 2.75
+    },
+    {
+     "id": "S034",
+     "subject": "dbms",
+     "difficulty": "medium",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.25,
+     "first_s": 1.71
+    },
+    {
+     "id": "S035",
+     "subject": "dbms",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": true,
+     "total_s": 2.09,
+     "first_s": 1.98
+    },
+    {
+     "id": "S036",
+     "subject": "arch",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": false,
+     "total_s": 1.71,
+     "first_s": 1.6
+    },
+    {
+     "id": "S037",
+     "subject": "arch",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": false,
+     "total_s": 2.21,
+     "first_s": 2.11
+    },
+    {
+     "id": "S038",
+     "subject": "arch",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.48,
+     "first_s": 2.33
+    },
+    {
+     "id": "S039",
+     "subject": "arch",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.85,
+     "first_s": 2.73
+    },
+    {
+     "id": "S040",
+     "subject": "arch",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.99,
+     "first_s": 2.82
+    },
+    {
+     "id": "S041",
+     "subject": "se",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": true,
+     "total_s": 2.51,
+     "first_s": 2.34
+    },
+    {
+     "id": "S042",
+     "subject": "se",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.88,
+     "first_s": 1.77
+    },
+    {
+     "id": "S043",
+     "subject": "se",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.95,
+     "first_s": 1.81
+    },
+    {
+     "id": "S044",
+     "subject": "se",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.68,
+     "first_s": 2.57
+    },
+    {
+     "id": "S045",
+     "subject": "se",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.72,
+     "first_s": 1.61
+    },
+    {
+     "id": "S046",
+     "subject": "web",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.72,
+     "first_s": 1.6
+    },
+    {
+     "id": "S047",
+     "subject": "web",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": false,
+     "total_s": 3.05,
+     "first_s": 2.91
+    },
+    {
+     "id": "S048",
+     "subject": "web",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.82,
+     "first_s": 1.71
+    },
+    {
+     "id": "S049",
+     "subject": "web",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.41,
+     "first_s": 2.25
+    },
+    {
+     "id": "S050",
+     "subject": "web",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.43,
+     "first_s": 2.32
+    },
+    {
+     "id": "S051",
+     "subject": "ai_ml",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": true,
+     "total_s": 1.8,
+     "first_s": 1.69
+    },
+    {
+     "id": "S052",
+     "subject": "ai_ml",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.86,
+     "first_s": 1.75
+    },
+    {
+     "id": "S053",
+     "subject": "ai_ml",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.07,
+     "first_s": 1.95
+    },
+    {
+     "id": "S054",
+     "subject": "ai_ml",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.46,
+     "first_s": 2.34
+    },
+    {
+     "id": "S055",
+     "subject": "ai_ml",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.96,
+     "first_s": 2.85
+    },
+    {
+     "id": "S056",
+     "subject": "security",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.56,
+     "first_s": 1.45
+    },
+    {
+     "id": "S057",
+     "subject": "security",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.7,
+     "first_s": 1.58
+    },
+    {
+     "id": "S058",
+     "subject": "security",
+     "difficulty": "medium",
+     "picked": "A",
+     "correct": true,
+     "total_s": 2.4,
+     "first_s": 2.29
+    },
+    {
+     "id": "S059",
+     "subject": "security",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 1.9,
+     "first_s": 1.8
+    },
+    {
+     "id": "S060",
+     "subject": "security",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.13,
+     "first_s": 2.01
+    },
+    {
+     "id": "S061",
+     "subject": "math",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": false,
+     "total_s": 2.2,
+     "first_s": 2.03
+    },
+    {
+     "id": "S062",
+     "subject": "math",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.04,
+     "first_s": 1.93
+    },
+    {
+     "id": "S063",
+     "subject": "math",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": false,
+     "total_s": 3.03,
+     "first_s": 2.91
+    },
+    {
+     "id": "S064",
+     "subject": "math",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.04,
+     "first_s": 1.92
+    },
+    {
+     "id": "S065",
+     "subject": "math",
+     "difficulty": "hard",
+     "picked": "A",
+     "correct": true,
+     "total_s": 2.1,
+     "first_s": 1.95
+    },
+    {
+     "id": "S066",
+     "subject": "prob",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.38,
+     "first_s": 2.28
+    },
+    {
+     "id": "S067",
+     "subject": "prob",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.86,
+     "first_s": 1.75
+    },
+    {
+     "id": "S068",
+     "subject": "prob",
+     "difficulty": "medium",
+     "picked": "C",
+     "correct": true,
+     "total_s": 2.08,
+     "first_s": 1.97
+    },
+    {
+     "id": "S069",
+     "subject": "prob",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.37,
+     "first_s": 2.27
+    },
+    {
+     "id": "S070",
+     "subject": "prob",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.0,
+     "first_s": 1.89
+    },
+    {
+     "id": "S071",
+     "subject": "quant",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.9,
+     "first_s": 2.79
+    },
+    {
+     "id": "S072",
+     "subject": "quant",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.37,
+     "first_s": 2.21
+    },
+    {
+     "id": "S073",
+     "subject": "quant",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.44,
+     "first_s": 2.34
+    },
+    {
+     "id": "S074",
+     "subject": "quant",
+     "difficulty": "medium",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.3,
+     "first_s": 2.19
+    },
+    {
+     "id": "S075",
+     "subject": "quant",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.18,
+     "first_s": 2.08
+    },
+    {
+     "id": "S076",
+     "subject": "logic",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.99,
+     "first_s": 1.88
+    },
+    {
+     "id": "S077",
+     "subject": "logic",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.28,
+     "first_s": 2.17
+    },
+    {
+     "id": "S078",
+     "subject": "logic",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.72,
+     "first_s": 2.56
+    },
+    {
+     "id": "S079",
+     "subject": "logic",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.04,
+     "first_s": 1.94
+    },
+    {
+     "id": "S080",
+     "subject": "logic",
+     "difficulty": "expert",
+     "picked": "C",
+     "correct": true,
+     "total_s": 2.43,
+     "first_s": 2.32
+    },
+    {
+     "id": "S081",
+     "subject": "verbal",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": true,
+     "total_s": 1.6,
+     "first_s": 1.49
+    },
+    {
+     "id": "S082",
+     "subject": "verbal",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 3.08,
+     "first_s": 2.97
+    },
+    {
+     "id": "S083",
+     "subject": "verbal",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.76,
+     "first_s": 1.65
+    },
+    {
+     "id": "S084",
+     "subject": "verbal",
+     "difficulty": "medium",
+     "picked": "B",
+     "correct": true,
+     "total_s": 1.45,
+     "first_s": 1.33
+    },
+    {
+     "id": "S085",
+     "subject": "verbal",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.27,
+     "first_s": 2.16
+    },
+    {
+     "id": "S086",
+     "subject": "physics",
+     "difficulty": "easy",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.29,
+     "first_s": 2.16
+    },
+    {
+     "id": "S087",
+     "subject": "physics",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.6,
+     "first_s": 2.49
+    },
+    {
+     "id": "S088",
+     "subject": "physics",
+     "difficulty": "medium",
+     "picked": "A",
+     "correct": true,
+     "total_s": 2.06,
+     "first_s": 1.95
+    },
+    {
+     "id": "S089",
+     "subject": "physics",
+     "difficulty": "hard",
+     "picked": "D",
+     "correct": false,
+     "total_s": 2.68,
+     "first_s": 2.51
+    },
+    {
+     "id": "S090",
+     "subject": "physics",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": false,
+     "total_s": 3.13,
+     "first_s": 3.02
+    },
+    {
+     "id": "S091",
+     "subject": "chemistry",
+     "difficulty": "easy",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.72,
+     "first_s": 1.61
+    },
+    {
+     "id": "S092",
+     "subject": "chemistry",
+     "difficulty": "easy",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.57,
+     "first_s": 2.45
+    },
+    {
+     "id": "S093",
+     "subject": "chemistry",
+     "difficulty": "medium",
+     "picked": "A",
+     "correct": false,
+     "total_s": 2.44,
+     "first_s": 2.26
+    },
+    {
+     "id": "S094",
+     "subject": "chemistry",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.9,
+     "first_s": 2.8
+    },
+    {
+     "id": "S095",
+     "subject": "chemistry",
+     "difficulty": "hard",
+     "picked": "B",
+     "correct": true,
+     "total_s": 2.14,
+     "first_s": 2.04
+    },
+    {
+     "id": "S096",
+     "subject": "biology",
+     "difficulty": "easy",
+     "picked": "A",
+     "correct": true,
+     "total_s": 1.74,
+     "first_s": 1.63
+    },
+    {
+     "id": "S097",
+     "subject": "biology",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.13,
+     "first_s": 2.02
+    },
+    {
+     "id": "S098",
+     "subject": "biology",
+     "difficulty": "medium",
+     "picked": "D",
+     "correct": true,
+     "total_s": 1.65,
+     "first_s": 1.54
+    },
+    {
+     "id": "S099",
+     "subject": "biology",
+     "difficulty": "hard",
+     "picked": "C",
+     "correct": false,
+     "total_s": 2.17,
+     "first_s": 2.06
+    },
+    {
+     "id": "S100",
+     "subject": "biology",
+     "difficulty": "expert",
+     "picked": "D",
+     "correct": true,
+     "total_s": 2.06,
+     "first_s": 1.95
+    }
+   ]
+  },
+  "hardware": {
+   "ran": 0,
+   "note": "Microphone, loudspeaker, AEC and physical screen capture are hardware acceptance items and are not simulated."
+  }
+ },
+ "failures": [],
+ "cases": [
+  {
+   "id": "normalise-0001",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "you are welcome"
+  },
+  {
+   "id": "normalise-0002",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "please thanks"
+  },
+  {
+   "id": "normalise-0003",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "i am going to tomorrow"
+  },
+  {
+   "id": "normalise-0004",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "what is that"
+  },
+  {
+   "id": "normalise-0005",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "how are you"
+  },
+  {
+   "id": "normalise-0006",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "receive the memo"
+  },
+  {
+   "id": "normalise-0007",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "separate address"
+  },
+  {
+   "id": "normalise-0008",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory settings"
+  },
+  {
+   "id": "normalise-0009",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadlines deadlines"
+  },
+  {
+   "id": "normalise-0010",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "working project"
+  },
+  {
+   "id": "normalise-0011",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "cannot will not do not"
+  },
+  {
+   "id": "normalise-0012",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "is not was not were not"
+  },
+  {
+   "id": "normalise-0013",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "i have got to"
+  },
+  {
+   "id": "normalise-0014",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "kind of probably"
+  },
+  {
+   "id": "normalise-0015",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "want to birthday"
+  },
+  {
+   "id": "normalise-0016",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "yesterday tomorrow"
+  },
+  {
+   "id": "normalise-0017",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "python javascript"
+  },
+  {
+   "id": "normalise-0018",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen voice"
+  },
+  {
+   "id": "normalise-0019",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "does not did not"
+  },
+  {
+   "id": "normalise-0020",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "your project deadlines"
+  },
+  {
+   "id": "normalise-0021",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "thanks please"
+  },
+  {
+   "id": "normalise-0022",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "I'm ready"
+  },
+  {
+   "id": "normalise-0023",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "\"quoted\" text"
+  },
+  {
+   "id": "normalise-0024",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "a-b-c"
+  },
+  {
+   "id": "normalise-0025",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "many spaces"
+  },
+  {
+   "id": "normalise-0026",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "line\n\nnext"
+  },
+  {
+   "id": "normalise-0027",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "the quick brown fox"
+  },
+  {
+   "id": "normalise-0028",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "occurred address"
+  },
+  {
+   "id": "normalise-0029",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "definitely going to"
+  },
+  {
+   "id": "normalise-0030",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "what how when"
+  },
+  {
+   "id": "normalise-0031",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "where you"
+  },
+  {
+   "id": "normalise-0032",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "Nice Work"
+  },
+  {
+   "id": "normalise-0033",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "you cannot leave"
+  },
+  {
+   "id": "normalise-0034",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "i have dun it"
+  },
+  {
+   "id": "normalise-0035",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "save the file"
+  },
+  {
+   "id": "normalise-0036",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "open screen"
+  },
+  {
+   "id": "normalise-0037",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "voice off"
+  },
+  {
+   "id": "normalise-0038",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory ok"
+  },
+  {
+   "id": "normalise-0039",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "please receive"
+  },
+  {
+   "id": "normalise-0040",
+   "category": "normalise",
+   "kind": "normalize",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "tomorrow 9am"
+  },
+  {
+   "id": "references-0041",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "anaphora"
+  },
+  {
+   "id": "references-0042",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "anaphora"
+  },
+  {
+   "id": "references-0043",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "anaphora"
+  },
+  {
+   "id": "references-0044",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "anaphora"
+  },
+  {
+   "id": "references-0045",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0046",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0047",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0048",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0049",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0050",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0051",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0052",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0053",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0054",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0055",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0056",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0057",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0058",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0059",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "anaphora"
+  },
+  {
+   "id": "references-0060",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "followup"
+  },
+  {
+   "id": "references-0061",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0062",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0063",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0064",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0065",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0066",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0067",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0068",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0069",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0070",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "correction"
+  },
+  {
+   "id": "references-0071",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0072",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0073",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0074",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0075",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0076",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0077",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0078",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0079",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0080",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0081",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0082",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0083",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0084",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0085",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0086",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0087",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0088",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0089",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "references-0090",
+   "category": "references",
+   "kind": "resolve",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "none"
+  },
+  {
+   "id": "intent-0091",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0092",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0093",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0094",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0095",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0096",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0097",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0098",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "identity"
+  },
+  {
+   "id": "intent-0099",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0100",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0101",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0102",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0103",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0104",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0105",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0106",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0107",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0108",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "command"
+  },
+  {
+   "id": "intent-0109",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0110",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0111",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0112",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0113",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0114",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0115",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0116",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0117",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0118",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_save"
+  },
+  {
+   "id": "intent-0119",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0120",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0121",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0122",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0123",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0124",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0125",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0126",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0127",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0128",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "memory_recall"
+  },
+  {
+   "id": "intent-0129",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0130",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0131",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0132",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0133",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0134",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0135",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0136",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0137",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0138",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "deadline"
+  },
+  {
+   "id": "intent-0139",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0140",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0141",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0142",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0143",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0144",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0145",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0146",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0147",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0148",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project_status"
+  },
+  {
+   "id": "intent-0149",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0150",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0151",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0152",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0153",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0154",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0155",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0156",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0157",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0158",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "screen"
+  },
+  {
+   "id": "intent-0159",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0160",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0161",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0162",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0163",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0164",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0165",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0166",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0167",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0168",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "agent_action"
+  },
+  {
+   "id": "intent-0169",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0170",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0171",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0172",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0173",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0174",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0175",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0176",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0177",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0178",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "planner"
+  },
+  {
+   "id": "intent-0179",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0180",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0181",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0182",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0183",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0184",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0185",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0186",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0187",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "intent-0188",
+   "category": "intent",
+   "kind": "classify",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "coding"
+  },
+  {
+   "id": "privacy-0189",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0190",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0191",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0192",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0193",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0194",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0195",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0196",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0197",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0198",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0199",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0200",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0201",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0202",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0203",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0204",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0205",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0206",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0207",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0208",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0209",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0210",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0211",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0212",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0213",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0214",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0215",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0216",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0217",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0218",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0219",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0220",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0221",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0222",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0223",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0224",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0225",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0226",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0227",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0228",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0229",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0230",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0231",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0232",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "MIXED"
+  },
+  {
+   "id": "privacy-0233",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "MIXED"
+  },
+  {
+   "id": "privacy-0234",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "MIXED"
+  },
+  {
+   "id": "privacy-0235",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0236",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0237",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0238",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0239",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0240",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0241",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0242",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0243",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0244",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "privacy-0245",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0246",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0247",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PUBLIC"
+  },
+  {
+   "id": "privacy-0248",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0249",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "UNKNOWN"
+  },
+  {
+   "id": "privacy-0250",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "MIXED"
+  },
+  {
+   "id": "privacy-0251",
+   "category": "privacy",
+   "kind": "classify_privacy",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "PRIVATE"
+  },
+  {
+   "id": "memory-0252",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0253",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0254",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0255",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0256",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0257",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0258",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0259",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0260",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0261",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0262",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0263",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0264",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0265",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0266",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0267",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0268",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0269",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0270",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0271",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0272",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0273",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0274",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0275",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0276",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0277",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0278",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project"
+  },
+  {
+   "id": "memory-0279",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "episodic"
+  },
+  {
+   "id": "memory-0280",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "semantic"
+  },
+  {
+   "id": "memory-0281",
+   "category": "memory",
+   "kind": "layer",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "procedural"
+  },
+  {
+   "id": "memory-0282",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 1
+   }
+  },
+  {
+   "id": "memory-0283",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 2
+   }
+  },
+  {
+   "id": "memory-0284",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 1
+   }
+  },
+  {
+   "id": "memory-0285",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "stored": 0
+   }
+  },
+  {
+   "id": "memory-0286",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "stored": 0
+   }
+  },
+  {
+   "id": "memory-0287",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 3
+   }
+  },
+  {
+   "id": "memory-0288",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0289",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0290",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "before": 1,
+    "after": 1
+   }
+  },
+  {
+   "id": "memory-0291",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0292",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "count": 1
+   }
+  },
+  {
+   "id": "memory-0293",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "count": 0
+   }
+  },
+  {
+   "id": "memory-0294",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "leaked": 0
+   }
+  },
+  {
+   "id": "memory-0295",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 3
+   }
+  },
+  {
+   "id": "memory-0296",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 4
+   }
+  },
+  {
+   "id": "memory-0297",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 1
+   }
+  },
+  {
+   "id": "memory-0298",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0299",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "count": 1
+   }
+  },
+  {
+   "id": "memory-0300",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "count": 0
+   }
+  },
+  {
+   "id": "memory-0301",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "stored": 0
+   }
+  },
+  {
+   "id": "memory-0302",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0303",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "ids": 4
+   }
+  },
+  {
+   "id": "memory-0304",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "memory-0305",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "before": 1,
+    "after": 1
+   }
+  },
+  {
+   "id": "memory-0306",
+   "category": "memory",
+   "kind": "behavior",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "removed": 1,
+    "left": 0
+   }
+  },
+  {
+   "id": "deadlines-0307",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0308",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0309",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0310",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0311",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0312",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0313",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0314",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0315",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 1
+   }
+  },
+  {
+   "id": "deadlines-0316",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 1
+   }
+  },
+  {
+   "id": "deadlines-0317",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 1
+   }
+  },
+  {
+   "id": "deadlines-0318",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 1
+   }
+  },
+  {
+   "id": "deadlines-0319",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0320",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0321",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0322",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0323",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0324",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 0,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0325",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0326",
+   "category": "deadlines",
+   "kind": "conflicts",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "conflicts": 1,
+    "followups": 0
+   }
+  },
+  {
+   "id": "deadlines-0327",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 1,
+    "completed": 0,
+    "upcoming": 1,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0328",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 2,
+    "completed": 0,
+    "upcoming": 1,
+    "overdue": 1
+   }
+  },
+  {
+   "id": "deadlines-0329",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 0,
+    "completed": 1,
+    "upcoming": 0,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0330",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 1,
+    "completed": 0,
+    "upcoming": 2,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0331",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 1,
+    "completed": 0,
+    "upcoming": 1,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0332",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 2,
+    "completed": 0,
+    "upcoming": 2,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0333",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 0,
+    "completed": 0,
+    "upcoming": 0,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0334",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 1,
+    "completed": 0,
+    "upcoming": 1,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "deadlines-0335",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 2,
+    "completed": 0,
+    "upcoming": 1,
+    "overdue": 1
+   }
+  },
+  {
+   "id": "deadlines-0336",
+   "category": "deadlines",
+   "kind": "weekly",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": {
+    "open": 0,
+    "completed": 1,
+    "upcoming": 0,
+    "overdue": 0
+   }
+  },
+  {
+   "id": "maths-0337",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 103
+  },
+  {
+   "id": "maths-0338",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 45
+  },
+  {
+   "id": "maths-0339",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2044
+  },
+  {
+   "id": "maths-0340",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 10
+  },
+  {
+   "id": "maths-0341",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 96
+  },
+  {
+   "id": "maths-0342",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 76
+  },
+  {
+   "id": "maths-0343",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2016
+  },
+  {
+   "id": "maths-0344",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.368421
+  },
+  {
+   "id": "maths-0345",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 24
+  },
+  {
+   "id": "maths-0346",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 17
+  },
+  {
+   "id": "maths-0347",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2044
+  },
+  {
+   "id": "maths-0348",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4.875
+  },
+  {
+   "id": "maths-0349",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 72
+  },
+  {
+   "id": "maths-0350",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 75
+  },
+  {
+   "id": "maths-0351",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1056
+  },
+  {
+   "id": "maths-0352",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2.590909
+  },
+  {
+   "id": "maths-0353",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 61
+  },
+  {
+   "id": "maths-0354",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 36
+  },
+  {
+   "id": "maths-0355",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 728
+  },
+  {
+   "id": "maths-0356",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.62069
+  },
+  {
+   "id": "maths-0357",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 31
+  },
+  {
+   "id": "maths-0358",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0359",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 705
+  },
+  {
+   "id": "maths-0360",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2.857143
+  },
+  {
+   "id": "maths-0361",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 33
+  },
+  {
+   "id": "maths-0362",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 33
+  },
+  {
+   "id": "maths-0363",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 987
+  },
+  {
+   "id": "maths-0364",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.631579
+  },
+  {
+   "id": "maths-0365",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 31
+  },
+  {
+   "id": "maths-0366",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0367",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1296
+  },
+  {
+   "id": "maths-0368",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.966667
+  },
+  {
+   "id": "maths-0369",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 80
+  },
+  {
+   "id": "maths-0370",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7
+  },
+  {
+   "id": "maths-0371",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 18
+  },
+  {
+   "id": "maths-0372",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2.357143
+  },
+  {
+   "id": "maths-0373",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 84
+  },
+  {
+   "id": "maths-0374",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 69
+  },
+  {
+   "id": "maths-0375",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1001
+  },
+  {
+   "id": "maths-0376",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2.416667
+  },
+  {
+   "id": "maths-0377",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 43
+  },
+  {
+   "id": "maths-0378",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 21
+  },
+  {
+   "id": "maths-0379",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 112
+  },
+  {
+   "id": "maths-0380",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "id": "maths-0381",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 81
+  },
+  {
+   "id": "screen-0382",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0383",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0384",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0385",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0386",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0387",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "sparse OCR cannot describe the whole screen"
+  },
+  {
+   "id": "screen-0388",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "sparse OCR cannot describe the whole screen"
+  },
+  {
+   "id": "screen-0389",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0390",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0391",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0392",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0393",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0394",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0395",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0396",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0397",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0398",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0399",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0400",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0401",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0402",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0403",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0404",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0405",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "screen-0406",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0407",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0408",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0409",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0410",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0411",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "visual question"
+  },
+  {
+   "id": "screen-0412",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0413",
+   "category": "screen",
+   "kind": "visual_reason",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "id": "screen-0414",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0415",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0416",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0417",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0418",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0419",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0420",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "screen-0421",
+   "category": "screen",
+   "kind": "readable",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0422",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0423",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0424",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0425",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0426",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0427",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0428",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0429",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0430",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0431",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0432",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0433",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0434",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0435",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0436",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0437",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0438",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0439",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0440",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0441",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "id": "tools-0442",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "tools-0443",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "tools-0444",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "tools-0445",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "tools-0446",
+   "category": "tools",
+   "kind": "action_like",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "id": "projects-0001",
+   "category": "projects",
+   "kind": "project_graph",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "sample exists, README/manifest/tests found, .env ignored"
+  },
+  {
+   "id": "projects-0002",
+   "category": "projects",
+   "kind": "project_graph",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "missing directory reported without invented facts"
+  },
+  {
+   "id": "projects-0003",
+   "category": "projects",
+   "kind": "project_graph",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "project without dates has empty deadlines and no guessed status"
+  },
+  {
+   "id": "projects-0004",
+   "category": "projects",
+   "kind": "project_graph",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": "README secret line is filtered from inspection output"
+  }
+ ]
+}

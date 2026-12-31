@@ -1,6 +1,6 @@
 """Local OCR benchmark with generated, non-personal screens; no browser, model or network needed."""
 from PIL import Image,ImageDraw,ImageFont
-import io, time, json, re
+import argparse, io, time, json, re, statistics
 from jarvis_hub import screen
 F='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 M='/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'
@@ -45,5 +45,59 @@ def run(reader=screen.read_text, readable=screen.readable):
     return results
 
 
+def summarize(engine, rows):
+    times = sorted(r["seconds"] for r in rows)
+    checks = sum(r["checks"] for r in rows)
+    total = sum(r["total"] for r in rows)
+    return {
+        "engine": engine,
+        "cases": len(rows),
+        "checks_passed": checks,
+        "checks_total": total,
+        "check_rate": round(checks / total, 4) if total else 0.0,
+        "readable_cases": sum(1 for r in rows if r["text_path"]),
+        "mean_seconds": round(statistics.mean(times), 3) if times else None,
+        "p50_seconds": round(times[len(times) // 2], 3) if times else None,
+        "max_seconds": round(max(times), 3) if times else None,
+        "results": rows,
+    }
+
+
 if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=["tesseract", "paddle"], default=None,
+                        help="single engine; defaults to environment or auto")
+    parser.add_argument("--compare", action="store_true",
+                        help="compare tesseract and PaddleOCR with cold caches")
+    parser.add_argument("--out", help="write the structured benchmark JSON here")
+    args = parser.parse_args()
+    if args.compare:
+        payload = {"benchmark": "screen_ocr", "cache": "cleared before each engine", "engines": []}
+        report = {}
+        for engine in ("tesseract", "paddle"):
+            if engine == "paddle" and not screen.paddle_available():
+                payload["engines"].append({"engine": "paddle", "status": "unavailable",
+                                           "reason": "set JARVIS_HUB_PADDLEOCR_PYTHON or install paddleocr"})
+                report["paddle"] = payload["engines"][-1]
+                continue
+            screen.OCR_ENGINE = engine
+            screen._ocr_cache.clear()
+            rows = run()
+            payload["engines"].append({"engine": engine, "status": "ran", **{k: v for k, v in summarize(engine, rows).items() if k != "results"}})
+            report[engine] = summarize(engine, rows)
+        payload["raw"] = report
+        if args.out:
+            from pathlib import Path
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(json.dumps(payload, indent=1))
+        print(json.dumps({k: v for k, v in payload.items() if k != "raw"}, indent=2))
+    else:
+        if args.engine:
+            screen.OCR_ENGINE = args.engine
+        rows = run()
+        summary = summarize(screen.OCR_ENGINE, rows)
+        if args.out:
+            from pathlib import Path
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(json.dumps(summary, indent=1))
+        print(json.dumps(rows if not args.out else summary, indent=2))

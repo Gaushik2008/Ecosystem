@@ -1,0 +1,282 @@
+{
+ "benchmark": "screen_ocr",
+ "cache": "cleared before each engine",
+ "engines": [
+  {
+   "engine": "tesseract",
+   "status": "ran",
+   "cases": 14,
+   "checks_passed": 58,
+   "checks_total": 59,
+   "check_rate": 0.9831,
+   "readable_cases": 13,
+   "mean_seconds": 0.348,
+   "p50_seconds": 0.192,
+   "max_seconds": 1.23
+  },
+  {
+   "engine": "paddle",
+   "status": "ran",
+   "cases": 14,
+   "checks_passed": 59,
+   "checks_total": 59,
+   "check_rate": 1.0,
+   "readable_cases": 14,
+   "mean_seconds": 14.46,
+   "p50_seconds": 12.271,
+   "max_seconds": 42.366
+  }
+ ],
+ "raw": {
+  "tesseract": {
+   "engine": "tesseract",
+   "cases": 14,
+   "checks_passed": 58,
+   "checks_total": 59,
+   "check_rate": 0.9831,
+   "readable_cases": 13,
+   "mean_seconds": 0.348,
+   "p50_seconds": 0.192,
+   "max_seconds": 1.23,
+   "results": [
+    {
+     "name": "java_dark",
+     "seconds": 0.567,
+     "confidence": 90.6,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "network",
+     "seconds": 0.192,
+     "confidence": 95.4,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "stats",
+     "seconds": 0.123,
+     "confidence": 91.7,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "physics_dark",
+     "seconds": 0.33,
+     "confidence": 85.5,
+     "checks": 3,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "terminal",
+     "seconds": 0.31,
+     "confidence": 93.9,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "mixed_two_columns",
+     "seconds": 0.734,
+     "confidence": 93.9,
+     "checks": 6,
+     "total": 6,
+     "text_path": true
+    },
+    {
+     "name": "small_error",
+     "seconds": 0.161,
+     "confidence": 95.9,
+     "checks": 3,
+     "total": 3,
+     "text_path": true
+    },
+    {
+     "name": "numeric_table",
+     "seconds": 0.165,
+     "confidence": 95.6,
+     "checks": 6,
+     "total": 6,
+     "text_path": true
+    },
+    {
+     "name": "aptitude",
+     "seconds": 0.129,
+     "confidence": 92.9,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "logical",
+     "seconds": 0.157,
+     "confidence": 95.8,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "dsa",
+     "seconds": 0.154,
+     "confidence": 95.5,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "science",
+     "seconds": 0.155,
+     "confidence": 95.7,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "short_numeric",
+     "seconds": 0.471,
+     "confidence": 25.0,
+     "checks": 4,
+     "total": 4,
+     "text_path": false
+    },
+    {
+     "name": "dense",
+     "seconds": 1.23,
+     "confidence": 94.2,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    }
+   ]
+  },
+  "paddle": {
+   "engine": "paddle",
+   "cases": 14,
+   "checks_passed": 59,
+   "checks_total": 59,
+   "check_rate": 1.0,
+   "readable_cases": 14,
+   "mean_seconds": 14.46,
+   "p50_seconds": 12.271,
+   "max_seconds": 42.366,
+   "results": [
+    {
+     "name": "java_dark",
+     "seconds": 11.698,
+     "confidence": 80.0,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "network",
+     "seconds": 14.803,
+     "confidence": 100.0,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "stats",
+     "seconds": 11.27,
+     "confidence": 98.9,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "physics_dark",
+     "seconds": 11.914,
+     "confidence": 99.2,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "terminal",
+     "seconds": 14.523,
+     "confidence": 99.9,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "mixed_two_columns",
+     "seconds": 12.259,
+     "confidence": 99.5,
+     "checks": 6,
+     "total": 6,
+     "text_path": true
+    },
+    {
+     "name": "small_error",
+     "seconds": 12.092,
+     "confidence": 99.9,
+     "checks": 3,
+     "total": 3,
+     "text_path": true
+    },
+    {
+     "name": "numeric_table",
+     "seconds": 12.799,
+     "confidence": 100.0,
+     "checks": 6,
+     "total": 6,
+     "text_path": true
+    },
+    {
+     "name": "aptitude",
+     "seconds": 11.403,
+     "confidence": 99.8,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "logical",
+     "seconds": 12.406,
+     "confidence": 100.0,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "dsa",
+     "seconds": 12.271,
+     "confidence": 99.4,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "science",
+     "seconds": 12.777,
+     "confidence": 100.0,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "short_numeric",
+     "seconds": 9.858,
+     "confidence": 99.8,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    },
+    {
+     "name": "dense",
+     "seconds": 42.366,
+     "confidence": 99.9,
+     "checks": 4,
+     "total": 4,
+     "text_path": true
+    }
+   ]
+  }
+ }
+}

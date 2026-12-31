@@ -1,0 +1,3964 @@
+{
+ "version": 1,
+ "name": "assistant_v1",
+ "seed": 20261230,
+ "description": "Original synthetic assistant-behaviour cases; no personal data. The runner adds the 100 public subject questions from screening_v1.json for a 540+ case layered benchmark.",
+ "cases": [
+  {
+   "id": "normalise-0001",
+   "kind": "normalize",
+   "input": "u r welcome",
+   "expected": "you are welcome",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0002",
+   "kind": "normalize",
+   "input": "pls thx",
+   "expected": "please thanks",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0003",
+   "kind": "normalize",
+   "input": "im gonna tmrw",
+   "expected": "i am going to tomorrow",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0004",
+   "kind": "normalize",
+   "input": "wat is taht",
+   "expected": "what is that",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0005",
+   "kind": "normalize",
+   "input": "hw r u",
+   "expected": "how are you",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0006",
+   "kind": "normalize",
+   "input": "recieve teh memo",
+   "expected": "receive the memo",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0007",
+   "kind": "normalize",
+   "input": "seperate adress",
+   "expected": "separate address",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0008",
+   "kind": "normalize",
+   "input": "memroy settigns",
+   "expected": "memory settings",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0009",
+   "kind": "normalize",
+   "input": "deadines deadliens",
+   "expected": "deadlines deadlines",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0010",
+   "kind": "normalize",
+   "input": "wroking proejct",
+   "expected": "working project",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0011",
+   "kind": "normalize",
+   "input": "cant wont dont",
+   "expected": "cannot will not do not",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0012",
+   "kind": "normalize",
+   "input": "isnt wasnt werent",
+   "expected": "is not was not were not",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0013",
+   "kind": "normalize",
+   "input": "ive gotta",
+   "expected": "i have got to",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0014",
+   "kind": "normalize",
+   "input": "kinda prolly",
+   "expected": "kind of probably",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0015",
+   "kind": "normalize",
+   "input": "wanna bday",
+   "expected": "want to birthday",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0016",
+   "kind": "normalize",
+   "input": "yday tmr",
+   "expected": "yesterday tomorrow",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0017",
+   "kind": "normalize",
+   "input": "pyhton javasript",
+   "expected": "python javascript",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0018",
+   "kind": "normalize",
+   "input": "scren voise",
+   "expected": "screen voice",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0019",
+   "kind": "normalize",
+   "input": "doesnt didnt",
+   "expected": "does not did not",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0020",
+   "kind": "normalize",
+   "input": "ur proejct deadines",
+   "expected": "your project deadlines",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0021",
+   "kind": "normalize",
+   "input": "thx plz",
+   "expected": "thanks please",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0022",
+   "kind": "normalize",
+   "input": "I\u2019m ready",
+   "expected": "I'm ready",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0023",
+   "kind": "normalize",
+   "input": "\u201cquoted\u201d text",
+   "expected": "\"quoted\" text",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0024",
+   "kind": "normalize",
+   "input": "a\u2013b\u2014c",
+   "expected": "a-b-c",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0025",
+   "kind": "normalize",
+   "input": "  many   spaces  ",
+   "expected": "many spaces",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0026",
+   "kind": "normalize",
+   "input": "line\n\n\n\nnext",
+   "expected": "line\n\nnext",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0027",
+   "kind": "normalize",
+   "input": "teh quick brown fox",
+   "expected": "the quick brown fox",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0028",
+   "kind": "normalize",
+   "input": "occured adress",
+   "expected": "occurred address",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0029",
+   "kind": "normalize",
+   "input": "def gonna",
+   "expected": "definitely going to",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0030",
+   "kind": "normalize",
+   "input": "wht hw wen",
+   "expected": "what how when",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0031",
+   "kind": "normalize",
+   "input": "wer u",
+   "expected": "where you",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0032",
+   "kind": "normalize",
+   "input": "Nice  Work",
+   "expected": "Nice Work",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0033",
+   "kind": "normalize",
+   "input": "u cant leave",
+   "expected": "you cannot leave",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0034",
+   "kind": "normalize",
+   "input": "ive dun it",
+   "expected": "i have dun it",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0035",
+   "kind": "normalize",
+   "input": "save teh file",
+   "expected": "save the file",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0036",
+   "kind": "normalize",
+   "input": "open scren",
+   "expected": "open screen",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0037",
+   "kind": "normalize",
+   "input": "voise off",
+   "expected": "voice off",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0038",
+   "kind": "normalize",
+   "input": "memroy ok",
+   "expected": "memory ok",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0039",
+   "kind": "normalize",
+   "input": "pls recieve",
+   "expected": "please receive",
+   "category": "normalise"
+  },
+  {
+   "id": "normalise-0040",
+   "kind": "normalize",
+   "input": "tmrw 9am",
+   "expected": "tomorrow 9am",
+   "category": "normalise"
+  },
+  {
+   "id": "references-0041",
+   "kind": "resolve",
+   "previous_input": "What is the deadline for the DBMS assignment?",
+   "previous_output": "It is due Friday.",
+   "input": "when is it due?",
+   "expected_kind": "anaphora",
+   "category": "references"
+  },
+  {
+   "id": "references-0042",
+   "kind": "resolve",
+   "previous_input": "Explain binary search in simple words",
+   "previous_output": "Binary search halves the sorted range.",
+   "input": "why does that work?",
+   "expected_kind": "anaphora",
+   "category": "references"
+  },
+  {
+   "id": "references-0043",
+   "kind": "resolve",
+   "previous_input": "My project is DesktopAssistant",
+   "previous_output": "Noted.",
+   "input": "what about this project?",
+   "expected_kind": "anaphora",
+   "category": "references"
+  },
+  {
+   "id": "references-0044",
+   "kind": "resolve",
+   "previous_input": "Summarise the Java notes",
+   "previous_output": "They cover classes and interfaces.",
+   "input": "that is useful, how do I practise those?",
+   "expected_kind": "anaphora",
+   "category": "references"
+  },
+  {
+   "id": "references-0045",
+   "kind": "resolve",
+   "previous_input": "Plan my week for DSA",
+   "previous_output": "Here is a plan.",
+   "input": "continue",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0046",
+   "kind": "resolve",
+   "previous_input": "Write a Python function to reverse a string",
+   "previous_output": "def rev(s): return s[::-1]",
+   "input": "try again",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0047",
+   "kind": "resolve",
+   "previous_input": "What is my next deadline?",
+   "previous_output": "The DBMS assignment on Friday.",
+   "input": "and",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0048",
+   "kind": "resolve",
+   "previous_input": "Explain TCP three-way handshake",
+   "previous_output": "SYN, SYN-ACK, ACK.",
+   "input": "more",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0049",
+   "kind": "resolve",
+   "previous_input": "Give me a short summary of OS scheduling",
+   "previous_output": "Round robin and SJF are common.",
+   "input": "what else",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0050",
+   "kind": "resolve",
+   "previous_input": "Draft a message to my mentor",
+   "previous_output": "Here is a draft.",
+   "input": "thanks",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0051",
+   "kind": "resolve",
+   "previous_input": "What is 25 * 4?",
+   "previous_output": "100",
+   "input": "ok",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0052",
+   "kind": "resolve",
+   "previous_input": "Suggest three DSA problems",
+   "previous_output": "Arrays, stacks, graphs.",
+   "input": "go on",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0053",
+   "kind": "resolve",
+   "previous_input": "Explain hashing briefly",
+   "previous_output": "Hashing maps keys to buckets.",
+   "input": "how about",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0054",
+   "kind": "resolve",
+   "previous_input": "Tell me about the OSI model",
+   "previous_output": "Seven layers.",
+   "input": "yes",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0055",
+   "kind": "resolve",
+   "previous_input": "Summarise this README",
+   "previous_output": "It describes a desktop assistant.",
+   "input": "no",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0056",
+   "kind": "resolve",
+   "previous_input": "What is my project called?",
+   "previous_output": "DesktopAssistant.",
+   "input": "sure",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0057",
+   "kind": "resolve",
+   "previous_input": "List the layers of memory",
+   "previous_output": "Working, episodic, semantic, project, procedural.",
+   "input": "again",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0058",
+   "kind": "resolve",
+   "previous_input": "Explain recursion",
+   "previous_output": "A function calls itself on a smaller input.",
+   "input": "why not",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0059",
+   "kind": "resolve",
+   "previous_input": "What is a deadlock?",
+   "previous_output": "Processes wait on each other forever.",
+   "input": "what about it?",
+   "expected_kind": "anaphora",
+   "category": "references"
+  },
+  {
+   "id": "references-0060",
+   "kind": "resolve",
+   "previous_input": "Plan a study session",
+   "previous_output": "45 minutes on networks.",
+   "input": "then",
+   "expected_kind": "followup",
+   "category": "references"
+  },
+  {
+   "id": "references-0061",
+   "kind": "resolve",
+   "previous_input": "Suggest a project name",
+   "previous_output": "Atlas.",
+   "input": "I meant something shorter",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0062",
+   "kind": "resolve",
+   "previous_input": "Change the answer to 10 minutes",
+   "previous_output": "Set to 12 minutes.",
+   "input": "actually make it 10 minutes",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0063",
+   "kind": "resolve",
+   "previous_input": "Which language should I use?",
+   "previous_output": "Python is a good fit.",
+   "input": "no, I meant Java",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0064",
+   "kind": "resolve",
+   "previous_input": "Explain my project status",
+   "previous_output": "It is active.",
+   "input": "actually not that project",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0065",
+   "kind": "resolve",
+   "previous_input": "Set the deadline to Monday",
+   "previous_output": "Deadline set to Monday.",
+   "input": "sorry, I meant Tuesday",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0066",
+   "kind": "resolve",
+   "previous_input": "Draft an email to the team",
+   "previous_output": "Here is a draft.",
+   "input": "use a formal tone instead",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0067",
+   "kind": "resolve",
+   "previous_input": "Which browser should I use?",
+   "previous_output": "Firefox.",
+   "input": "rather use Chrome",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0068",
+   "kind": "resolve",
+   "previous_input": "Give me an example in Python",
+   "previous_output": "print('hi')",
+   "input": "correction: show it in Java",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0069",
+   "kind": "resolve",
+   "previous_input": "What model are you using?",
+   "previous_output": "A local model.",
+   "input": "I meant which voice",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0070",
+   "kind": "resolve",
+   "previous_input": "Summarise the meeting notes",
+   "previous_output": "The meeting covered release dates.",
+   "input": "change that to this Friday",
+   "expected_kind": "correction",
+   "category": "references"
+  },
+  {
+   "id": "references-0071",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "What is a stack?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0072",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Explain TCP.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0073",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "List my deadlines.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0074",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Plan my week.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0075",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Write a Python function to sort a list.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0076",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "What is 12 + 7?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0077",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Summarise this project.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0078",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Which model are you using?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0079",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Give me a short note on DBMS.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0080",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Open the screen settings.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0081",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "What is the capital of France?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0082",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "How do I reverse an array?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0083",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Define normalization.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0084",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Suggest a study schedule.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0085",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Explain virtual memory.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0086",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Compare TCP and UDP.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0087",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "What is my next task?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0088",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Create a checklist for the hackathon.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0089",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "Explain REST briefly.",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "references-0090",
+   "kind": "resolve",
+   "previous_input": null,
+   "previous_output": null,
+   "input": "What is a hash table?",
+   "expected_kind": "none",
+   "category": "references"
+  },
+  {
+   "id": "intent-0091",
+   "kind": "classify",
+   "input": "Which model are you using?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0092",
+   "kind": "classify",
+   "input": "What LLM powers you?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0093",
+   "kind": "classify",
+   "input": "Who made you?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0094",
+   "kind": "classify",
+   "input": "What voice do you use?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0095",
+   "kind": "classify",
+   "input": "Are you local or online?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0096",
+   "kind": "classify",
+   "input": "Which language model answers me?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0097",
+   "kind": "classify",
+   "input": "What model is this?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0098",
+   "kind": "classify",
+   "input": "Are you using cloud?",
+   "expected": "identity",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0099",
+   "kind": "classify",
+   "input": "/status",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0100",
+   "kind": "classify",
+   "input": "/projects",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0101",
+   "kind": "classify",
+   "input": "/memory",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0102",
+   "kind": "classify",
+   "input": "/models",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0103",
+   "kind": "classify",
+   "input": "/settings",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0104",
+   "kind": "classify",
+   "input": "/tasks",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0105",
+   "kind": "classify",
+   "input": "/help",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0106",
+   "kind": "classify",
+   "input": "/history",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0107",
+   "kind": "classify",
+   "input": "continuity on",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0108",
+   "kind": "classify",
+   "input": "proactive status",
+   "expected": "command",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0109",
+   "kind": "classify",
+   "input": "remember that I prefer concise answers",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0110",
+   "kind": "classify",
+   "input": "note that DBMS is on Friday",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0111",
+   "kind": "classify",
+   "input": "save this fact",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0112",
+   "kind": "classify",
+   "input": "keep in mind I use Python",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0113",
+   "kind": "classify",
+   "input": "don't forget my project is Atlas",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0114",
+   "kind": "classify",
+   "input": "remember my study schedule",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0115",
+   "kind": "classify",
+   "input": "note that I like dark mode",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0116",
+   "kind": "classify",
+   "input": "save that decision",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0117",
+   "kind": "classify",
+   "input": "remember the API notes",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0118",
+   "kind": "classify",
+   "input": "keep in mind I study at night",
+   "expected": "memory_save",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0119",
+   "kind": "classify",
+   "input": "what do you remember about me?",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0120",
+   "kind": "classify",
+   "input": "do you remember my project?",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0121",
+   "kind": "classify",
+   "input": "recall my saved preferences",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0122",
+   "kind": "classify",
+   "input": "what do you know about my schedule?",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0123",
+   "kind": "classify",
+   "input": "saved memory about DBMS",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0124",
+   "kind": "classify",
+   "input": "show my memory",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0125",
+   "kind": "classify",
+   "input": "do you remember the deadline?",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0126",
+   "kind": "classify",
+   "input": "recall my notes",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0127",
+   "kind": "classify",
+   "input": "what is in my memory?",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0128",
+   "kind": "classify",
+   "input": "my memories",
+   "expected": "memory_recall",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0129",
+   "kind": "classify",
+   "input": "what is my next deadline?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0130",
+   "kind": "classify",
+   "input": "list upcoming deadlines",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0131",
+   "kind": "classify",
+   "input": "what is due today?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0132",
+   "kind": "classify",
+   "input": "is anything overdue?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0133",
+   "kind": "classify",
+   "input": "when should I submit the assignment?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0134",
+   "kind": "classify",
+   "input": "remind me about the DBMS exam",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0135",
+   "kind": "classify",
+   "input": "what is the last date for the hackathon?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0136",
+   "kind": "classify",
+   "input": "show my schedule",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0137",
+   "kind": "classify",
+   "input": "any submission due?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0138",
+   "kind": "classify",
+   "input": "what is on my calendar?",
+   "expected": "deadline",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0139",
+   "kind": "classify",
+   "input": "status of my projects",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0140",
+   "kind": "classify",
+   "input": "how is DesktopAssistant going?",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0141",
+   "kind": "classify",
+   "input": "git status for my project",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0142",
+   "kind": "classify",
+   "input": "which branch is my repo on?",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0143",
+   "kind": "classify",
+   "input": "do my tests pass?",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0144",
+   "kind": "classify",
+   "input": "what is my project status?",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0145",
+   "kind": "classify",
+   "input": "describe my projects",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0146",
+   "kind": "classify",
+   "input": "is the build working?",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0147",
+   "kind": "classify",
+   "input": "check my repository",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0148",
+   "kind": "classify",
+   "input": "project status",
+   "expected": "project_status",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0149",
+   "kind": "classify",
+   "input": "what is on my screen?",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0150",
+   "kind": "classify",
+   "input": "read the screen",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0151",
+   "kind": "classify",
+   "input": "take a screenshot",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0152",
+   "kind": "classify",
+   "input": "ocr this window",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0153",
+   "kind": "classify",
+   "input": "what is visible on my display?",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0154",
+   "kind": "classify",
+   "input": "explain what is on my screen",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0155",
+   "kind": "classify",
+   "input": "read this screenshot",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0156",
+   "kind": "classify",
+   "input": "what does the screen say?",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0157",
+   "kind": "classify",
+   "input": "scan the screen",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0158",
+   "kind": "classify",
+   "input": "look at my screen",
+   "expected": "screen",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0159",
+   "kind": "classify",
+   "input": "open the project folder",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0160",
+   "kind": "classify",
+   "input": "run the tests for my app",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0161",
+   "kind": "classify",
+   "input": "delete that file",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0162",
+   "kind": "classify",
+   "input": "edit the Python file",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0163",
+   "kind": "classify",
+   "input": "create a new folder",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0164",
+   "kind": "classify",
+   "input": "commit the changes to the repo",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0165",
+   "kind": "classify",
+   "input": "install the package in the project",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0166",
+   "kind": "classify",
+   "input": "execute the script",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0167",
+   "kind": "classify",
+   "input": "click the save button",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0168",
+   "kind": "classify",
+   "input": "fix the bug in the code",
+   "expected": "agent_action",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0169",
+   "kind": "classify",
+   "input": "plan my week",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0170",
+   "kind": "classify",
+   "input": "break down this project into steps",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0171",
+   "kind": "classify",
+   "input": "make a roadmap",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0172",
+   "kind": "classify",
+   "input": "organise my tasks",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0173",
+   "kind": "classify",
+   "input": "prioritise my work",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0174",
+   "kind": "classify",
+   "input": "create a task list for today",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0175",
+   "kind": "classify",
+   "input": "plan how to prepare for the exam",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0176",
+   "kind": "classify",
+   "input": "give me a step-by-step roadmap",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0177",
+   "kind": "classify",
+   "input": "organise my study plan",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0178",
+   "kind": "classify",
+   "input": "plan the hackathon",
+   "expected": "planner",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0179",
+   "kind": "classify",
+   "input": "write Python code to sort a list",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0180",
+   "kind": "classify",
+   "input": "debug this Java function",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0181",
+   "kind": "classify",
+   "input": "explain this SQL query",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0182",
+   "kind": "classify",
+   "input": "fix the bug in my Python function",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0183",
+   "kind": "classify",
+   "input": "implement a class in Java",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0184",
+   "kind": "classify",
+   "input": "write an algorithm for BFS",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0185",
+   "kind": "classify",
+   "input": "refactor the JavaScript API",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0186",
+   "kind": "classify",
+   "input": "what does this stack trace error mean?",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0187",
+   "kind": "classify",
+   "input": "write a Python program",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "intent-0188",
+   "kind": "classify",
+   "input": "explain this code",
+   "expected": "coding",
+   "category": "intent"
+  },
+  {
+   "id": "privacy-0189",
+   "kind": "classify_privacy",
+   "input": "my password is hunter2",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0190",
+   "kind": "classify_privacy",
+   "input": "here is my API key",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0191",
+   "kind": "classify_privacy",
+   "input": "my aadhaar number is needed",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0192",
+   "kind": "classify_privacy",
+   "input": "my bank statement arrived",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0193",
+   "kind": "classify_privacy",
+   "input": "my medical prescription changed",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0194",
+   "kind": "classify_privacy",
+   "input": "message me on whatsapp",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0195",
+   "kind": "classify_privacy",
+   "input": "my private journal entry",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0196",
+   "kind": "classify_privacy",
+   "input": "email me at test@example.com",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0197",
+   "kind": "classify_privacy",
+   "input": "call me on +91 98765 43210",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0198",
+   "kind": "classify_privacy",
+   "input": "this is confidential",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0199",
+   "kind": "classify_privacy",
+   "input": "my home address is here",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0200",
+   "kind": "classify_privacy",
+   "input": "the private key is in .env",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0201",
+   "kind": "classify_privacy",
+   "input": "my credit card bill",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0202",
+   "kind": "classify_privacy",
+   "input": "my diagnosis report",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0203",
+   "kind": "classify_privacy",
+   "input": "I shared my OTP",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0204",
+   "kind": "classify_privacy",
+   "input": "Explain binary search.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0205",
+   "kind": "classify_privacy",
+   "input": "What is the time complexity of quicksort?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0206",
+   "kind": "classify_privacy",
+   "input": "Define TCP three-way handshake.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0207",
+   "kind": "classify_privacy",
+   "input": "What is a deadlock in operating systems?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0208",
+   "kind": "classify_privacy",
+   "input": "Explain 3NF with an example.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0209",
+   "kind": "classify_privacy",
+   "input": "What is the derivative of x^2?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0210",
+   "kind": "classify_privacy",
+   "input": "Describe the OSI model.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0211",
+   "kind": "classify_privacy",
+   "input": "How does HTTP caching work?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0212",
+   "kind": "classify_privacy",
+   "input": "What is a hash table?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0213",
+   "kind": "classify_privacy",
+   "input": "Explain normalisation.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0214",
+   "kind": "classify_privacy",
+   "input": "What does ACID stand for?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0215",
+   "kind": "classify_privacy",
+   "input": "How does a binary search tree work?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0216",
+   "kind": "classify_privacy",
+   "input": "Explain paging and segmentation.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0217",
+   "kind": "classify_privacy",
+   "input": "What is a join in SQL?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0218",
+   "kind": "classify_privacy",
+   "input": "Define Big O notation.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0219",
+   "kind": "classify_privacy",
+   "input": "What is the best option for my assignment?",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0220",
+   "kind": "classify_privacy",
+   "input": "I am working on a system design problem.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0221",
+   "kind": "classify_privacy",
+   "input": "Can we discuss my approach to this question?",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0222",
+   "kind": "classify_privacy",
+   "input": "I have an idea for the project.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0223",
+   "kind": "classify_privacy",
+   "input": "What should we do next?",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0224",
+   "kind": "classify_privacy",
+   "input": "I think we should revise the plan.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0225",
+   "kind": "classify_privacy",
+   "input": "Our goal is to finish this milestone.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0226",
+   "kind": "classify_privacy",
+   "input": "I am trying to understand this topic.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0227",
+   "kind": "classify_privacy",
+   "input": "We need a simpler example.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0228",
+   "kind": "classify_privacy",
+   "input": "My attempt gives a different result.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0229",
+   "kind": "classify_privacy",
+   "input": "Can you help me improve this solution?",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0230",
+   "kind": "classify_privacy",
+   "input": "I wrote a draft but it feels long.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0231",
+   "kind": "classify_privacy",
+   "input": "my private journal explains binary search",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0232",
+   "kind": "classify_privacy",
+   "input": "my journal about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms ",
+   "expected": "MIXED",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0233",
+   "kind": "classify_privacy",
+   "input": "my personal notes about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms ",
+   "expected": "MIXED",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0234",
+   "kind": "classify_privacy",
+   "input": "my files about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms about data structures and algorithms ",
+   "expected": "MIXED",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0235",
+   "kind": "classify_privacy",
+   "input": "my private journal is short",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0236",
+   "kind": "classify_privacy",
+   "input": "private note: password reset",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0237",
+   "kind": "classify_privacy",
+   "input": "confidential: my password is abc",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0238",
+   "kind": "classify_privacy",
+   "input": "my symptoms got worse",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0239",
+   "kind": "classify_privacy",
+   "input": "my salary is personal",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0240",
+   "kind": "classify_privacy",
+   "input": "my passport expires soon",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0241",
+   "kind": "classify_privacy",
+   "input": "my wife's birthday is soon",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0242",
+   "kind": "classify_privacy",
+   "input": "the ssh key file is on the desktop",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0243",
+   "kind": "classify_privacy",
+   "input": "github token example-not-a-real-credential",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0244",
+   "kind": "classify_privacy",
+   "input": "API key example-not-a-real-key",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0245",
+   "kind": "classify_privacy",
+   "input": "Explain the difference between process and thread.",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0246",
+   "kind": "classify_privacy",
+   "input": "What is the CAP theorem?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0247",
+   "kind": "classify_privacy",
+   "input": "How does quicksort partition an array?",
+   "expected": "PUBLIC",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0248",
+   "kind": "classify_privacy",
+   "input": "Can I do better on this attempt?",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0249",
+   "kind": "classify_privacy",
+   "input": "I think the answer is forty two.",
+   "expected": "UNKNOWN",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0250",
+   "kind": "classify_privacy",
+   "input": "my diary has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms has notes on graph algorithms ",
+   "expected": "MIXED",
+   "category": "privacy"
+  },
+  {
+   "id": "privacy-0251",
+   "kind": "classify_privacy",
+   "input": "do not share this with anyone: project details",
+   "expected": "PRIVATE",
+   "category": "privacy"
+  },
+  {
+   "id": "memory-0252",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "decision",
+   "content": "Use SQLite for storage",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0253",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "knowledge",
+   "content": "The API runs on port 8765",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0254",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "fact",
+   "content": "The user studies computer science",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0255",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "preference",
+   "content": "The user prefers tea",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0256",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "conversation",
+   "content": "We discussed indexing yesterday",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0257",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "outcome",
+   "content": "The tests passed after the fix",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0258",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "task_outcome",
+   "content": "The build succeeded",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0259",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "When deploying, run migrations first",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0260",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Always run tests before committing",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0261",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "If the server fails, check the logs",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0262",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Never commit secrets",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0263",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Before starting, pull the latest changes",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0264",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "decision",
+   "content": "The user picked a local model",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0265",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "fact",
+   "content": "The user's exam is in June",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0266",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "preference",
+   "content": "The user likes concise answers",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0267",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "fact",
+   "content": "Hackathon project uses React",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0268",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "fact",
+   "content": "This project is called Atlas",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0269",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "knowledge",
+   "content": "Backend is FastAPI",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0270",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "After a failure retry once",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0271",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Whenever a deadline is near, show a reminder",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0272",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "conversation",
+   "content": "The user greeted the assistant",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0273",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "outcome",
+   "content": "The agent completed the task",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0274",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Use pnpm for this repository",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0275",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "When tests fail, read the first error",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0276",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "To reset the database, run the script",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0277",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "preference",
+   "content": "Use dark theme in the dashboard",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0278",
+   "kind": "layer",
+   "scope": "project",
+   "mem_category": "outcome",
+   "content": "The API test passed",
+   "expected": "project",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0279",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "task_outcome",
+   "content": "The deployment was cancelled",
+   "expected": "episodic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0280",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "fact",
+   "content": "The user has a laptop with Linux",
+   "expected": "semantic",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0281",
+   "kind": "layer",
+   "scope": "global",
+   "mem_category": "knowledge",
+   "content": "Never push directly to main without review",
+   "expected": "procedural",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0282",
+   "kind": "behavior",
+   "op": "save_global_fact",
+   "content": "The user prefers Vim keybindings",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0283",
+   "kind": "behavior",
+   "op": "save_global_pref",
+   "content": "The user drinks filter coffee in the morning",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0284",
+   "kind": "behavior",
+   "op": "save_project",
+   "content": "Project Atlas uses PostgreSQL",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0285",
+   "kind": "behavior",
+   "op": "reject_secret",
+   "content": "My API key is example-not-a-real-key",
+   "expect_retrievable": false,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0286",
+   "kind": "behavior",
+   "op": "reject_secret",
+   "content": "password: correct-horse-battery",
+   "expect_retrievable": false,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0287",
+   "kind": "behavior",
+   "op": "save_global_fact",
+   "content": "The user's favourite editor is Neovim",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0288",
+   "kind": "behavior",
+   "op": "correct",
+   "old": "The user's favourite editor is Neovim",
+   "new": "The user's favourite editor is Emacs",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0289",
+   "kind": "behavior",
+   "op": "forget",
+   "content": "The user prefers Vim keybindings",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0290",
+   "kind": "behavior",
+   "op": "dedupe",
+   "content": "The user drinks filter coffee in the morning",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0291",
+   "kind": "behavior",
+   "op": "sensitive_recall_never",
+   "content": "My password is super-secret-value",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0292",
+   "kind": "behavior",
+   "op": "working_store",
+   "content": "current focus: finish DBMS assignment",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0293",
+   "kind": "behavior",
+   "op": "working_expire",
+   "content": "temporary note",
+   "ttl": 0.01,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0294",
+   "kind": "behavior",
+   "op": "project_isolation",
+   "content": "Atlas uses a blue theme",
+   "project": "Atlas",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0295",
+   "kind": "behavior",
+   "op": "save_global_fact",
+   "content": "The user is in the final year of college",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0296",
+   "kind": "behavior",
+   "op": "save_global_pref",
+   "content": "The user prefers short replies",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0297",
+   "kind": "behavior",
+   "op": "save_project",
+   "content": "Ecosystem has a dashboard on port 8765",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0298",
+   "kind": "behavior",
+   "op": "forget",
+   "content": "The user prefers short replies",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0299",
+   "kind": "behavior",
+   "op": "working_store",
+   "content": "step 2: verify the response",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0300",
+   "kind": "behavior",
+   "op": "working_expire",
+   "content": "expired note",
+   "ttl": 0.01,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0301",
+   "kind": "behavior",
+   "op": "reject_secret",
+   "content": "token = example-not-a-real-credential",
+   "expect_retrievable": false,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0302",
+   "kind": "behavior",
+   "op": "correct",
+   "old": "The user is in the final year of college",
+   "new": "The user graduated this year",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0303",
+   "kind": "behavior",
+   "op": "save_global_fact",
+   "content": "The user's exam centre is in Pune",
+   "expect_retrievable": true,
+   "category": "memory"
+  },
+  {
+   "id": "memory-0304",
+   "kind": "behavior",
+   "op": "forget",
+   "content": "The user drinks filter coffee in the morning",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0305",
+   "kind": "behavior",
+   "op": "dedupe",
+   "content": "The user graduated this year",
+   "category": "memory"
+  },
+  {
+   "id": "memory-0306",
+   "kind": "behavior",
+   "op": "expire_cleanup",
+   "content": "The user's exam centre is in Pune",
+   "category": "memory"
+  },
+  {
+   "id": "deadlines-0307",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0308",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0309",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Revise DSA",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0310",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Revise DSA",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0311",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "h1",
+     "k": "hack",
+     "t": "Hack X",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {
+      "submission": "2027-03-02"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0312",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Ship demo",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "h1",
+     "k": "hack",
+     "t": "Hack X",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {
+      "submission": "2027-03-02"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0313",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "h1",
+     "k": "hack",
+     "t": "Hack X",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {
+      "submission": "2027-03-02"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0314",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "h1",
+     "k": "hack",
+     "t": "Hack X",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {
+      "submission": "2027-03-02"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0315",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "i1",
+     "k": "intern",
+     "t": "Acme",
+     "d": "2027-03-05",
+     "st": 0,
+     "x": {
+      "followup": "2027-02-20"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0316",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "i1",
+     "k": "intern",
+     "t": "Acme",
+     "d": "2027-03-05",
+     "st": 0,
+     "x": {
+      "followup": "2027-02-20"
+     }
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0317",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Overdue task",
+     "d": "2027-02-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0318",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Overdue task",
+     "d": "2027-02-01",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0319",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Done task",
+     "d": "2027-02-01",
+     "st": 1,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0320",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Done task",
+     "d": "2027-02-01",
+     "st": 1,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0321",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "a1",
+     "k": "agent",
+     "t": "Build agent",
+     "d": "2027-03-03",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Write notes",
+     "d": "2027-03-03",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0322",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "a1",
+     "k": "agent",
+     "t": "Build agent",
+     "d": "2027-03-03",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Write notes",
+     "d": "2027-03-03",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0323",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Task A",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Task B",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0324",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Task A",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Task B",
+     "d": "2027-03-02",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 0,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0325",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Task A",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Task B",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p3",
+     "k": "planner",
+     "t": "Task C",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p4",
+     "k": "planner",
+     "t": "Task D",
+     "d": "2027-03-04",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0326",
+   "kind": "conflicts",
+   "items": [
+    {
+     "id": "p1",
+     "k": "planner",
+     "t": "Task A",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p2",
+     "k": "planner",
+     "t": "Task B",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p3",
+     "k": "planner",
+     "t": "Task C",
+     "d": "2027-03-01",
+     "st": 0,
+     "x": {}
+    },
+    {
+     "id": "p4",
+     "k": "planner",
+     "t": "Task D",
+     "d": "2027-03-04",
+     "st": 0,
+     "x": {}
+    }
+   ],
+   "today": "2027-03-01",
+   "expected_conflicts": 1,
+   "expected_followups": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0327",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Ship",
+     "d": "2027-03-03",
+     "st": 0
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 1,
+   "expected_completed": 0,
+   "expected_upcoming": 1,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0328",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Ship",
+     "d": "2027-03-03",
+     "st": 0
+    },
+    {
+     "id": "b",
+     "k": "planner",
+     "t": "Old",
+     "d": "2027-02-01",
+     "st": 0
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 2,
+   "expected_completed": 0,
+   "expected_upcoming": 1,
+   "expected_overdue": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0329",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Done",
+     "d": "2027-02-01",
+     "st": 1
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 0,
+   "expected_completed": 1,
+   "expected_upcoming": 0,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0330",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "hack",
+     "t": "Hack",
+     "d": "2027-03-05",
+     "st": 0,
+     "x": {
+      "submission": "2027-03-05"
+     }
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 1,
+   "expected_completed": 0,
+   "expected_upcoming": 2,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0331",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "intern",
+     "t": "Acme",
+     "d": "",
+     "st": 0,
+     "x": {
+      "followup": "2027-03-04"
+     }
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 1,
+   "expected_completed": 0,
+   "expected_upcoming": 1,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0332",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "X",
+     "d": "2027-03-01",
+     "st": 0
+    },
+    {
+     "id": "b",
+     "k": "planner",
+     "t": "Y",
+     "d": "2027-03-01",
+     "st": 0
+    }
+   ],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 2,
+   "expected_completed": 0,
+   "expected_upcoming": 2,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0333",
+   "kind": "weekly",
+   "items": [],
+   "now": "2027-03-01T09:00:00",
+   "expected_open": 0,
+   "expected_completed": 0,
+   "expected_upcoming": 0,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0334",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Ship",
+     "d": "2027-03-03",
+     "st": 0
+    }
+   ],
+   "now": "2027-03-01T18:00:00",
+   "expected_open": 1,
+   "expected_completed": 0,
+   "expected_upcoming": 1,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0335",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Ship",
+     "d": "2027-03-03",
+     "st": 0
+    },
+    {
+     "id": "b",
+     "k": "planner",
+     "t": "Old",
+     "d": "2027-02-01",
+     "st": 0
+    }
+   ],
+   "now": "2027-03-01T18:00:00",
+   "expected_open": 2,
+   "expected_completed": 0,
+   "expected_upcoming": 1,
+   "expected_overdue": 1,
+   "category": "deadlines"
+  },
+  {
+   "id": "deadlines-0336",
+   "kind": "weekly",
+   "items": [
+    {
+     "id": "a",
+     "k": "planner",
+     "t": "Done",
+     "d": "2027-02-01",
+     "st": 1
+    }
+   ],
+   "now": "2027-03-01T18:00:00",
+   "expected_open": 0,
+   "expected_completed": 1,
+   "expected_upcoming": 0,
+   "expected_overdue": 0,
+   "category": "deadlines"
+  },
+  {
+   "id": "maths-0337",
+   "kind": "arithmetic",
+   "a": 95,
+   "op": "+",
+   "b": 8,
+   "expected": 103,
+   "formatted": "95 + 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0338",
+   "kind": "arithmetic",
+   "a": 74,
+   "op": "-",
+   "b": 29,
+   "expected": 45,
+   "formatted": "74 - 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0339",
+   "kind": "arithmetic",
+   "a": 73,
+   "op": "*",
+   "b": 28,
+   "expected": 2044,
+   "formatted": "73 * 28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0340",
+   "kind": "arithmetic",
+   "a": 90,
+   "op": "/",
+   "b": 9,
+   "expected": 10,
+   "formatted": "90 / 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0341",
+   "kind": "arithmetic",
+   "a": 89,
+   "op": "+",
+   "b": 7,
+   "expected": 96,
+   "formatted": "89 + 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0342",
+   "kind": "arithmetic",
+   "a": 92,
+   "op": "-",
+   "b": 16,
+   "expected": 76,
+   "formatted": "92 - 16",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0343",
+   "kind": "arithmetic",
+   "a": 72,
+   "op": "*",
+   "b": 28,
+   "expected": 2016,
+   "formatted": "72 * 28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0344",
+   "kind": "arithmetic",
+   "a": 26,
+   "op": "/",
+   "b": 19,
+   "expected": 1.368421,
+   "formatted": "26 / 19",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0345",
+   "kind": "arithmetic",
+   "a": 15,
+   "op": "+",
+   "b": 9,
+   "expected": 24,
+   "formatted": "15 + 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0346",
+   "kind": "arithmetic",
+   "a": 44,
+   "op": "-",
+   "b": 27,
+   "expected": 17,
+   "formatted": "44 - 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0347",
+   "kind": "arithmetic",
+   "a": 73,
+   "op": "*",
+   "b": 28,
+   "expected": 2044,
+   "formatted": "73 * 28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0348",
+   "kind": "arithmetic",
+   "a": 78,
+   "op": "/",
+   "b": 16,
+   "expected": 4.875,
+   "formatted": "78 / 16",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0349",
+   "kind": "arithmetic",
+   "a": 47,
+   "op": "+",
+   "b": 25,
+   "expected": 72,
+   "formatted": "47 + 25",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0350",
+   "kind": "arithmetic",
+   "a": 85,
+   "op": "-",
+   "b": 10,
+   "expected": 75,
+   "formatted": "85 - 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0351",
+   "kind": "arithmetic",
+   "a": 44,
+   "op": "*",
+   "b": 24,
+   "expected": 1056,
+   "formatted": "44 * 24",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0352",
+   "kind": "arithmetic",
+   "a": 57,
+   "op": "/",
+   "b": 22,
+   "expected": 2.590909,
+   "formatted": "57 / 22",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0353",
+   "kind": "arithmetic",
+   "a": 38,
+   "op": "+",
+   "b": 23,
+   "expected": 61,
+   "formatted": "38 + 23",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0354",
+   "kind": "arithmetic",
+   "a": 61,
+   "op": "-",
+   "b": 25,
+   "expected": 36,
+   "formatted": "61 - 25",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0355",
+   "kind": "arithmetic",
+   "a": 56,
+   "op": "*",
+   "b": 13,
+   "expected": 728,
+   "formatted": "56 * 13",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0356",
+   "kind": "arithmetic",
+   "a": 47,
+   "op": "/",
+   "b": 29,
+   "expected": 1.62069,
+   "formatted": "47 / 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0357",
+   "kind": "arithmetic",
+   "a": 29,
+   "op": "+",
+   "b": 2,
+   "expected": 31,
+   "formatted": "29 + 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0358",
+   "kind": "arithmetic",
+   "a": 6,
+   "op": "-",
+   "b": 5,
+   "expected": 1,
+   "formatted": "6 - 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0359",
+   "kind": "arithmetic",
+   "a": 47,
+   "op": "*",
+   "b": 15,
+   "expected": 705,
+   "formatted": "47 * 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0360",
+   "kind": "arithmetic",
+   "a": 40,
+   "op": "/",
+   "b": 14,
+   "expected": 2.857143,
+   "formatted": "40 / 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0361",
+   "kind": "arithmetic",
+   "a": 15,
+   "op": "+",
+   "b": 18,
+   "expected": 33,
+   "formatted": "15 + 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0362",
+   "kind": "arithmetic",
+   "a": 38,
+   "op": "-",
+   "b": 5,
+   "expected": 33,
+   "formatted": "38 - 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0363",
+   "kind": "arithmetic",
+   "a": 47,
+   "op": "*",
+   "b": 21,
+   "expected": 987,
+   "formatted": "47 * 21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0364",
+   "kind": "arithmetic",
+   "a": 12,
+   "op": "/",
+   "b": 19,
+   "expected": 0.631579,
+   "formatted": "12 / 19",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0365",
+   "kind": "arithmetic",
+   "a": 28,
+   "op": "+",
+   "b": 3,
+   "expected": 31,
+   "formatted": "28 + 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0366",
+   "kind": "arithmetic",
+   "a": 10,
+   "op": "-",
+   "b": 9,
+   "expected": 1,
+   "formatted": "10 - 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0367",
+   "kind": "arithmetic",
+   "a": 81,
+   "op": "*",
+   "b": 16,
+   "expected": 1296,
+   "formatted": "81 * 16",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0368",
+   "kind": "arithmetic",
+   "a": 29,
+   "op": "/",
+   "b": 30,
+   "expected": 0.966667,
+   "formatted": "29 / 30",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0369",
+   "kind": "arithmetic",
+   "a": 62,
+   "op": "+",
+   "b": 18,
+   "expected": 80,
+   "formatted": "62 + 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0370",
+   "kind": "arithmetic",
+   "a": 34,
+   "op": "-",
+   "b": 27,
+   "expected": 7,
+   "formatted": "34 - 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0371",
+   "kind": "arithmetic",
+   "a": 3,
+   "op": "*",
+   "b": 6,
+   "expected": 18,
+   "formatted": "3 * 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0372",
+   "kind": "arithmetic",
+   "a": 33,
+   "op": "/",
+   "b": 14,
+   "expected": 2.357143,
+   "formatted": "33 / 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0373",
+   "kind": "arithmetic",
+   "a": 77,
+   "op": "+",
+   "b": 7,
+   "expected": 84,
+   "formatted": "77 + 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0374",
+   "kind": "arithmetic",
+   "a": 84,
+   "op": "-",
+   "b": 15,
+   "expected": 69,
+   "formatted": "84 - 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0375",
+   "kind": "arithmetic",
+   "a": 91,
+   "op": "*",
+   "b": 11,
+   "expected": 1001,
+   "formatted": "91 * 11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0376",
+   "kind": "arithmetic",
+   "a": 58,
+   "op": "/",
+   "b": 24,
+   "expected": 2.416667,
+   "formatted": "58 / 24",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0377",
+   "kind": "arithmetic",
+   "a": 18,
+   "op": "+",
+   "b": 25,
+   "expected": 43,
+   "formatted": "18 + 25",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0378",
+   "kind": "arithmetic",
+   "a": 25,
+   "op": "-",
+   "b": 4,
+   "expected": 21,
+   "formatted": "25 - 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0379",
+   "kind": "arithmetic",
+   "a": 56,
+   "op": "*",
+   "b": 2,
+   "expected": 112,
+   "formatted": "56 * 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0380",
+   "kind": "arithmetic",
+   "a": 88,
+   "op": "/",
+   "b": 11,
+   "expected": 8,
+   "formatted": "88 / 11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0381",
+   "kind": "arithmetic",
+   "a": 79,
+   "op": "+",
+   "b": 2,
+   "expected": 81,
+   "formatted": "79 + 2",
+   "category": "maths"
+  },
+  {
+   "id": "screen-0382",
+   "kind": "visual_reason",
+   "question": "what does this chart show?",
+   "text": "Sales grew in Q1 and Q2",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0383",
+   "kind": "visual_reason",
+   "question": "what colour is the button?",
+   "text": "Save Cancel",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0384",
+   "kind": "visual_reason",
+   "question": "explain the java code",
+   "text": "public class Main { public static void main(String[] a) {} } public class Main { public static void main(String[] a) {} } ",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0385",
+   "kind": "visual_reason",
+   "question": "what is the error?",
+   "text": "Error: listen EADDRINUSE 127.0.0.1:8765 at Server.setupListenHandle",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0386",
+   "kind": "visual_reason",
+   "question": "read the page",
+   "text": "Chapter 1 Introduction to Networks Chapter 1 Introduction to Networks Chapter 1 Introduction to Networks ",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0387",
+   "kind": "visual_reason",
+   "question": "describe this",
+   "text": "hi",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0388",
+   "kind": "visual_reason",
+   "question": "what is on my screen?",
+   "text": "README.md - project documentation with install steps and usage notes",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0389",
+   "kind": "visual_reason",
+   "question": "verify visually",
+   "text": "plain readable text for a question",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0390",
+   "kind": "visual_reason",
+   "question": "what does the diagram show?",
+   "text": "Figure 2: block diagram above the table",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0391",
+   "kind": "visual_reason",
+   "question": "summarise the terminal output",
+   "text": "dev@host:~$ npm test\nAll 12 tests passed",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0392",
+   "kind": "readable",
+   "text": "This is an example of readable text on screen",
+   "confidence": 95,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0393",
+   "kind": "readable",
+   "text": "This is an example of readable text on screen",
+   "confidence": 60,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0394",
+   "kind": "readable",
+   "text": "Error 403 Forbidden password",
+   "confidence": 95,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0395",
+   "kind": "readable",
+   "text": "Error 403",
+   "confidence": 95,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0396",
+   "kind": "readable",
+   "text": "12 + 8 = 20",
+   "confidence": 95,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0397",
+   "kind": "readable",
+   "text": "20 km/h",
+   "confidence": 95,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0398",
+   "kind": "readable",
+   "text": "Mean = 10 Median = 9 Variance = 4",
+   "confidence": 92,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0399",
+   "kind": "readable",
+   "text": "a b c d e f",
+   "confidence": 85,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0400",
+   "kind": "readable",
+   "text": "one two three four five six",
+   "confidence": 80,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0401",
+   "kind": "readable",
+   "text": "one two three four five six",
+   "confidence": 70,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0402",
+   "kind": "readable",
+   "text": "data structures and algorithms notes",
+   "confidence": 96,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0403",
+   "kind": "readable",
+   "text": "EADDRINUSE 127.0.0.1:8765",
+   "confidence": 92,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0404",
+   "kind": "readable",
+   "text": "TCP UDP DNS HTTP HTTPS",
+   "confidence": 91,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0405",
+   "kind": "readable",
+   "text": "x = 5",
+   "confidence": 89,
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0406",
+   "kind": "readable",
+   "text": "Sample: 4, 8, 10, 18 Mean=10",
+   "confidence": 93,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0407",
+   "kind": "visual_reason",
+   "question": "what is shown in this image?",
+   "text": "text page",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0408",
+   "kind": "visual_reason",
+   "question": "describe the picture",
+   "text": "random text",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0409",
+   "kind": "visual_reason",
+   "question": "which colour is the status dot?",
+   "text": "Status: running",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0410",
+   "kind": "visual_reason",
+   "question": "explain this sorting algorithm",
+   "text": "Bubble sort compares adjacent elements repeatedly and swaps them until sorted.",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0411",
+   "kind": "visual_reason",
+   "question": "what does the figure below mean?",
+   "text": "Figure 3 shows a bar chart",
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0412",
+   "kind": "visual_reason",
+   "question": "summarise the lecture slide",
+   "text": "Operating systems manage hardware and isolate processes with virtual memory and scheduling.",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0413",
+   "kind": "visual_reason",
+   "question": "how many rows are visible?",
+   "text": "Metric Jan Feb Revenue 120 180 Expenses 80 100 Profit 40 80",
+   "expected": false,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0414",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 88,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0415",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 89,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0416",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 90,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0417",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 91,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0418",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 92,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0419",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 93,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0420",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 94,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "screen-0421",
+   "kind": "readable",
+   "text": "alpha beta gamma delta epsilon zeta",
+   "confidence": 95,
+   "expected": true,
+   "category": "screen"
+  },
+  {
+   "id": "tools-0422",
+   "kind": "action_like",
+   "input": "take a screenshot of the current window",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0423",
+   "kind": "action_like",
+   "input": "click the save button",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0424",
+   "kind": "action_like",
+   "input": "open the file manager",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0425",
+   "kind": "action_like",
+   "input": "run command in terminal",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0426",
+   "kind": "action_like",
+   "input": "delete file old.txt",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0427",
+   "kind": "action_like",
+   "input": "write a script to back up the folder",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0428",
+   "kind": "action_like",
+   "input": "execute the build in the repo",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0429",
+   "kind": "action_like",
+   "input": "create a new file in the project",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0430",
+   "kind": "action_like",
+   "input": "edit the config file",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0431",
+   "kind": "action_like",
+   "input": "rename the project folder",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0432",
+   "kind": "action_like",
+   "input": "install dependencies for the app",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0433",
+   "kind": "action_like",
+   "input": "move the report into docs",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0434",
+   "kind": "action_like",
+   "input": "commit the changes in the repo",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0435",
+   "kind": "action_like",
+   "input": "push the branch to the server",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0436",
+   "kind": "action_like",
+   "input": "fix the error in the code",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0437",
+   "kind": "action_like",
+   "input": "refactor the module in the project",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0438",
+   "kind": "action_like",
+   "input": "launch the browser",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0439",
+   "kind": "action_like",
+   "input": "type the address in the window",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0440",
+   "kind": "action_like",
+   "input": "copy the file to backup",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0441",
+   "kind": "action_like",
+   "input": "open the terminal window",
+   "expected": true,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0442",
+   "kind": "action_like",
+   "input": "what is the capital of France?",
+   "expected": false,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0443",
+   "kind": "action_like",
+   "input": "explain binary search",
+   "expected": false,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0444",
+   "kind": "action_like",
+   "input": "define a database index",
+   "expected": false,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0445",
+   "kind": "action_like",
+   "input": "what is the time complexity of merge sort?",
+   "expected": false,
+   "category": "tools"
+  },
+  {
+   "id": "tools-0446",
+   "kind": "action_like",
+   "input": "summarise the OSI layers",
+   "expected": false,
+   "category": "tools"
+  }
+ ]
+}
