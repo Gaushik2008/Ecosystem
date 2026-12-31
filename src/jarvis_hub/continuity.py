@@ -70,6 +70,23 @@ def update(sid, turn=None, project=None, epoch=None):
         hq_store._put_doc(conn, DOC, data, version + 1)
 
 
+
+def _ensure_conversation_tables(conn):
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, project TEXT, "
+        "created_at REAL NOT NULL, updated_at REAL NOT NULL, temporary INTEGER NOT NULL DEFAULT 0, "
+        "retention_policy TEXT DEFAULT 'default', message_count INTEGER NOT NULL DEFAULT 0)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL "
+        "REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, "
+        "timestamp REAL NOT NULL, source TEXT DEFAULT 'user', importance REAL DEFAULT 1.0, "
+        "verification_status TEXT DEFAULT 'unverified', project TEXT)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp)")
+    conn.execute(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(message_id UNINDEXED, content)")
+
 def grounding(text, settings, items=None):
     names = sorted(settings["projects"], key=len, reverse=True)
     topic = next((n for n in names if re.search(r"(?<!\w)" + re.escape(n) + r"(?!\w)", text, re.I)), None)
