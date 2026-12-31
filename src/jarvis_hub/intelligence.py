@@ -34,19 +34,27 @@ _MATH_CONTEXT = None  # set lazily to avoid mutating the global decimal context
 
 # Safe, common shorthand/typo fixes used only for deterministic matching.
 # The original text is always preserved for the model and for audit metadata.
+# Includes Indian English and casual variants (for example "pendng" = pending,
+# "tmrw" = tomorrow, "wat" = what).
 _SHORTHAND = {
     "u": "you", "ur": "your", "im": "i am", "ive": "i have",
     "dont": "do not", "doesnt": "does not", "didnt": "did not", "cant": "cannot",
     "wont": "will not", "isnt": "is not", "wasnt": "was not", "werent": "were not",
     "wat": "what", "wht": "what", "hw": "how", "wen": "when", "wer": "where",
-    "pls": "please", "plz": "please", "thx": "thanks", "tmrw": "tomorrow",
-    "tmr": "tomorrow", "yday": "yesterday", "bday": "birthday", "wanna": "want to",
-    "gonna": "going to", "gotta": "got to", "kinda": "kind of", "prolly": "probably",
-    "def": "definitely", "recieve": "receive", "seperate": "separate",
+    "pls": "please", "plz": "please", "thx": "thanks", "thnx": "thanks",
+    "tmrw": "tomorrow", "tmr": "tomorrow", "yday": "yesterday", "bday": "birthday",
+    "wanna": "want to", "gonna": "going to", "gotta": "got to", "kinda": "kind of",
+    "prolly": "probably", "def": "definitely", "recieve": "receive", "seperate": "separate",
     "occured": "occurred", "adress": "address", "teh": "the", "taht": "that",
     "wroking": "working", "proejct": "project", "deadines": "deadlines",
     "deadliens": "deadlines", "memroy": "memory", "settigns": "settings",
     "scren": "screen", "voise": "voice", "javasript": "javascript", "pyhton": "python",
+    # Indian English / casual typings.
+    "pendng": "pending", "thn": "than", "colleage": "college", "university": "university",
+    "doin": "doing", "cum": "come", "frm": "from", "nw": "now", "dy": "day",
+    "ty": "thank you", "yw": "you are welcome", "np": "no problem",
+    "btw": "by the way", "imo": "in my opinion", "tbh": "to be honest",
+    "idk": "i do not know", "ic": "i see", "kk": "okay",
 }
 _WORD = re.compile(r"[A-Za-z']+")
 _ANAPHORA = re.compile(r"\b(?:it|its|that|this|those|these|them|they|their|same|there|one)\b", re.I)
@@ -57,6 +65,83 @@ _CORRECTION = re.compile(
 _SHORT_FOLLOWUP = re.compile(
     r"^\s*(?:and|also|then|what about|how about|why|why not|more|continue|go on|"
     r"what else|try again|again|ok+|okay|yes|yeah|no|nope|sure|thanks?|thank you)\b[\s.!?]*$", re.I)
+
+# ---------------------------------------------------------------------------
+# Lightweight spelling correction for deterministic matching.
+# A small, domain-relevant vocabulary keeps corrections conservative: only
+# short, high-confidence edit-distance-1 fixes are applied, and code/math
+# tokens and unknown proper names are left untouched.  The original text is
+# always preserved for the model.
+# ---------------------------------------------------------------------------
+_SPELL_VOCAB = {
+    "a","about","above","across","after","again","against","all","almost","alone","along",
+    "already","also","although","always","among","an","and","another","any","anybody",
+    "anyone","anything","anywhere","apart","around","as","at","away","be","became",
+    "because","become","becomes","becoming","been","before","beforehand","behind","being",
+    "below","beside","besides","between","beyond","both","but","by","can","cannot",
+    "could","couldn","did","didn","do","does","doesn","doing","don","down","during",
+    "each","few","for","from","further","had","hadn","has","hasn","have","haven","having",
+    "he","her","here","hers","herself","him","himself","his","how","however","i","if",
+    "in","into","is","isn","it","its","itself","just","keep","known","least","less",
+    "let","like","likely","made","make","many","may","me","might","more","most","much",
+    "must","my","myself","need","never","next","no","nobody","none","non","nor","not",
+    "nothing","now","nowhere","of","off","often","on","once","only","onto","or","other",
+    "others","otherwise","our","ours","ourselves","out","over","own","per","perhaps",
+    "quite","rather","really","same","say","see","seem","seemed","seeming","seems",
+    "several","she","should","shouldn","show","since","small","so","some","somebody",
+    "someone","something","sometimes","still","such","take","than","that","the","their",
+    "theirs","them","themselves","then","thence","there","thereafter","thereby",
+    "therefore","therein","thereupon","these","they","thick","think","third","this",
+    "those","though","through","throughout","thus","to","together","too","top","toward",
+    "towards","under","unless","until","up","upon","us","use","used","uses","very",
+    "via","want","was","wasn","we","were","weren","what","whatever","when","whence",
+    "whenever","where","whereafter","whereas","whereby","wherein","whereupon","wherever",
+    "whether","which","while","whither","who","whoever","whole","whom","whose","why",
+    "will","with","within","without","would","wouldn","you","your","yours","yourself",
+    "yourselves",
+    # Domain / project vocabulary (kept lower-case).
+    "jarvis","emo","dashboard","project","repository","repo","deadline","pending",
+    "planner","memory","reminder","screen","ocr","voice","model","ollama","nvidia",
+    "groq","openrouter","qwen","nemotron","kimi","deepseek","glm","python","java",
+    "javascript","sql","api","code","git","commit","push","branch","test","build",
+    "deploy","file","folder","document","note","task","workflow","agent","setting",
+    "settings","profile","local","cloud","private","public","offline","fast","balanced",
+    "deep","coding","research","auto","hackathon","atlas","desktopassistant","ecosystem",
+    "thenewhr","pendng","tmrw","yday","bday",
+}
+
+def _edits1(word: str) -> set[str]:
+    """All edit-distance-1 variants of a word (deletes, transposes, replaces, inserts)."""
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    splits = [(word[:i], word[i:]) for i in range(len(word) + 1)]
+    deletes = [L + R[1:] for L, R in splits if R]
+    transposes = [L + R[1] + R[0] + R[2:] for L, R in splits if len(R) > 1]
+    replaces = [L + c + R[1:] for L, R in splits if R for c in letters]
+    inserts = [L + c + R for L, R in splits for c in letters]
+    return set(deletes + transposes + replaces + inserts)
+
+
+def _known(words: list[str]) -> set[str]:
+    return {w for w in words if w in _SPELL_VOCAB}
+
+
+def correct_spelling(word: str) -> str:
+    """Return a confident edit-distance-1 spelling correction, or the word unchanged.
+
+    Conservative: only corrects words of length 5+ that are not already in the
+    vocabulary and that have exactly one high-frequency candidate.  Short words,
+    code tokens, math symbols and proper names are returned unchanged to avoid
+    over-correction (for example "memo", "line" and "bug" are left alone).
+    """
+    if not word or len(word) < 5 or word in _SPELL_VOCAB:
+        return word
+    lower = word.lower()
+    if lower in _SPELL_VOCAB:
+        return word
+    candidates = _known(list(_edits1(lower)))
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    return word
 
 _INTENTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("identity", re.compile(r"\b(?:which|what)\s+(?:ai\s+|language\s+|llm\s+)?(?:model|llm)\b|"
@@ -129,6 +214,77 @@ def classify_intent(normalized: str) -> dict:
             "memory_writable": any(x in labels for x in ("memory_save", "memory_recall"))}
 
 
+_INSTRUCTION_VERBS = re.compile(
+    r"\b(?:create|add|set|make|write|edit|change|update|delete|remove|cancel|remind|"
+    r"schedule|plan|move|copy|rename|save|remember|note|assign|start|stop|pause|"
+    r"resume|send|email|message|call|post|publish|deploy|install|run|execute)\b", re.I)
+_QUESTION_WORDS = re.compile(r"\b(?:what|when|where|who|whom|whose|which|why|how|"
+                             r"can|could|would|will|do|does|did|is|are|was|were|"
+                             r"may|might|shall|should)\b", re.I)
+
+
+def classify_kind(normalized: str) -> str:
+    """Classify a normalised utterance as a question, an instruction, or a statement.
+
+    A question seeks information; an instruction asks the assistant to create, edit,
+    delete or otherwise change something; anything else is a statement.  This keeps
+    conversational questions from being mistaken for planner or memory writes.
+    """
+    text = normalized or ""
+    first_word = text.split(" ", 1)[0] if text else ""
+    if _INSTRUCTION_VERBS.search(text) and not _QUESTION_WORDS.search(first_word):
+        return "instruction"
+    if "?" in text or _QUESTION_WORDS.search(text):
+        return "question"
+    return "statement"
+
+
+_INSTRUCTION_SPLIT = re.compile(r"\b(?:and|then|also|;|,)\s+", re.I)
+
+
+def split_instructions(text: str) -> list[str]:
+    """Split multiple related instructions into individual, validated intents.
+
+    Only splits when each piece still looks like an instruction (starts with an
+    instruction verb or a clear action phrase); otherwise returns the whole text.
+    This avoids accidentally turning a conversational follow-up into planner entries.
+    """
+    text = (text or "").strip()
+    if not text:
+        return []
+    parts = [p.strip() for p in _INSTRUCTION_SPLIT.split(text) if p.strip()]
+    if len(parts) <= 1:
+        return [text]
+    instruction_parts = [p for p in parts if _INSTRUCTION_VERBS.search(p)]
+    if instruction_parts and len(instruction_parts) == len(parts):
+        return instruction_parts
+    return [text]
+
+
+_ORDINAL = re.compile(r"\b(?:first|second|third|fourth|fifth|last|next|previous|other)\b", re.I)
+_DEMONSTRATIVE = re.compile(r"\b(?:that|this|those|these|one|same|it)\b", re.I)
+
+
+def _resolve_demonstrative(normalized: str, prev_input: str) -> str | None:
+    """Resolve 'the second project', 'that one', 'same for the other repo' style
+    references against the previous turn's input.  Returns a replacement noun phrase
+    or None when it cannot be resolved confidently."""
+    low = normalized.lower()
+    m = _ORDINAL.search(low)
+    if m:
+        word = m.group(0)
+        order = {"first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4,
+                 "last": -1, "next": -1, "previous": -2}.get(word)
+        nouns = re.findall(r"[A-Za-z][A-Za-z0-9 _-]{2,40}", prev_input)
+        if order is not None and 0 <= order < len(nouns):
+            return nouns[order].strip()
+    if _DEMONSTRATIVE.search(low) and prev_input:
+        nouns = re.findall(r"[A-Za-z][A-Za-z0-9 _-]{2,40}", prev_input)
+        if nouns:
+            return nouns[-1].strip()
+    return None
+
+
 def _previous_exchange(previous: Iterable[dict] | None, sid: str | None = None) -> dict | None:
     rows = [t for t in (previous or []) if isinstance(t, dict) and not t.get("local_control")]
     for turn in reversed(rows):
@@ -157,15 +313,24 @@ def resolve_references(text: str, normalized: str, previous: Iterable[dict] | No
         kind = "followup"
     elif _ANAPHORA.search(normalized) and len(normalized.split()) <= 24:
         kind = "anaphora"
+    elif (_DEMONSTRATIVE.search(normalized) or _ORDINAL.search(normalized)) and len(normalized.split()) <= 24:
+        kind = "demonstrative"
     if kind == "none":
         return {"resolved": False, "kind": kind, "query": normalized, "references_turn": prior.get("id")}
     context = prev_input[:400]
     # For corrections, the old answer is useful context too but kept bounded.
     if kind == "correction" and prev_output:
         context += " | previous answer: " + prev_output[:300]
+    # Resolve demonstrative/ordinal references ("the second project", "that one")
+    # against the previous turn's topic before building the retrieval query.
+    resolved_noun = None
+    if kind in ("demonstrative", "anaphora"):
+        resolved_noun = _resolve_demonstrative(normalized, prev_input)
+    if resolved_noun:
+        context += " | refers to: " + resolved_noun
     query = f"{normalized} [context: {context}]"
     return {"resolved": True, "kind": kind, "query": query[:MAX_QUERY],
-            "references_turn": prior.get("id")}
+            "references_turn": prior.get("id"), "resolved_noun": resolved_noun}
 
 
 def retrieve_memory(query: str, project: str | None, *, temporary: bool = False) -> tuple[str, list[str]]:
@@ -612,6 +777,7 @@ def verify_answer(text: str, output: str, *, pipeline: dict | None = None) -> di
     return {"ok": not issues, "issues": issues, "checked": checked}
 
 
-__all__ = ["normalize", "classify_intent", "resolve_references", "retrieve_memory",
-           "retrieve_grounding", "process", "verify_answer", "evaluate_expression",
+__all__ = ["normalize", "classify_intent", "classify_kind", "resolve_references",
+           "retrieve_memory", "retrieve_grounding", "process", "verify_answer",
+           "evaluate_expression", "split_instructions", "correct_spelling",
            "MATH_PRECISION"]
