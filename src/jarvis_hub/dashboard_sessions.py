@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import copy
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 
-from jarvis_hub import chat_commands, dashboard_chat, inference, memory, nebius, planner, preferences
+from jarvis_hub import chat_commands, dashboard_chat, inference, memory, model_router, nebius, planner, preferences
 
 MAX_SESSIONS = 16
 MAX_TURNS = 128
@@ -335,6 +336,7 @@ class Sessions:
         model = cloud.model if cloud is not None else None
         error = None
         result = proposed_plan = warning = None
+        started = time.monotonic()
         try:
             if cloud is None:
                 def waiting(reason):
@@ -344,7 +346,6 @@ class Sessions:
                             turn["waiting"] = reason
 
                 # One inference at a time: queue behind a running agent task; Stop cancels the wait.
-                from jarvis_hub import model_router
                 if turn.get("public_command"):
                     model, reply = chat_commands.execute(chat_commands.parse(turn["input"]), stop)
                     emit(reply)
@@ -423,6 +424,33 @@ class Sessions:
                             continuity.update(save[0], turn, save[1], save[2])
                         except Exception:
                             turn["warning"] = "Could not save shared history."
+
+                # Record the authoritative execution record: what actually answered,
+                # its latency, and whether the result was verified.  This is what the
+                # dashboard and EMO display as the serving model.
+                latency = time.monotonic() - started
+                route_info = turn.get("route") or {}
+                recommended = route_info.get("provider") or "ollama"
+                actual_provider = "ollama" if cloud is None else "nebius"
+                fallback_reason = None
+                if route_info.get("local") is False and actual_provider == "ollama":
+                    fallback_reason = route_info.get("why") or "cloud unavailable"
+                privacy = turn.get("privacy") or {}
+                rec = model_router.ExecutionRecord(
+                    requested_provider=route_info.get("provider") or "ollama",
+                    recommended_provider=recommended,
+                    actual_provider=actual_provider,
+                    actual_model=model,
+                    routing_reason=route_info.get("why") or "",
+                    privacy_classification=privacy.get("label", "UNKNOWN") if isinstance(privacy, dict) else str(privacy),
+                    fallback_reason=fallback_reason,
+                    measured_latency_s=latency,
+                    verification_result=turn.get("verification") or {},
+                    profile=model_router.settings().get("profile", "AUTO"),
+                    local=(cloud is None),
+                )
+                turn["execution"] = rec.to_dict()
+                model_router.record_execution(rec)
 
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
                 self._active = self._stop = None
