@@ -534,15 +534,19 @@ The optional Freebuff runner uses a locked dependency tree and limits each run t
 ### Daily use: one command
 
 ```bash
-jarvis-hub start     # JARVIS + Command Centre in the browser + the EMO desktop app
-jarvis-hub stop      # stops what start started
+jarvis              # start JARVIS + Command Centre in the browser + the EMO desktop app
+jarvis stop         # stop what jarvis started
+jarvis restart      # stop the owned services, then start them again
+jarvis status       # show the live services and their health
+jarvis doctor       # check installed tools, models, launcher and services
 ```
 
-`start` reuses whatever is already running and prints the private Command Centre link. Tell it
-once where the desktop app lives: `--doit-dir`, `JARVIS_HUB_DOIT_DIR`, or
-`{"doit": {"cwd": "~/path/to/DesktopAssistant"}}` in `~/.jarvis-hub/stack.json`. Without that it
-starts JARVIS alone and says so. If JARVIS is killed, run `start` again: the desktop app
-reconnects by itself.
+`jarvis` (installed by `jarvis-hub install-launcher`) can be run from any directory. It reuses
+healthy services, recovers stale processes it owns, prints the private Command Centre link and
+finds DesktopAssistant automatically (`--doit-dir`, `JARVIS_HUB_DOIT_DIR` or
+`{"doit": {"cwd": "..."}}` in `~/.jarvis-hub/stack.json` still override discovery). If JARVIS is
+killed, run `jarvis` or `jarvis restart` again: the desktop app reconnects by itself.
+`jarvis-hub start` and `jarvis-hub stop` remain available for explicit stack control.
 
 ### Step 7: Start the whole stack with one command
 

@@ -434,6 +434,36 @@ def status_services(services: List[Service]) -> List[Service]:
     return services
 
 
+def recover_stale(services: List[Service], state_dir: Optional[Path] = None) -> List[Outcome]:
+    """Stop owned services that are alive but no longer answer their health check.
+
+    Only processes whose recorded identity still matches are touched; unknown
+    processes are always left alone. Returns what was recovered.
+    """
+    state_dir = state_dir or default_state_dir()
+    try:
+        with writer_lock(state_dir / "stack.lock"):
+            state = _load_state(state_dir)
+            out = []
+            for svc in services:
+                rec = state.get(svc.name)
+                if not rec or not svc.health_url or probe(svc.health_url) is not None:
+                    continue
+                if not _alive(rec["pid"]) or not _matches(rec):
+                    continue
+                _stop(rec["pid"])
+                if _alive(rec["pid"]):
+                    out.append(Outcome(svc.name, "failed", f"stale pid {rec['pid']} would not stop"))
+                    continue
+                state.pop(svc.name, None)
+                out.append(Outcome(svc.name, "stopped", f"recovered stale pid {rec['pid']}"))
+            if out:
+                _save_state(state_dir, state)
+            return out
+    except OSError:
+        return []
+
+
 def status(services: List[Service], state_dir: Optional[Path] = None) -> List[Outcome]:
     try:
         state = _load_state(state_dir or default_state_dir())

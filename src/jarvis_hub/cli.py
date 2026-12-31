@@ -246,6 +246,9 @@ def main(argv=None) -> int:
     sp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR, or doit.cwd in stack.json)")
     sp.add_argument("--no-browser", action="store_true", help="do not open the Command Centre in the browser")
     sub.add_parser("stop", help="stop what `start` started")
+    rp = sub.add_parser("restart", help="stop owned services then start JARVIS and EMO again")
+    rp.add_argument("--doit-dir", help="DesktopAssistant folder (or set JARVIS_HUB_DOIT_DIR, or doit.cwd in stack.json)")
+    rp.add_argument("--no-browser", action="store_true", help="do not open the Command Centre in the browser")
 
     doctor = sub.add_parser("doctor", help="check installed tools and services")
     doctor.add_argument("--json", action="store_true", help="emit checks as JSON")
@@ -470,13 +473,16 @@ def main(argv=None) -> int:
         if not res.ok:
             print(res.note, file=sys.stderr)
         return 0 if res.ok else 1
-    if a.cmd in ("start", "stop"):
+    if a.cmd in ("start", "stop", "restart"):
         from jarvis_hub import dashboard, stack
         if a.cmd == "stop":
             res = stack.down(only=["doit", "dashboard"])
             print(stack.render(res) if res else "Nothing started by `jarvis-hub start` is running.")
             return 1 if any(not o.ok and o.status != "stopped" for o in res) else 0
+        if a.cmd == "restart":
+            stack.down(only=["doit", "dashboard"])
         svcs = stack.daily_services(a.doit_dir)
+        stack.recover_stale(svcs)
         res = stack.up(svcs)
         print(stack.render(res))
         if len(svcs) == 1:

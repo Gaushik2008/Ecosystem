@@ -239,3 +239,48 @@ def test_a_desktop_app_that_exits_cleanly_at_once_is_already_running_not_failed(
     assert stack.down(state_dir=tmp_path) == []  # nothing recorded, so nothing of the user's is stopped
     crash = Service("doit", [sys.executable, "-c", "raise SystemExit(3)"], None)
     assert stack.up([crash], state_dir=tmp_path, wait=5, gui_grace=3)[0].status == "failed"
+
+
+def test_recover_stale_stops_only_verified_owned_process(tmp_path):
+    import subprocess
+    owned = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+    foreign = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+    try:
+        state = {
+            "dashboard": {"pid": owned.pid, "identity": stack._identity(owned.pid), "started": time.time(),
+                          "log": str(tmp_path / "d.log")},
+            "doit": {"pid": foreign.pid, "identity": "not-the-real-identity", "started": time.time(),
+                     "log": str(tmp_path / "e.log")},
+        }
+        stack._save_state(tmp_path, state)
+        services = [Service("dashboard", [sys.executable], "http://127.0.0.1:9/"),
+                    Service("doit", [sys.executable], None)]
+        out = stack.recover_stale(services, state_dir=tmp_path)
+        assert [(o.name, o.status) for o in out] == [("dashboard", "stopped")]
+        assert owned.wait(10) is not None
+        assert foreign.poll() is None  # unknown owner is never killed
+        assert "dashboard" not in stack._load_state(tmp_path) and "doit" in stack._load_state(tmp_path)
+    finally:
+        for proc in (owned, foreign):
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(10)
+
+
+def test_up_fails_closed_when_owned_pid_is_alive_but_unhealthy(tmp_path):
+    import subprocess
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
+    try:
+        stack._save_state(tmp_path, {"web": {"pid": proc.pid, "identity": stack._identity(proc.pid),
+                                             "started": time.time(), "log": "x"}})
+        svc = Service("web", [sys.executable, "-c", "pass"], f"http://127.0.0.1:{free_port()}/")
+        r = stack.up([svc], state_dir=tmp_path, wait=1)[0]
+        assert r.status == "failed" and "already running but not responding" in r.detail
+        assert proc.poll() is None
+        # Recovery clears the stale owner so the next start can succeed.
+        assert [o.status for o in stack.recover_stale([svc], state_dir=tmp_path)] == ["stopped"]
+        assert proc.wait(10) is not None
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(10)
