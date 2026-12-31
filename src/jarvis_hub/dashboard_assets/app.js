@@ -5,7 +5,7 @@ let token = fragment.get("token") || sessionStorage.getItem("ecosystem-token") |
 let selected = fragment.get("session") || null;
 if (location.hash) history.replaceState(null, "", location.pathname);
 let current = null, snapshot = null, sessionRows = [], view = "conversation";
-let memoryPage = 0, memoryQuery = "", currentWork = null, workLoading = false;
+let memoryPage = 0, memoryQuery = "", currentWork = null, workLoading = false, settingsTab = "General";
 let sending = false, polling = false, refreshing = false, generation = 0, viewGeneration = 0;
 const active = turn => turn && ["running", "stopping"].includes(turn.state);
 const state = row => row?.turns?.at(-1);
@@ -343,7 +343,7 @@ function renderTranscript() {
 }
 function setView(next) {
   view = next;
-  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",computer:"Computer controls",agents:"Agents",projects:"Projects",memory:"Memory",models:"Models"}[view];
+  $("view-title").textContent = {conversation:"Conversation",tasks:"Tasks & workflows",computer:"Computer controls",agents:"Agents",projects:"Projects",memory:"Memory",models:"Models",settings:"Settings"}[view];
   for (const nav of document.querySelectorAll("[data-view]")) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
@@ -839,6 +839,174 @@ async function renderView() {
     next.disabled = !result.has_more;
     pager.append(prev, element("span", "Page " + (memoryPage+1)), next);
     area.append(pager);
+  } else if (name === "settings") {
+    area.append(element("h2", "Settings"), element("p", "Live values from this local JARVIS instance. Only controls backed by a real local API are shown.", "muted"));
+    let status, router, vs, scr, ext, weekly;
+    try {
+      [status, router, vs, scr, ext, weekly] = await Promise.all([
+        api("/hq/status"), api("/router"), api("/voice/status"), api("/screen"),
+        api("/memory/extraction"), api("/hq/weekly")]);
+    } catch (error) {
+      if (view === name && epoch === viewGeneration && token) area.append(element("p", error.message, "error"));
+      return;
+    }
+    if (view !== name || epoch !== viewGeneration || !token) return;
+    const card = (title, rows) => {
+      const node = element("article", null, "card settings-card");
+      node.append(element("h3", title));
+      for (const row of rows) node.append(row instanceof Node ? row : element("p", row));
+      return node;
+    };
+    const line = (label, value) => element("p", label + ": " + (value ?? "unknown"), "settings-line");
+    // General: local project, briefing and opt-in reminders/proactive assistance.
+    const project = snapshot.projects?.find(row => row.current);
+    const remForm = element("form", null, "settings-form");
+    const checks = [["enabled", "Reminders enabled"], ["proactive", "Proactive suggestions enabled"], ["health", "System health alerts"]];
+    const boxes = {};
+    for (const [key, label] of checks) {
+      const wrap = element("label", null, "memory-opt");
+      const input = element("input"); input.type = "checkbox";
+      input.addEventListener("change", async () => {
+        try { await api("/hq/proactive", "POST", {[key]: input.checked}); notice(); }
+        catch (error) { input.checked = !input.checked; notice(error.message); }
+      });
+      boxes[key] = input; wrap.append(input, document.createTextNode(label)); remForm.append(wrap);
+    }
+    const nums = element("div", null, "card-actions");
+    const qs = element("input"); qs.type = "number"; qs.min = 0; qs.max = 23; qs.value = 22;
+    const qe = element("input"); qe.type = "number"; qe.min = 0; qe.max = 23; qe.value = 7;
+    const lead = element("input"); lead.type = "number"; lead.min = 0; lead.max = 14; lead.value = 1;
+    const saveRem = element("button", "Save quiet hours", "secondary"); saveRem.type = "submit";
+    nums.append(element("label", "Quiet start "), qs, element("label", "Quiet end "), qe, element("label", "Lead days "), lead, saveRem);
+    remForm.append(nums);
+    remForm.addEventListener("submit", event => {
+      event.preventDefault();
+      action(async () => {
+        await api("/hq/proactive", "POST", {quiet_start: Number(qs.value), quiet_end: Number(qe.value), lead_days: Number(lead.value)});
+        notice();
+      });
+    });
+    api("/hq/proactive").then(async data => {
+      if (view !== name || epoch !== viewGeneration || !token) return;
+      for (const [key] of checks) boxes[key].checked = Boolean(data.settings[key]);
+      qs.value = data.settings.quiet_start; qe.value = data.settings.quiet_end; lead.value = data.settings.lead_days;
+    }).catch(() => {});
+    const cards = {};
+    cards.General = card("General", [
+      line("Active project", project ? project.name : "none"),
+      line("Today", weekly.text),
+      remForm,
+    ]);
+    // AI Models: observed local runtime and fail-closed cloud policy.
+    const local = router.runtime?.local || {};
+    const modelRow = element("div", null, "card-actions");
+    for (const model of local.models || []) {
+      modelRow.append(button((model === local.selected ? "✓ " : "") + model, async () => {
+        await api("/models/select", "POST", {model}); await refreshOverview(); await renderView();
+      }, "secondary"));
+    }
+    const cloudRows = (router.runtime?.cloud || []).map(m =>
+      `${m.provider_name} · ${m.id}: key ${m.key_present ? "present" : "absent"}, provider switched ${m.provider_switched_on ? "on" : "off"}, usable ${m.usable_by_router ? "yes" : "no"}, inference verified ${m.inference_verified ? "yes" : "no"}`);
+    cards["AI Models"] = card("AI Models", [
+      line("Local service", local.reachable ? "reachable" : "not reachable"),
+      line("Selected model", local.selected || "none"),
+      line("Selected model installed", local.selected_installed === null || local.selected_installed === undefined ? "unknown" : (local.selected_installed ? "yes" : "no")),
+      line("Local inference verified", local.inference_verified ? "yes" : "no (status is observation only)"),
+      modelRow,
+      line("Cloud policy", router.settings?.cloud ? "enabled by configuration" : "off"),
+      line("Cloud mode", router.runtime?.cloud_policy?.mode || router.settings?.mode || "balanced"),
+      ...cloudRows.map(row => element("p", row, "settings-line")),
+    ]);
+    // Voice
+    const speech = vs.speech || {};
+    const voiceToggle = element("input"); voiceToggle.type = "checkbox"; voiceToggle.checked = Boolean(speech.settings?.enabled);
+    voiceToggle.addEventListener("change", () => action(async () => {
+      await api("/voice/settings", "POST", {enabled: voiceToggle.checked});
+      await renderView();
+    }));
+    const voiceLabel = element("label", null, "memory-opt");
+    voiceLabel.append(voiceToggle, document.createTextNode(" Voice replies enabled"));
+    cards.Voice = card("Voice", [
+      line("Server voice", speech.active ? "active (" + (speech.label || "ready") + ")" : "unavailable"),
+      line("Kokoro voice", (speech.settings?.kokoro_voice || "unknown") + (speech.kokoro?.available ? (speech.kokoro.loaded ? " · worker loaded" : " · available") : " · not installed")),
+      line("Voice fallback", speech.settings?.fallback || "unknown"),
+      line("Local ASR", vs.available ? (vs.engine + (vs.model ? " · " + vs.model : "")) : "not available"),
+      line("ASR network", vs.network ? "enabled" : "disabled (local only)"),
+      voiceLabel,
+    ]);
+    // Screen
+    const screenToggle = element("input"); screenToggle.type = "checkbox"; screenToggle.checked = Boolean(scr.enabled);
+    screenToggle.addEventListener("change", () => action(async () => {
+      await api("/screen/settings", "POST", {enabled: screenToggle.checked});
+      await renderView();
+    }));
+    const screenLabel = element("label", null, "memory-opt");
+    screenLabel.append(screenToggle, document.createTextNode(" Screen awareness enabled"));
+    const engines = status.screen?.ocr_engines || {};
+    cards.Screen = card("Screen", [
+      line("Screen awareness", scr.enabled ? "enabled" : "disabled"),
+      line("Live capture", scr.live ? "active" : "inactive"),
+      line("Local OCR", "tesseract " + (engines.tesseract ? "installed" : "missing") + " · PaddleOCR " + (engines.paddleocr ? "installed" : "not installed") + " · configured: " + (engines.configured || "auto")),
+      line("OCR cache entries (RAM)", status.screen?.ocr_cache ?? "unknown"),
+      line("Stored screenshots", scr.stored ? "yes" : "no (transient RAM only)"),
+      screenLabel,
+    ]);
+    // Memory
+    const layers = status.memory?.layers || {};
+    const memToggle = element("input"); memToggle.type = "checkbox"; memToggle.checked = Boolean(ext.enabled);
+    memToggle.addEventListener("change", () => action(async () => {
+      await api("/memory/extraction", "POST", {enabled: memToggle.checked});
+      await renderView();
+    }));
+    const memLabel = element("label", null, "memory-opt");
+    memLabel.append(memToggle, document.createTextNode(" Automatic local fact extraction after successful chat"));
+    cards.Memory = card("Memory", [
+      ...["working", "episodic", "semantic", "project", "procedural"].map(name => line(name[0].toUpperCase() + name.slice(1) + " layer", layers[name] ?? 0)),
+      line("Store", status.memory?.semantic_db ? "single local memory.db" : "unavailable"),
+      memLabel,
+    ]);
+    // Privacy
+    cards.Privacy = card("Privacy", [
+      line("Cloud usage", router.settings?.cloud ? "configuration enabled (only explicit cloud modes send prompts)" : "disabled"),
+      line("Sensitive text classification", "deterministic local rules (PRIVATE / MIXED / UNKNOWN stay local)"),
+      line("Local chat transport", "local Ollama only; remote model ids and endpoints rejected"),
+      line("Saved memory", "recall is opt-in per reply; automatic extraction is " + (ext.enabled ? "on" : "off")),
+      line("Temporary conversations", "not listed and not extracted"),
+    ]);
+    // System
+    cards.System = card("System", [
+      line("Dashboard", status.dashboard?.state + " · database " + status.dashboard?.database),
+      line("Desktop EMO", status.desktop?.connected ? "connected" : "not connected"),
+      line("Health", status.health?.state + (status.health?.alerts?.length ? " · alerts: " + status.health.alerts.length : "")),
+      line("Latency", status.latency?.dashboard_ms !== null && status.latency?.dashboard_ms !== undefined ? status.latency.dashboard_ms + " ms" : "unmeasured"),
+      line("AI", status.ai?.state + (status.ai?.model ? " · " + status.ai.model : "")),
+      line("Microphone", "EMO desktop owns it (live state shown in EMO); local ASR " + (status.microphone?.local_asr ? (status.microphone.asr_engine || "available") : "unavailable")),
+      line("Screen capture", status.screen?.capturing ? "capturing" : "idle"),
+      line("Local runtime", "JARVIS " + (status.runtime_version || "unknown") + " · Python local API " + (status.version ?? "")),
+    ]);
+    const tablist = element("div", null, "settings-tabs");
+    tablist.setAttribute("role", "tablist"); tablist.setAttribute("aria-label", "Settings categories");
+    const panel = element("div", null, "settings-panel");
+    const categories = ["General", "AI Models", "Voice", "Screen", "Memory", "Privacy", "System"];
+    const showTab = (selected) => {
+      settingsTab = selected;
+      for (const tab of tablist.querySelectorAll("button")) {
+        const on = tab.dataset.settingsTab === selected;
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.className = on ? "secondary" : "quiet";
+      }
+      panel.replaceChildren(cards[selected]);
+    };
+    for (const category of categories) {
+      const tab = element("button", category, "quiet");
+      tab.type = "button"; tab.dataset.settingsTab = category;
+      tab.setAttribute("role", "tab"); tab.setAttribute("aria-controls", "settings-panel");
+      tab.addEventListener("click", () => showTab(category));
+      tablist.append(tab);
+    }
+    panel.id = "settings-panel"; panel.setAttribute("role", "tabpanel");
+    area.append(tablist, panel);
+    showTab(cards[settingsTab] ? settingsTab : "General");
   } else if (name === "models") {
     area.append(element("h2", "Nebius Token Factory"));
     try {

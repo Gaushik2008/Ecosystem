@@ -351,3 +351,53 @@ def test_a_notice_survives_the_background_sync(hub):
             page.clock.run_for(3600)
         expect(page.locator("#notice")).to_have_text("Task submitted · queued")
         browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("ECOSYSTEM_BROWSER_TEST") != "1",
+                    reason="Enable with ECOSYSTEM_BROWSER_TEST=1 and installed Chromium")
+def test_settings_shows_seven_live_categories_and_real_controls(hub, fake_ollama):
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("ECOSYSTEM_CHROMIUM_EXECUTABLE") or None,
+            args=["--disable-background-networking", "--disable-component-update", "--disable-sync"])
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(hub.origin + "/")
+                   else route.abort())
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(hub.origin + "/assistant#token=" + hub.token)
+        expect(page.locator("#connection")).to_have_text("Connected · local")
+        page.get_by_role("button", name="Settings", exact=True).click()
+        tabs = page.locator(".settings-tabs button")
+        expect(tabs).to_have_count(7)
+        assert tabs.all_inner_texts() == ["General", "AI Models", "Voice", "Screen", "Memory", "Privacy", "System"]
+        expect(page.locator("#settings-panel")).to_contain_text("General")
+        for name in ["General", "AI Models", "Voice", "Screen", "Memory", "Privacy", "System"]:
+            page.get_by_role("tab", name=name, exact=True).click()
+            expect(page.get_by_role("tab", name=name, exact=True)).to_have_attribute("aria-selected", "true")
+            expect(page.locator("#settings-panel .settings-card")).to_be_visible()
+        page.get_by_role("tab", name="AI Models", exact=True).click()
+        expect(page.locator("#settings-panel")).to_contain_text("Selected model: fixture")
+        page.get_by_role("tab", name="Memory", exact=True).click()
+        expect(page.locator("#settings-panel")).to_contain_text("Working layer:")
+        expect(page.locator("#settings-panel")).to_contain_text("Semantic layer:")
+        page.get_by_role("tab", name="Screen", exact=True).click()
+        expect(page.locator("#settings-panel")).to_contain_text("Local OCR:")
+        page.get_by_role("tab", name="Voice", exact=True).click()
+        toggle = page.get_by_role("checkbox", name="Voice replies enabled")
+        expect(toggle).to_be_checked()
+        with page.expect_response(hub.origin + "/v1/voice/settings"):
+            toggle.uncheck()
+        expect(page.get_by_role("checkbox", name="Voice replies enabled")).not_to_be_checked(timeout=5000)
+        from jarvis_hub import voice_tts
+        assert voice_tts.settings()["enabled"] is False
+        page.get_by_role("tab", name="Privacy", exact=True).click()
+        expect(page.locator("#settings-panel")).to_contain_text("deterministic local rules")
+        page.get_by_role("tab", name="System", exact=True).click()
+        expect(page.locator("#settings-panel")).to_contain_text("Local runtime: JARVIS")
+        expect(page.locator("#settings-panel")).to_contain_text("EMO desktop owns it")
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors, errors
+        browser.close()

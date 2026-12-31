@@ -31,3 +31,8 @@ input,select,textarea{background:#0e121a}
 @media(max-width:1080px){.shell{grid-template-columns:220px minmax(0,1fr);grid-template-areas:"hud nav" "side main"}}
 @media(max-width:780px){.shell{display:flex;flex-direction:column;height:auto}.shell>nav{justify-self:stretch;flex:none}.sidebar{order:2;overflow:visible}.main{height:80dvh;min-height:480px;flex:none}.orb{width:120px;height:120px}.welcome p{font-size:13px}.composer textarea{height:56px}button,.shell>nav a{min-height:44px}}
 .message-actions{display:flex;justify-content:flex-end;margin:-18px 0 12px}.code-block{position:relative}.code-block>button{float:right;margin-bottom:4px}
+
+/* Settings: real status and controls only */
+.settings-card h3{margin-top:0}.settings-line{margin:5px 0;color:var(--text)}.settings-form{display:grid;gap:8px}.settings-form .memory-opt{margin:0}
+
+.settings-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.settings-tabs button{font-size:.9rem}.settings-panel{min-width:0}

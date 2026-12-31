@@ -53,7 +53,8 @@ _PRIVATE = (
     ("marked", re.compile(r"\b(?:private|confidential|secret|nda|internal[- ]only|do not share|off the record|local[- ]only|offline)\b", re.I)),
 )
 # First-person material that is probably personal even without a specific marker above.
-_PERSONAL = re.compile(r"\b(?:my|mine|our|i am|i'm|i have|i've|i was|we are)\b", re.I)
+_PERSONAL = re.compile(r"\b(?:my|mine|our|ours|us|we|i|i am|i'm|i have|i've|i was|i'd|i'll|we are|we're|we've)\b|"
+                       r"\b(?:this|that|these|those)\s+(?:solution|code|project|document|file|answer|draft|attempt|idea|approach)\b", re.I)
 _IDENTITY = re.compile(
     r"\b(?:which|what)\s+(?:ai\s+|language\s+|llm\s+)?(?:model|llm)\b|\bwhat(?:'s| is) your model\b|"
     r"\bwho\s+(?:made|developed|created|built|trained)\s+you\b|\bwhich voice\b|\bwhat voice\b|"
@@ -187,8 +188,65 @@ def identity(decision: dict | None = None) -> dict:
             "fallback": decision["fallback"], "voice": voice, "sentence": sentence}
 
 
+def runtime_health() -> dict:
+    """Observed local runtime state without spending cloud tokens.
+
+    Cloud entries report only local configuration presence (key present and
+    model confirmed); they are marked unverified until a real authorised call
+    succeeds. No secret values are returned.
+    """
+    try:
+        from jarvis_hub import dashboard_chat
+        info = dashboard_chat.model_info()
+        names = list(info.get("models") or [])
+        selected = info.get("selected") or None
+        local = {
+            "reachable": True,
+            "endpoint": info.get("endpoint"),
+            "models": names,
+            "selected": selected,
+            "selected_installed": (selected in names) if selected else None,
+            "inference_verified": False,
+        }
+    except Exception as exc:
+        local = {
+            "reachable": False,
+            "error": type(exc).__name__,
+            "models": [],
+            "selected": None,
+            "selected_installed": None,
+            "inference_verified": False,
+        }
+    cfg = settings()
+    cloud = []
+    for model in CATALOG:
+        key_name = PROVIDERS[model["provider"]][1]
+        has_key = bool(os.environ.get(key_name))
+        confirmed = bool(model.get("verified"))
+        enabled = bool(cfg["cloud"] and cfg["providers"].get(model["provider"]) and has_key and confirmed)
+        cloud.append({
+            "id": model["id"], "provider": model["provider"],
+            "provider_name": PROVIDERS[model["provider"]][0], "role": model["role"],
+            "confirmed_model": confirmed,
+            "key_present": has_key,
+            "provider_switched_on": bool(cfg["providers"].get(model["provider"])),
+            "usable_by_router": enabled,
+            "inference_verified": False,
+        })
+    return {"local": local, "cloud": cloud,
+            "cloud_policy": {"enabled": bool(cfg["cloud"]), "mode": cfg["mode"],
+                             "paid_usage_requires_explicit_cloud_mode": True}}
+
+
 def status() -> dict:
     cfg = settings()
+    runtime = runtime_health()
+    cloud_models = [{**m, "provider_name": PROVIDERS[m["provider"]][0],
+                     "enabled": cfg["cloud"] and cfg["providers"][m["provider"]],
+                     "key": bool(os.environ.get(PROVIDERS[m["provider"]][1])),
+                     "confirmed_model": bool(m.get("verified")),
+                     "inference_verified": False} for m in CATALOG]
     return {"settings": cfg, "identity": identity(),
-            "cloud_models": [{**m, "provider_name": PROVIDERS[m["provider"]][0], "enabled": cfg["cloud"] and cfg["providers"][m["provider"]],
-                              "key": bool(os.environ.get(PROVIDERS[m["provider"]][1]))} for m in CATALOG]}
+            "cloud_models": cloud_models, "runtime": runtime,
+            "effective": {"provider": "local", "local_model": runtime["local"]["selected"],
+                          "local_available": runtime["local"]["reachable"]}}

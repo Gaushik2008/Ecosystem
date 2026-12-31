@@ -53,6 +53,13 @@ SOURCES = ("user", "model", "system")
 # Scopes
 SCOPES = ("global", "project")
 
+# Bounded five-layer memory model. All persistent layers share the single
+# memory.db store (no second database); "working" is a small transient buffer.
+LAYERS = ("working", "episodic", "semantic", "project", "procedural")
+WORKING_TTL_SECONDS = 1800
+WORKING_MAX_ITEMS = 20
+WORKING_MAX_BYTES = 4000
+
 # Patterns that indicate sensitive data (never store)
 _SENSITIVE_PATTERNS = [
     r"(?i)(api[\s_-]?key|secret|token|password|credential|auth)\s*[:=]\s*\S+",
@@ -89,6 +96,7 @@ class MemoryEntry:
     updated_at: float = field(default_factory=time.time)
     expires_at: Optional[float] = None
     is_inference: bool = False  # True if model-generated
+    layer: str = "semantic"  # working | episodic | semantic | project | procedural
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -105,6 +113,7 @@ class MemoryEntry:
             "updated_at": self.updated_at,
             "expires_at": self.expires_at,
             "is_inference": self.is_inference,
+            "layer": self.layer,
         }
 
 
@@ -178,14 +187,81 @@ def _ensure_memory_schema(conn: sqlite3.Connection) -> None:
         created_at REAL NOT NULL,
         updated_at REAL NOT NULL,
         expires_at REAL,
-        is_inference INTEGER DEFAULT 0
+        is_inference INTEGER DEFAULT 0,
+        layer TEXT NOT NULL DEFAULT 'semantic'
     )""")
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(memory_entries)")}
+    if "layer" not in columns:
+        # In-place migration of the existing single memory database; no data is copied.
+        conn.execute("ALTER TABLE memory_entries ADD COLUMN layer TEXT NOT NULL DEFAULT 'semantic'")
+        conn.execute("UPDATE memory_entries SET layer='project' WHERE scope='project'")
+        conn.execute("UPDATE memory_entries SET layer='episodic' "
+                     "WHERE scope='global' AND category IN ('conversation','outcome','task_outcome')")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_scope ON memory_entries(scope)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_project ON memory_entries(project)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_category ON memory_entries(category)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_source ON memory_entries(source)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_created ON memory_entries(created_at)""")
+    conn.execute("""CREATE INDEX IF NOT EXISTS idx_memory_layer ON memory_entries(layer)""")
     conn.commit()
+
+
+def infer_layer(scope: str, category: str, content: str = "") -> str:
+    """Choose a bounded memory layer when the caller does not specify one."""
+    if scope == "project":
+        return "project"
+    if category in ("conversation", "outcome", "task_outcome"):
+        return "episodic"
+    if category == "knowledge" and re.search(
+            r"\b(?:when|whenever|if|always|never|before|after|to\s+\w+)\b", content, re.I):
+        return "procedural"
+    return "semantic"
+
+
+# Process-local, bounded working memory. It is deliberately transient and is
+# never written to disk; temporary sessions use their own random key.
+_WORKING: Dict[str, List[Dict[str, Any]]] = {}
+_WORKING_LOCK = __import__("threading").RLock()
+
+
+def remember_working(key: str, content: str, *, ttl: float = WORKING_TTL_SECONDS) -> bool:
+    """Keep one bounded, transient working-memory item for the current task."""
+    if not isinstance(key, str) or not key or not isinstance(content, str) or not content.strip():
+        return False
+    if _contains_sensitive(content):
+        return False
+    now = time.time()
+    entry = {"content": content.strip()[:1000], "at": now, "expires_at": now + max(0.001, float(ttl))}
+    with _WORKING_LOCK:
+        rows = [r for r in _WORKING.get(key, []) if r["expires_at"] > now]
+        rows.append(entry)
+        # Bound both item count and bytes; drop oldest first.
+        while len(rows) > WORKING_MAX_ITEMS:
+            rows.pop(0)
+        while rows and len(json.dumps(rows, ensure_ascii=False)) > WORKING_MAX_BYTES:
+            rows.pop(0)
+        _WORKING[key] = rows
+    return True
+
+
+def working_context(key: str, *, limit: int = 8) -> List[str]:
+    """Return unexpired working-memory items, oldest first."""
+    now = time.time()
+    with _WORKING_LOCK:
+        rows = [r for r in _WORKING.get(key, []) if r["expires_at"] > now][-max(0, int(limit)):]
+        if not rows:
+            _WORKING.pop(key, None)
+        else:
+            _WORKING[key] = rows
+    return [r["content"] for r in rows]
+
+
+def clear_working(key: Optional[str] = None) -> None:
+    with _WORKING_LOCK:
+        if key is None:
+            _WORKING.clear()
+        else:
+            _WORKING.pop(key, None)
 
 
 # ---------------------------------------------------------------------------
@@ -236,11 +312,21 @@ def save_memory(
     is_inference: bool = False,
     expires_at: Optional[float] = None,
     dedup: bool = True,
+    layer: Optional[str] = None,
 ) -> MemoryEntry:
     """Save a memory entry. Returns the created entry."""
     content = _validate_content(content)
     if scope not in SCOPES or category not in CATEGORIES or source not in SOURCES:
         raise ValueError("Invalid memory scope, category or source.")
+    if layer is None:
+        layer = infer_layer(scope, category, content)
+    if layer not in LAYERS or layer == "working":
+        # Persistent saves cannot claim the transient working layer.
+        raise ValueError("Invalid memory layer.")
+    if scope == "global" and layer == "project":
+        raise ValueError("Project-layer memory requires project scope.")
+    if scope == "project" and layer in ("episodic", "procedural"):
+        layer = "project"
     if scope == "global" and project is not None:
         raise ValueError("Global memory cannot have a project.")
     if scope == "project" and (not isinstance(project, str) or
@@ -270,6 +356,7 @@ def save_memory(
         updated_at=now,
         expires_at=expires_at,
         is_inference=is_inference,
+        layer=layer,
     )
 
     conn = _connect()
@@ -286,8 +373,8 @@ def save_memory(
             for row in existing_row:
                 if _normalize_content_key(row["content"]) == key:
                     conn.execute(
-                        "UPDATE memory_entries SET updated_at=?, confidence=?, source=?, category=?, provenance=? WHERE memory_id=?",
-                        (time.time(), confidence, source, category, provenance, row["memory_id"]),
+                        "UPDATE memory_entries SET updated_at=?, confidence=?, source=?, category=?, provenance=?, layer=?, expires_at=COALESCE(?, expires_at) WHERE memory_id=?",
+                        (time.time(), confidence, source, category, provenance, layer, expires_at, row["memory_id"]),
                     )
                     conn.commit()
                     return _row_to_entry(conn.execute(
@@ -297,11 +384,11 @@ def save_memory(
         conn.execute(
             """INSERT INTO memory_entries
                (memory_id, scope, project, category, content, source, provenance,
-                tags, confidence, created_at, updated_at, expires_at, is_inference)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tags, confidence, created_at, updated_at, expires_at, is_inference, layer)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (memory_id, scope, project, category, content, source, provenance,
              json.dumps(tags), confidence, now, now, expires_at,
-             1 if is_inference else 0),
+             1 if is_inference else 0, layer),
         )
         conn.commit()
     finally:
@@ -342,6 +429,7 @@ def retrieve_memories(
     category: Optional[str] = None,
     source: Optional[str] = None,
     tags: Optional[List[str]] = None,
+    layer: Optional[str] = None,
     limit: int = 20,
     include_expired: bool = False,
     include_inferences: bool = True,
@@ -364,6 +452,9 @@ def retrieve_memories(
         if source:
             conditions.append("source = ?")
             params.append(source)
+        if layer:
+            conditions.append("layer = ?")
+            params.append(layer)
         if not include_expired:
             conditions.append("(expires_at IS NULL OR expires_at > ?)")
             params.append(time.time())
@@ -420,6 +511,7 @@ def _row_to_entry(row: sqlite3.Row) -> MemoryEntry:
         updated_at=row["updated_at"],
         expires_at=row["expires_at"],
         is_inference=bool(row["is_inference"]),
+        layer=(row["layer"] if "layer" in row.keys() and row["layer"] in LAYERS else "semantic"),
     )
 
 
@@ -753,6 +845,32 @@ def count_memories(
         conn.close()
 
 
+def layer_counts(*, scope: Optional[str] = None, project: Optional[str] = None) -> Dict[str, int]:
+    """Count retained memories per layer without exposing their contents."""
+    counts = {name: 0 for name in LAYERS}
+    conn = _connect()
+    try:
+        conditions, params = [], []
+        if scope:
+            conditions.append("scope=?")
+            params.append(scope)
+        if project:
+            conditions.append("project=?")
+            params.append(project)
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        for row in conn.execute(
+                f"SELECT layer, COUNT(*) AS n FROM memory_entries{where} GROUP BY layer", params):
+            if row["layer"] in counts:
+                counts[row["layer"]] = int(row["n"])
+    finally:
+        conn.close()
+    with _WORKING_LOCK:
+        now = time.time()
+        counts["working"] = sum(
+            1 for rows in _WORKING.values() for r in rows if r.get("expires_at", 0) > now)
+    return counts
+
+
 def list_projects_with_memories() -> List[str]:
     """List projects that have memories."""
     conn = _connect()
@@ -942,5 +1060,6 @@ __all__ = [
     "count_memories", "list_projects_with_memories", "redact_secrets",
     "find_duplicates", "consolidate", "find_conflicts", "extract_memories",
     "filter_for_disclosure", "temporary_session_id",
-    "CATEGORIES", "SOURCES", "SCOPES",
+    "CATEGORIES", "SOURCES", "SCOPES", "LAYERS", "infer_layer", "layer_counts",
+    "remember_working", "working_context", "clear_working",
 ]

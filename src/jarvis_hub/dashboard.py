@@ -388,6 +388,9 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, api.provider_detail(match[1])
             if path == "/v1/projects":
                 return 200, api.projects()
+            if path == "/v1/projects/graph":
+                from jarvis_hub import projects_intel
+                return 200, projects_intel.graph()
             if path == "/v1/memory":
                 return 200, {"version": 1, **memory.list_page()}
             if match := re.fullmatch(r"/v1/memory/page/([0-9]{1,6})", path):
@@ -436,6 +439,12 @@ class Handler(BaseHTTPRequestHandler):
                              "history": hq_reminders.proactive_history()}
             if path == "/v1/hq/proactive/history":
                 return 200, hq_reminders.proactive_history()
+            if path == "/v1/hq/weekly":
+                return 200, hq_reminders.weekly_summary()
+            if path == "/v1/hq/conflicts":
+                items = hq_store.get_state()["items"]
+                return 200, {"conflicts": hq_reminders.conflicts(items, __import__("datetime").date.today()),
+                             "followups": hq_reminders.followups(items, __import__("datetime").date.today())}
             if path == "/v1/personality":
                 from jarvis_hub import personality
                 return 200, personality.get()
@@ -707,6 +716,14 @@ class Handler(BaseHTTPRequestHandler):
                                  "history": hq_reminders.proactive_history()}
                 except ValueError as exc:
                     raise SessionError(400, str(exc)) from None
+            if path == "/v1/hq/proactive/snooze":
+                data = self._body()
+                if not isinstance(data, dict) or set(data) != {"key", "minutes"}:
+                    raise SessionError(400, "Provide a suggestion key and minutes to snooze.")
+                try:
+                    return 200, hq_reminders.snooze(data["key"], data["minutes"])
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
             if path == "/v1/personality":
                 from jarvis_hub import personality
                 try:
@@ -970,8 +987,42 @@ class Handler(BaseHTTPRequestHandler):
                      "label": speech["label"], "enabled": speech["settings"]["enabled"]}
         except Exception:
             voice = {"state": "unavailable", "active": None, "label": None, "enabled": False}
-        return {"version": 1, "dashboard": {"state": health["status"], "database": health["database"]},
-                "ai": ai, "voice": voice, "desktop": {"connected": self.server.desktop > 0}}
+        try:
+            from jarvis_hub import memory
+            counts = memory.layer_counts()
+            mem = {"layers": counts, "semantic_db": True}
+        except Exception:
+            mem = {"layers": {}, "semantic_db": False}
+        try:
+            from jarvis_hub import screen as screen_mod
+            scr = screen_mod.status()
+            scr_extra = screen_mod.ocr_diagnostics()
+        except Exception:
+            scr = {"active": False, "capturing": False}
+            scr_extra = {"ocr_engines": {}, "ocr_cache": 0}
+        try:
+            from jarvis_hub import voice_local
+            asr = voice_local.status()
+        except Exception:
+            asr = {"available": False, "engine": None}
+        # The microphone itself is owned by the EMO desktop process; the hub can only
+        # observe shared local ASR availability and never invents a live mic state.
+        mic = {"owner": "emo-desktop", "reported": False, "local_asr": bool(asr.get("available")),
+               "asr_engine": asr.get("engine")}
+        from jarvis_hub import __version__
+        return {"version": 1, "runtime_version": __version__,
+                "dashboard": {"state": health["status"], "database": health["database"]},
+                "ai": ai, "voice": voice, "desktop": {"connected": self.server.desktop > 0},
+                "memory": mem,
+                "screen": {"active": bool(scr.get("live")), "capturing": bool(scr.get("live")),
+                           "enabled": bool(scr.get("enabled")), "live": bool(scr.get("live")),
+                           "stored": bool(scr.get("stored")), **scr_extra},
+                "microphone": mic,
+                "health": {"state": health["status"],
+                           "alerts": health.get("alerts", []) if isinstance(health, dict) else []},
+                "latency": {"dashboard_ms": round(health.get("latency_ms", 0.0), 2)
+                            if isinstance(health.get("latency_ms"), (int, float)) else None}}
+
 
     def _stream_global(self):
         if self.headers.get("X-Jarvis-Client") != "desktop":

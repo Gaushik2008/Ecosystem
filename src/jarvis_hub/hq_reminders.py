@@ -148,6 +148,122 @@ def tick(now: float | None = None) -> list[str]:
     return sent
 
 
+def conflicts(items: list[dict], today: date, lead: int = 14) -> list[dict]:
+    """Deterministic deadline collisions: two or more open items due the same day."""
+    horizon = today + timedelta(days=lead)
+    by_day: dict[str, dict[str, list[str]]] = {}
+    for item in items:
+        if closed(item):
+            continue
+        x = item.get("x") or {}
+        values = []
+        if isinstance(item.get("d"), str) and item["d"]:
+            values.append((item["id"], item["d"]))
+        if item.get("k") == "hack" and isinstance(x.get("submission"), str):
+            values.append((item["id"] + ":submission", x["submission"]))
+        if item.get("k") == "intern":
+            for field in ("followup", "interview"):
+                if isinstance(x.get(field), str):
+                    values.append((item["id"] + ":" + field, x[field]))
+        # Multiple date fields of one item on the same day are one deadline, not a clash.
+        seen_days: dict[str, list[str]] = {}
+        for key, value in values:
+            try:
+                day = date.fromisoformat(value)
+            except (TypeError, ValueError):
+                continue
+            if today <= day <= horizon:
+                seen_days.setdefault(value, []).append(key)
+        title = str(item.get("t") or item.get("id") or "item")[:120]
+        for value, keys in seen_days.items():
+            by_day.setdefault(value, {})[item["id"]] = {"title": title, "keys": keys}
+    out = []
+    for day in sorted(by_day):
+        rows = by_day[day]
+        if len(rows) < 2:
+            continue
+        flat = [{"key": key, "text": f"{rows[item_id]['title']} ({day})"}
+                for item_id in sorted(rows) for key in rows[item_id]["keys"]]
+        out.append({"date": day, "count": len(rows), "items": flat[:6]})
+    return out
+
+def followups(items: list[dict], today: date) -> list[dict]:
+    """Open overdue items and explicit follow-up/interview dates that have passed."""
+    out = []
+    for item in items:
+        if closed(item):
+            continue
+        x = item.get("x") or {}
+        label = {"planner": "Task", "agent": "Agent", "project": "Project", "hack": "Hackathon",
+                 "intern": "Internship"}.get(item.get("k"), "Item")
+        due = item.get("d") if isinstance(item.get("d"), str) else ""
+        if due:
+            try:
+                d = date.fromisoformat(due)
+                if d < today:
+                    out.append({"key": f"followup:{item['id']}:due",
+                                "text": f"{label} “{item['t']}” passed its date on {due}; a follow-up may help.",
+                                "overdue_days": (today - d).days})
+            except ValueError:
+                pass
+        for field, name in (("followup", "Follow-up"), ("interview", "Interview")):
+            value = x.get(field)
+            if not isinstance(value, str):
+                continue
+            try:
+                d = date.fromisoformat(value)
+                if d < today:
+                    out.append({"key": f"followup:{item['id']}:{field}",
+                                "text": f"{name} for “{item['t']}” was due on {value}; consider following up.",
+                                "item_id": item.get("id"), "field": field,
+                                "overdue_days": (today - d).days})
+            except ValueError:
+                pass
+    return out
+
+
+def _repo_failures() -> list[tuple[str, str]]:
+    """Real local repository problems from the read-only project graph.
+
+    Missing registered directories and unreadable git metadata are failures.
+    Uncommitted tracked changes are reported separately as a warning, not a
+    failure, and nothing is inferred when the git command cannot be checked.
+    """
+    try:
+        from jarvis_hub import projects_intel
+        rows = projects_intel.graph().get("projects") or []
+    except Exception:
+        return []
+    out = []
+    for row in rows:
+        name = row.get("name") or "project"
+        if not row.get("exists"):
+            out.append((f"repo:{name}:missing", f"Project “{name}” directory is missing."))
+            continue
+        git = row.get("git") or {}
+        if git.get("repository") and git.get("error"):
+            out.append((f"repo:{name}:git", f"Git metadata for “{name}” could not be read ({git['error']})."))
+    return out
+
+
+def snooze(key: str, minutes: Any) -> dict:
+    """Silence one proactive suggestion key for a bounded interval."""
+    if not isinstance(key, str) or not key.strip() or len(key) > 160:
+        raise ValueError("Choose a proactive suggestion key to snooze.")
+    if type(minutes) is not int or not 1 <= minutes <= 1440:
+        raise ValueError("Snooze must be 1 to 1440 minutes.")
+    until = time.time() + minutes * 60
+    with db.connect() as conn, db.transaction(conn):
+        body, version = hq_store._doc(conn, "proactive")
+        body = body if isinstance(body, dict) else {}
+        snoozes = {k: v for k, v in (body.get("snoozes") or {}).items()
+                   if isinstance(v, (int, float)) and v > time.time()}
+        snoozes[key] = until
+        body["snoozes"] = snoozes
+        hq_store._put_doc(conn, "proactive", body, version + 1)
+    return {"key": key, "snoozed_until": datetime.fromtimestamp(until).isoformat(timespec="seconds")}
+
+
 def _proactive_candidates(now: float) -> list[tuple[str, str]]:
     cfg = settings()
     local = datetime.fromtimestamp(now)
@@ -161,6 +277,13 @@ def _proactive_candidates(now: float) -> list[tuple[str, str]]:
         else:
             prompt = text + ". Would you like to review it?"
         out.append((key, prompt))
+    for row in followups(items, today):
+        out.append((row["key"], row["text"]))
+    for row in conflicts(items, today, max(cfg["lead_days"], 7)):
+        out.append((f"conflict:{row['date']}",
+                    f"You have {row['count']} deadlines on {row['date']}: "
+                    + "; ".join(r["text"] for r in row["items"][:3]) + "."))
+    out.extend(_repo_failures())
     # Deterministic order (nearest due first) and bounded volume.
     out.sort(key=lambda pair: pair[0])
     return out
@@ -194,13 +317,15 @@ def proactive_tick(now: float | None = None) -> list[dict]:
         body, version = hq_store._doc(conn, "proactive")
         body = body if isinstance(body, dict) else {}
         log = {k: v for k, v in (body.get("log") or {}).items() if str(v).startswith(today)}
+        snoozes = {k: v for k, v in (body.get("snoozes") or {}).items()
+                   if isinstance(v, (int, float)) and v > now}
         history = list(body.get("sent") or [])
         hour_ago = now - 3600
         sent_timestamps = [float(e.get("ts", 0)) for e in history if float(e.get("ts", 0)) >= hour_ago]
         budget = max(0, cfg["proactive_max_per_hour"] - len(sent_timestamps))
         for key, text in candidates:
             daily = f"{key}@{today}"
-            if daily in log or budget <= 0:
+            if daily in log or key in snoozes or budget <= 0:
                 continue
             entry = {"key": key, "text": text, "at": local.isoformat(timespec="seconds"), "ts": now}
             log[daily] = today
@@ -210,9 +335,46 @@ def proactive_tick(now: float | None = None) -> list[dict]:
             db.record_event(conn, "hq", "proactive", "proactive.suggestion", state="suggestion",
                             detail={"text": text[:300]})
         if sent_now:
-            hq_store._put_doc(conn, "proactive",
-                              {"log": log, "sent": history[-PROACTIVE_HISTORY:]}, version + 1)
+            body.update(log=log, sent=history[-PROACTIVE_HISTORY:], snoozes=snoozes)
+            hq_store._put_doc(conn, "proactive", body, version + 1)
     return sent_now
+
+
+def weekly_summary(now: float | None = None) -> dict:
+    """Deterministic seven-day summary from stored planner data and focus history."""
+    local = datetime.fromtimestamp(time.time() if now is None else float(now))
+    today = local.date()
+    start = today - timedelta(days=6)
+    items = hq_store.get_state()["items"]
+    open_items = [i for i in items if not closed(i)]
+    done_items = [i for i in items if closed(i)]
+    due = _candidates(open_items, today, 7)
+    overdue = [t for _, t in due if "overdue" in t]
+    upcoming = [t for _, t in due if "overdue" not in t]
+    # Only dates stored on items count; undated open items are not invented.
+    completion = []
+    try:
+        with db.connect() as conn:
+            since = datetime.combine(start, datetime.min.time()).timestamp()
+            rows = conn.execute(
+                "SELECT started_ts, focused_seconds FROM hq_focus_sessions "
+                "WHERE ended_ts >= ? AND completed=1", (since,)).fetchall()
+        completion = [r for r in rows if r["focused_seconds"] > 0]
+    except Exception:
+        completion = []
+    focus_minutes = sum(int(r["focused_seconds"]) for r in completion) // 60
+    lines = [f"Open items: {len(open_items)}; completed items: {len(done_items)}.",
+             f"Overdue now: {len(overdue)}; due in the next seven days: {len(upcoming)}.",
+             f"Completed focus sessions this week: {len(completion)} ({focus_minutes} minutes)."]
+    clashes = conflicts(open_items, today, 7)
+    if clashes:
+        lines.append("Deadline clashes: " + ", ".join(f"{c['date']} ({c['count']})" for c in clashes[:3]) + ".")
+    return {"text": " ".join(lines), "lines": lines,
+            "week_start": start.isoformat(), "week_end": today.isoformat(),
+            "open": len(open_items), "completed": len(done_items),
+            "overdue": len(overdue), "upcoming": len(upcoming),
+            "focus_minutes": focus_minutes, "focus_sessions": len(completion),
+            "conflicts": clashes, "generated_at": local.isoformat(timespec="seconds")}
 
 
 def briefing(now: float | None = None) -> dict:
@@ -245,4 +407,4 @@ def loop(stopped, interval: float = 60.0) -> None:
 
 
 __all__ = ["tick", "proactive_tick", "proactive_history", "briefing", "settings", "update_settings",
-           "recurrences", "next_due", "loop"]
+           "recurrences", "next_due", "loop", "conflicts", "followups", "snooze", "weekly_summary"]

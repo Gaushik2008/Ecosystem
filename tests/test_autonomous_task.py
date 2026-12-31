@@ -1,5 +1,6 @@
 """Real loopback API / approval broker / scratch file execution; model and desktop are fixtures."""
 import json
+import os
 import sys
 import time
 import threading
@@ -8,6 +9,17 @@ import pytest
 from jarvis_hub import screen
 from jarvis_hub.computer_use import autonomy, desktop
 from test_dashboard import hub, request, _shot  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _umask_for_private_workspaces():
+    # Workspace policy rejects group/world-writable directories; do not depend on
+    # the developer's shell umask (0002 on some desktops) for tmp_path fixtures.
+    previous = os.umask(0o022)
+    try:
+        yield
+    finally:
+        os.umask(previous)
 
 
 def api(hub, path, data=None):

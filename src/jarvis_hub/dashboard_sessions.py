@@ -166,12 +166,33 @@ class Sessions:
             except ValueError as exc:
                 raise SessionError(400, str(exc)) from None
         memory_ids = []
-        if use_memory and self.is_temporary(sid):
+        temporary = bool(self.is_temporary(sid))
+        pipeline = None
+        project = None
+        if mode == "chat" and not command and cloud is None:
+            try:
+                from jarvis_hub import intelligence
+                project = preferences.load()["project"]
+                pipeline = intelligence.process(
+                    text, previous=self.get(sid)["turns"], use_memory=bool(use_memory),
+                    temporary=temporary, project=project,
+                    screenshot=any(t.get("screen") for t in self.get(sid)["turns"][-2:]),
+                    transport="local_chat")
+            except Exception:
+                pipeline = None  # deterministic metadata must never block a chat turn
+        if use_memory and temporary:
             raise SessionError(400, "Memory recall is disabled in temporary conversations.")
         if use_memory:
             try:
-                project = preferences.load()["project"]
-                reference, memory_ids = memory.recall_for_chat(text, project)
+                # The shared pipeline already retrieved this turn's memory once;
+                # reuse it instead of paying for a second hybrid search.
+                if pipeline is not None and "memory" in pipeline:
+                    reference = pipeline["memory"]["reference"]
+                    memory_ids = pipeline["memory"]["ids"]
+                else:
+                    project = preferences.load()["project"]
+                    query = (pipeline or {}).get("references", {}).get("query") or text
+                    reference, memory_ids = memory.recall_for_chat(query, project)
                 prompt += reference
             except Exception:
                 raise SessionError(503, "Saved memory is unavailable. Disable recall or check local storage.") from None
@@ -191,11 +212,20 @@ class Sessions:
             turn = {"id": str(uuid.uuid4()), "input": text, "mode": mode,
                     "state": "succeeded" if preview is not None else "running",
                     "created_at": _now(), "output": "", "error": None, "model": None}
+            if pipeline is not None:
+                refs = pipeline.get("references") or {}
+                route = pipeline.get("route") or {}
+                turn["intent"] = (pipeline.get("intent") or {}).get("primary")
+                turn["privacy"] = (pipeline.get("privacy") or {}).get("label")
+                turn["route"] = {k: route.get(k) for k in ("provider", "model", "local", "why")}
+                if refs.get("resolved"):
+                    turn["reference"] = {"kind": refs.get("kind"), "turn_id": refs.get("references_turn")}
             if mode == "chat" and not command and not specialist and not use_memory:
                 from jarvis_hub import planner_chat
                 last = row["turns"][-1] if row["turns"] else {}
                 prior = last.get("planner_query") if last.get("state") == "succeeded" else None
-                spec = planner_chat.intent(text, prior)
+                planner_text = ((pipeline or {}).get("normalized") or text)
+                spec = planner_chat.intent(planner_text, prior)
                 if spec:
                     turn["planner_query"] = spec
             if command:
@@ -237,6 +267,9 @@ class Sessions:
                             turn["warning"] = "Shared history unavailable."
                         try:
                             prompt += continuity.grounding(text, settings)
+                            intel = (pipeline or {}).get("project_intel") or {}
+                            if intel.get("summary"):
+                                prompt += intel["summary"]
                         except Exception:
                             turn["warning"] = "Local project context unavailable."
                     # Tuple distinguishes global scope (None) from no extraction.
@@ -251,8 +284,9 @@ class Sessions:
             from jarvis_hub.chat_history import history
             context = []
             if cloud is None and mode == "chat" and not command:
-                prior = [t for t in row["turns"] if not t.get("local_control")
-                         and t.get("workspace") == turn.get("workspace")]
+                # Shared cross-client continuity is project-scoped above; turns
+                # already in this open session remain this session's context.
+                prior = [t for t in row["turns"] if not t.get("local_control")]
                 combined = sorted(shared + prior, key=lambda t: t.get("created_at", ""))
                 context = history(combined, text, dashboard_chat.MAX_CONTEXT - len(prompt))
             context.append({"role": "user", "content": prompt})
@@ -370,6 +404,14 @@ class Sessions:
                         except Exception:
                             turn["warning"] = "Could not save shared history."
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
+                if cloud is None and turn["state"] == "succeeded":
+                    try:
+                        from jarvis_hub import intelligence
+                        check = intelligence.verify_answer(turn.get("input", ""), turn.get("output", ""))
+                        if "non_empty" in check.get("checked", []) or "math" in check.get("checked", []):
+                            turn["verification"] = check
+                    except Exception:
+                        pass
                 self._active = self._stop = None
 
     def close(self):
