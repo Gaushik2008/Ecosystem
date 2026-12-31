@@ -117,7 +117,7 @@ def test_existing_v3_database_migrates_without_losing_rows():
         assert "'hq'" in conn.execute("SELECT sql FROM sqlite_master WHERE name='runtime_events'").fetchone()[0]
     hq_store.save_state([item(1)], None, 0)
     with db.connect() as conn:
-        assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
+        assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
     assert any(e["entity_type"] == "task" for e in hq_store.activity()["events"])
 
 

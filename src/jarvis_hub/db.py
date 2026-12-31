@@ -26,7 +26,7 @@ from typing import Any, Iterator
 
 from jarvis_hub.storage import assert_storage_safe, default_state_dir
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MAX_FOREGROUND_TASKS = 200
 MAX_BACKGROUND_TASKS = 200
 MAX_DURABLE_PAYLOADS = 32
@@ -265,6 +265,17 @@ CREATE TABLE IF NOT EXISTS hq_focus_sessions (
     focused_seconds INTEGER NOT NULL,
     completed INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS voice_mic_ownership (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'IDLE',
+    session TEXT,
+    acquired_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    reason TEXT DEFAULT '',
+    sequence INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -338,7 +349,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
                                "approval_bindings", "execution_ownership", "workflows",
                                "workflow_steps", "workflow_dependencies", "workflow_artifacts",
                                "review_evidence", "runtime_events", "legacy_imports",
-                               "hq_items", "hq_documents", "hq_focus_sessions"}
+                               "hq_items", "hq_documents", "hq_focus_sessions",
+                               "voice_mic_ownership"}
             if max_ver == SCHEMA_VERSION and required_tables <= tables:
                 conn.execute("COMMIT")
                 return
@@ -370,6 +382,11 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                 (4, "personal_command_centre", now_iso()),
+            )
+        if not conn.execute("SELECT 1 FROM schema_migrations WHERE version = 5").fetchone():
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (5, "voice_mic_ownership", now_iso()),
             )
         conn.execute("COMMIT")
     except BaseException:

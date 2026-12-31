@@ -30,7 +30,7 @@ def _discovery_path() -> Path:
     base = Path(home) if home else Path.home() / ".local" / "share" / "jarvis-hub"
     return base / "dashboard.json"
 
-from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, model_router, screen, voice_local, voice_tts, memory, metrics, nebius, preferences
+from jarvis_hub import checkpoints, dashboard_chat, db, ecosystem, hq_reminders, hq_store, hq_workflows, inference, model_router, screen, voice_coordinator, voice_local, voice_tts, memory, metrics, nebius, preferences
 from jarvis_hub.computer_use.engine import ToolEngine
 from jarvis_hub.computer_use.autonomy import TaskLoop
 from jarvis_hub.computer_use.contracts import ToolError
@@ -754,6 +754,74 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, voice_tts.claim(data["owner"], data["key"])
                 except voice_tts.SpeechError as exc:
                     raise SessionError(exc.status, str(exc)) from None
+            if path == "/v1/voice/mic":
+                mic = voice_coordinator.coordinator().get_state()
+                return 200, {
+                    "state": mic.state,
+                    "owner": mic.owner,
+                    "session": mic.session,
+                    "acquired_at": mic.acquired_at,
+                    "updated_at": mic.updated_at,
+                    "reason": mic.reason,
+                    "sequence": mic.sequence,
+                }
+            if path == "/v1/voice/mic/acquire":
+                data = self._body()
+                _expect(data, "owner")
+                try:
+                    mic = voice_coordinator.coordinator().acquire(
+                        data["owner"],
+                        state=data.get("state", "COMMAND_LISTENING"),
+                        session=data.get("session"),
+                        reason=data.get("reason"),
+                    )
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 200, {
+                    "state": mic.state,
+                    "owner": mic.owner,
+                    "session": mic.session,
+                    "acquired_at": mic.acquired_at,
+                    "updated_at": mic.updated_at,
+                    "reason": mic.reason,
+                    "sequence": mic.sequence,
+                }
+            if path == "/v1/voice/mic/release":
+                data = self._body()
+                _expect(data, "owner")
+                mic = voice_coordinator.coordinator().release(data["owner"])
+                if mic is None:
+                    raise SessionError(409, "Owner does not hold the microphone.")
+                return 200, {
+                    "state": mic.state,
+                    "owner": mic.owner,
+                    "session": mic.session,
+                    "acquired_at": mic.acquired_at,
+                    "updated_at": mic.updated_at,
+                    "reason": mic.reason,
+                    "sequence": mic.sequence,
+                }
+            if path == "/v1/voice/mic/transition":
+                data = self._body()
+                _expect(data, "owner", "state")
+                try:
+                    mic = voice_coordinator.coordinator().transition(
+                        data["owner"],
+                        data["state"],
+                        session=data.get("session"),
+                        reason=data.get("reason"),
+                    )
+                except ValueError as exc:
+                    raise SessionError(400, str(exc)) from None
+                return 200, {
+                    "state": mic.state,
+                    "owner": mic.owner,
+                    "session": mic.session,
+                    "acquired_at": mic.acquired_at,
+                    "updated_at": mic.updated_at,
+                    "reason": mic.reason,
+                    "sequence": mic.sequence,
+                }
             if path in ("/v1/router/route", "/v1/router/settings"):
                 data = self._body()
                 if not isinstance(data, dict):
