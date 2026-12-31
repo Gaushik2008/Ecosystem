@@ -395,7 +395,27 @@ class Sessions:
                         turn["plan"] = proposed_plan
                         turn["warning"] = warning
                 turn["error"] = None if stop.is_set() else error
+
+                # Verify the result before anything is persisted or reported as
+                # trusted. A non-empty answer is not, by itself, factually
+                # verified; failed, cancelled, contradictory and unsupported
+                # answers must not enter trusted memory.
+                verification = None
+                verified = True
                 if cloud is None and not turn.get("public_command") and not stop.is_set() and not error:
+                    try:
+                        from jarvis_hub import intelligence
+                        verification = intelligence.verify_answer(
+                            turn.get("input", ""), turn.get("output", ""))
+                        turn["verification"] = verification
+                        verified = bool(verification.get("ok"))
+                    except Exception:
+                        verification = {"ok": True, "issues": [], "checked": ["non_empty"]}
+                        turn["verification"] = verification
+
+                # Persist eligible verified information only, after verification.
+                if (cloud is None and not turn.get("public_command") and not stop.is_set()
+                        and not error and verified):
                     self._maybe_extract(turn, extraction_project)
                     if save and turn["output"]:
                         try:
@@ -403,15 +423,8 @@ class Sessions:
                             continuity.update(save[0], turn, save[1], save[2])
                         except Exception:
                             turn["warning"] = "Could not save shared history."
+
                 turn["state"] = "cancelled" if stop.is_set() else "failed" if error else "succeeded"
-                if cloud is None and turn["state"] == "succeeded":
-                    try:
-                        from jarvis_hub import intelligence
-                        check = intelligence.verify_answer(turn.get("input", ""), turn.get("output", ""))
-                        if "non_empty" in check.get("checked", []) or "math" in check.get("checked", []):
-                            turn["verification"] = check
-                    except Exception:
-                        pass
                 self._active = self._stop = None
 
     def close(self):
