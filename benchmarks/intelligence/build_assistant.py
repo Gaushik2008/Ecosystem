@@ -11,6 +11,7 @@ No personal memory, user path or secret is included. Run to regenerate the froze
     python3 benchmarks/intelligence/build_assistant.py
 """
 import json, random
+import math as _math
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -276,19 +277,209 @@ for rows, open_n, done_n, upcoming, overdue in weekly_states2:
     add("deadlines", "weekly", items=rows, now="2027-03-01T18:00:00", expected_open=open_n, expected_completed=done_n,
         expected_upcoming=upcoming, expected_overdue=overdue)
 
-# 8. Maths (45): simple arithmetic verified deterministically.
-ops = ["+", "-", "*", "/"]
-for i in range(45):
-    op = ops[i % 4]
-    a = rng.randint(2, 99)
-    b = rng.randint(2, 30)
-    if op == "+": ans = a + b
-    elif op == "-": ans = a - b
-    elif op == "*": ans = a * b
+# 8. Maths (300+): deterministic arithmetic verified with exact rational
+# arithmetic. Covers negative values, rounding, large integers, parentheses,
+# powers, percentages and averages. Expected values are computed independently
+# with Python's Fraction (exact rationals), never by running the verifier.
+from fractions import Fraction
+
+
+def _fmt(value):
+    if value.denominator == 1:
+        return int(value.numerator)
+    return round(float(value), 6)
+
+
+def _calc(tokens):
+    """Independent exact evaluator for a small safe arithmetic grammar."""
+    pos = 0
+
+    def peek():
+        return tokens[pos] if pos < len(tokens) else None
+
+    def advance():
+        nonlocal pos
+        t = tokens[pos]
+        pos += 1
+        return t
+
+    def parse_expr():
+        left = parse_term()
+        while peek() in ("+", "-"):
+            op = advance()
+            right = parse_term()
+            left = left + right if op == "+" else left - right
+        return left
+
+    def parse_term():
+        left = parse_factor()
+        while peek() in ("*", "/"):
+            op = advance()
+            right = parse_factor()
+            if op == "*":
+                left = left * right
+            else:
+                if right == 0:
+                    raise ValueError("division by zero")
+                left = left / right
+        # postfix percent
+        while peek() == "%":
+            advance()
+            left = left / Fraction(100)
+        # "of" means multiplication: 50% of 200 = 0.5 * 200
+        while peek() == "of":
+            advance()
+            right = parse_factor()
+            left = left * right
+        return left
+
+    def parse_factor():
+        base = parse_unary()
+        if peek() == "^":
+            advance()
+            exp = parse_factor()
+            if exp.denominator != 1 or exp < 0:
+                raise ValueError("unsupported power")
+            return base ** int(exp)
+        return base
+
+    def parse_unary():
+        if peek() in ("+", "-"):
+            op = advance()
+            value = parse_unary()
+            return value if op == "+" else -value
+        return parse_primary()
+
+    def parse_primary():
+        t = peek()
+        if isinstance(t, Fraction):
+            advance()
+            return t
+        if t == "(":
+            advance()
+            value = parse_expr()
+            if advance() != ")":
+                raise ValueError("expected )")
+            return value
+        if t == "sqrt":
+            advance()
+            if advance() != "(":
+                raise ValueError("expected (")
+            value = parse_expr()
+            if advance() != ")":
+                raise ValueError("expected )")
+            if value < 0:
+                raise ValueError("sqrt of negative")
+            root = _math.isqrt(value.numerator)
+            if root * root != value.numerator or value.denominator != 1:
+                raise ValueError("non-perfect square")
+            return Fraction(root)
+        if t == "avg":
+            advance()
+            if advance() != "(":
+                raise ValueError("expected (")
+            args = [parse_expr()]
+            while peek() == ",":
+                advance()
+                args.append(parse_expr())
+            if advance() != ")":
+                raise ValueError("expected )")
+            return sum(args, Fraction(0)) / Fraction(len(args))
+        raise ValueError(f"unexpected {t!r}")
+
+    value = parse_expr()
+    if pos != len(tokens):
+        raise ValueError("trailing input")
+    return value
+
+
+def _tokenize_build(text):
+    tokens = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c.isspace():
+            i += 1
+            continue
+        if c.isdigit() or c == ".":
+            j = i
+            while j < n and (text[j].isdigit() or text[j] == "."):
+                j += 1
+            tokens.append(Fraction(text[i:j]))
+            i = j
+            continue
+        if c.isalpha():
+            j = i
+            while j < n and (text[j].isalnum() or text[j] == "_"):
+                j += 1
+            word = text[i:j].lower()
+            if word in ("sqrt", "avg", "of"):
+                tokens.append(word)
+            else:
+                raise ValueError(f"unsupported symbol {word!r}")
+            i = j
+            continue
+        if c in "+-*/^(),%":
+            tokens.append(c)
+            i += 1
+            continue
+        raise ValueError(f"unexpected character {c!r}")
+    return tokens
+
+
+def expected_for(expression):
+    return _fmt(_calc(_tokenize_build(expression)))
+
+
+# 8. Maths (300+): deterministic arithmetic verified with exact rational
+# arithmetic. Covers negative values, rounding, large integers, parentheses,
+# powers, percentages and averages. Expected values are computed independently
+# with Python's Fraction (exact rationals), never by running the verifier.
+maths_templates = [
+    ("{a} + {b}", lambda a, b: Fraction(a) + Fraction(b)),
+    ("{a} - {b}", lambda a, b: Fraction(a) - Fraction(b)),
+    ("{a} * {b}", lambda a, b: Fraction(a) * Fraction(b)),
+    ("{a} / {b}", lambda a, b: Fraction(a) / Fraction(b)),
+    ("({a} + {b}) * {c}", lambda a, b, c: (Fraction(a) + Fraction(b)) * Fraction(c)),
+    ("{a} + ({b} * {c})", lambda a, b, c: Fraction(a) + Fraction(b) * Fraction(c)),
+    ("({a} - {b}) / {c}", lambda a, b, c: (Fraction(a) - Fraction(b)) / Fraction(c)),
+    ("{a} ^ {b}", lambda a, b: Fraction(a) ** b),
+    ("{a}% of {b}", lambda a, b: Fraction(a) / 100 * Fraction(b)),
+    ("{a}%", lambda a: Fraction(a) / 100),
+    ("sqrt({a})", lambda a: Fraction(_math.isqrt(a)) if _math.isqrt(a) ** 2 == a else None),
+    ("avg({a}, {b}, {c})", lambda a, b, c: (Fraction(a) + Fraction(b) + Fraction(c)) / 3),
+    ("- {a} + {b}", lambda a, b: -Fraction(a) + Fraction(b)),
+    ("{a} - - {b}", lambda a, b: Fraction(a) + Fraction(b)),
+]
+count = 0
+for i in range(500):
+    tmpl, fn = maths_templates[i % len(maths_templates)]
+    arity = tmpl.count("{")
+    # Powers stay small so results remain serializable; other templates use the
+    # full pool including negatives and large integers.
+    if tmpl == "{a} ^ {b}":
+        vals = [rng.randint(1, 12), rng.randint(0, 10)]
     else:
-        ans = round(a / b, 6)
-        if ans == int(ans): ans = int(ans)
-    add("maths", "arithmetic", a=a, op=op, b=b, expected=ans, formatted=f"{a} {op} {b}")
+        pool = [rng.randint(1, 99), -rng.randint(1, 99), rng.randint(2, 30),
+                -rng.randint(2, 30), rng.randint(1000, 9999), rng.randint(10**5, 10**6 - 1)]
+        vals = [rng.choice(pool) for _ in range(arity)]
+    try:
+        ans = fn(*vals)
+    except (ValueError, ZeroDivisionError):
+        continue
+    if ans is None:
+        continue
+    mapping = {name: val for name, val in zip("abc", vals)}
+    expression = tmpl.format(**mapping)
+    try:
+        expected = _fmt(_calc(_tokenize_build(expression)))
+    except ValueError:
+        continue
+    add("maths", "arithmetic", expression=expression, expected=expected,
+        formatted=expression)
+    count += 1
+assert count >= 300, count
 
 # 9. Screen routing / OCR readability (40).
 for question, text, expected in [

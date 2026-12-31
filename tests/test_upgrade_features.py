@@ -214,9 +214,9 @@ def test_assistant_benchmark_is_layered_reproducible_and_synthetic(tmp_path):
                            "--out", str(out)], cwd=root, env=env, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     report = json.loads(out.read_text())
-    assert report["total_defined_cases"] == 550
+    assert report["total_defined_cases"] == 970
     det = report["layers"]["deterministic"]
-    assert det["ran"] == 450 and det["passed"] == 450 and det["failed"] == 0
+    assert det["ran"] == 870 and det["passed"] == 870 and det["failed"] == 0
     assert report["layers"]["real_model"]["status"] == "not_run"
     assert report["layers"]["hardware"]["ran"] == 0
     # Evaluation data must stay independent from personal memories/state.

@@ -3018,455 +3018,3725 @@
   {
    "id": "maths-0337",
    "kind": "arithmetic",
-   "a": 95,
-   "op": "+",
-   "b": 8,
-   "expected": 103,
-   "formatted": "95 + 8",
+   "expression": "-25 + 813434",
+   "expected": 813409,
+   "formatted": "-25 + 813434",
    "category": "maths"
   },
   {
    "id": "maths-0338",
    "kind": "arithmetic",
-   "a": 74,
-   "op": "-",
-   "b": 29,
-   "expected": 45,
-   "formatted": "74 - 29",
+   "expression": "-71 - 28",
+   "expected": -99,
+   "formatted": "-71 - 28",
    "category": "maths"
   },
   {
    "id": "maths-0339",
    "kind": "arithmetic",
-   "a": 73,
-   "op": "*",
-   "b": 28,
-   "expected": 2044,
-   "formatted": "73 * 28",
+   "expression": "444523 * -13",
+   "expected": -5778799,
+   "formatted": "444523 * -13",
    "category": "maths"
   },
   {
    "id": "maths-0340",
    "kind": "arithmetic",
-   "a": 90,
-   "op": "/",
-   "b": 9,
-   "expected": 10,
-   "formatted": "90 / 9",
+   "expression": "23 / -37",
+   "expected": -0.621622,
+   "formatted": "23 / -37",
    "category": "maths"
   },
   {
    "id": "maths-0341",
    "kind": "arithmetic",
-   "a": 89,
-   "op": "+",
-   "b": 7,
-   "expected": 96,
-   "formatted": "89 + 7",
+   "expression": "(-13 + 4) * 7675",
+   "expected": -69075,
+   "formatted": "(-13 + 4) * 7675",
    "category": "maths"
   },
   {
    "id": "maths-0342",
    "kind": "arithmetic",
-   "a": 92,
-   "op": "-",
-   "b": 16,
-   "expected": 76,
-   "formatted": "92 - 16",
+   "expression": "-14 + (37 * 37)",
+   "expected": 1355,
+   "formatted": "-14 + (37 * 37)",
    "category": "maths"
   },
   {
    "id": "maths-0343",
    "kind": "arithmetic",
-   "a": 72,
-   "op": "*",
-   "b": 28,
-   "expected": 2016,
-   "formatted": "72 * 28",
+   "expression": "(16 - 30) / -80",
+   "expected": 0.175,
+   "formatted": "(16 - 30) / -80",
    "category": "maths"
   },
   {
    "id": "maths-0344",
    "kind": "arithmetic",
-   "a": 26,
-   "op": "/",
-   "b": 19,
-   "expected": 1.368421,
-   "formatted": "26 / 19",
+   "expression": "4 ^ 6",
+   "expected": 4096,
+   "formatted": "4 ^ 6",
    "category": "maths"
   },
   {
    "id": "maths-0345",
    "kind": "arithmetic",
-   "a": 15,
-   "op": "+",
-   "b": 9,
-   "expected": 24,
-   "formatted": "15 + 9",
+   "expression": "560417% of -23",
+   "expected": -128895.91,
+   "formatted": "560417% of -23",
    "category": "maths"
   },
   {
    "id": "maths-0346",
    "kind": "arithmetic",
-   "a": 44,
-   "op": "-",
-   "b": 27,
-   "expected": 17,
-   "formatted": "44 - 27",
+   "expression": "991173%",
+   "expected": 9911.73,
+   "formatted": "991173%",
    "category": "maths"
   },
   {
    "id": "maths-0347",
    "kind": "arithmetic",
-   "a": 73,
-   "op": "*",
-   "b": 28,
-   "expected": 2044,
-   "formatted": "73 * 28",
+   "expression": "avg(18, -12, 752597)",
+   "expected": 250867.666667,
+   "formatted": "avg(18, -12, 752597)",
    "category": "maths"
   },
   {
    "id": "maths-0348",
    "kind": "arithmetic",
-   "a": 78,
-   "op": "/",
-   "b": 16,
-   "expected": 4.875,
-   "formatted": "78 / 16",
+   "expression": "- -66 + -66",
+   "expected": 0,
+   "formatted": "- -66 + -66",
    "category": "maths"
   },
   {
    "id": "maths-0349",
    "kind": "arithmetic",
-   "a": 47,
-   "op": "+",
-   "b": 25,
-   "expected": 72,
-   "formatted": "47 + 25",
+   "expression": "2127 - - 2127",
+   "expected": 4254,
+   "formatted": "2127 - - 2127",
    "category": "maths"
   },
   {
    "id": "maths-0350",
    "kind": "arithmetic",
-   "a": 85,
-   "op": "-",
-   "b": 10,
-   "expected": 75,
-   "formatted": "85 - 10",
+   "expression": "-28 + 2689",
+   "expected": 2661,
+   "formatted": "-28 + 2689",
    "category": "maths"
   },
   {
    "id": "maths-0351",
    "kind": "arithmetic",
-   "a": 44,
-   "op": "*",
-   "b": 24,
-   "expected": 1056,
-   "formatted": "44 * 24",
+   "expression": "-9 - 6369",
+   "expected": -6378,
+   "formatted": "-9 - 6369",
    "category": "maths"
   },
   {
    "id": "maths-0352",
    "kind": "arithmetic",
-   "a": 57,
-   "op": "/",
-   "b": 22,
-   "expected": 2.590909,
-   "formatted": "57 / 22",
+   "expression": "25 * 187547",
+   "expected": 4688675,
+   "formatted": "25 * 187547",
    "category": "maths"
   },
   {
    "id": "maths-0353",
    "kind": "arithmetic",
-   "a": 38,
-   "op": "+",
-   "b": 23,
-   "expected": 61,
-   "formatted": "38 + 23",
+   "expression": "-26 / 593557",
+   "expected": -4.4e-05,
+   "formatted": "-26 / 593557",
    "category": "maths"
   },
   {
    "id": "maths-0354",
    "kind": "arithmetic",
-   "a": 61,
-   "op": "-",
-   "b": 25,
-   "expected": 36,
-   "formatted": "61 - 25",
+   "expression": "(6 + 602210) * -10",
+   "expected": -6022160,
+   "formatted": "(6 + 602210) * -10",
    "category": "maths"
   },
   {
    "id": "maths-0355",
    "kind": "arithmetic",
-   "a": 56,
-   "op": "*",
-   "b": 13,
-   "expected": 728,
-   "formatted": "56 * 13",
+   "expression": "20 + (20 * 6842)",
+   "expected": 136860,
+   "formatted": "20 + (20 * 6842)",
    "category": "maths"
   },
   {
    "id": "maths-0356",
    "kind": "arithmetic",
-   "a": 47,
-   "op": "/",
-   "b": 29,
-   "expected": 1.62069,
-   "formatted": "47 / 29",
+   "expression": "(7390 - -6) / 254811",
+   "expected": 0.029025,
+   "formatted": "(7390 - -6) / 254811",
    "category": "maths"
   },
   {
    "id": "maths-0357",
    "kind": "arithmetic",
-   "a": 29,
-   "op": "+",
-   "b": 2,
-   "expected": 31,
-   "formatted": "29 + 2",
+   "expression": "1 ^ 2",
+   "expected": 1,
+   "formatted": "1 ^ 2",
    "category": "maths"
   },
   {
    "id": "maths-0358",
    "kind": "arithmetic",
-   "a": 6,
-   "op": "-",
-   "b": 5,
-   "expected": 1,
-   "formatted": "6 - 5",
+   "expression": "7297% of 85",
+   "expected": 6202.45,
+   "formatted": "7297% of 85",
    "category": "maths"
   },
   {
    "id": "maths-0359",
    "kind": "arithmetic",
-   "a": 47,
-   "op": "*",
-   "b": 15,
-   "expected": 705,
-   "formatted": "47 * 15",
+   "expression": "-41%",
+   "expected": -0.41,
+   "formatted": "-41%",
    "category": "maths"
   },
   {
    "id": "maths-0360",
    "kind": "arithmetic",
-   "a": 40,
-   "op": "/",
-   "b": 14,
-   "expected": 2.857143,
-   "formatted": "40 / 14",
+   "expression": "avg(14, 33, 302137)",
+   "expected": 100728,
+   "formatted": "avg(14, 33, 302137)",
    "category": "maths"
   },
   {
    "id": "maths-0361",
    "kind": "arithmetic",
-   "a": 15,
-   "op": "+",
-   "b": 18,
-   "expected": 33,
-   "formatted": "15 + 18",
+   "expression": "- 6244 + 52",
+   "expected": -6192,
+   "formatted": "- 6244 + 52",
    "category": "maths"
   },
   {
    "id": "maths-0362",
    "kind": "arithmetic",
-   "a": 38,
-   "op": "-",
-   "b": 5,
-   "expected": 33,
-   "formatted": "38 - 5",
+   "expression": "16 - - 3101",
+   "expected": 3117,
+   "formatted": "16 - - 3101",
    "category": "maths"
   },
   {
    "id": "maths-0363",
    "kind": "arithmetic",
-   "a": 47,
-   "op": "*",
-   "b": 21,
-   "expected": 987,
-   "formatted": "47 * 21",
+   "expression": "14 + 93",
+   "expected": 107,
+   "formatted": "14 + 93",
    "category": "maths"
   },
   {
    "id": "maths-0364",
    "kind": "arithmetic",
-   "a": 12,
-   "op": "/",
-   "b": 19,
-   "expected": 0.631579,
-   "formatted": "12 / 19",
+   "expression": "1371 - -2",
+   "expected": 1373,
+   "formatted": "1371 - -2",
    "category": "maths"
   },
   {
    "id": "maths-0365",
    "kind": "arithmetic",
-   "a": 28,
-   "op": "+",
-   "b": 3,
-   "expected": 31,
-   "formatted": "28 + 3",
+   "expression": "29 * 743335",
+   "expected": 21556715,
+   "formatted": "29 * 743335",
    "category": "maths"
   },
   {
    "id": "maths-0366",
    "kind": "arithmetic",
-   "a": 10,
-   "op": "-",
-   "b": 9,
-   "expected": 1,
-   "formatted": "10 - 9",
+   "expression": "5236 / 74",
+   "expected": 70.756757,
+   "formatted": "5236 / 74",
    "category": "maths"
   },
   {
    "id": "maths-0367",
    "kind": "arithmetic",
-   "a": 81,
-   "op": "*",
-   "b": 16,
-   "expected": 1296,
-   "formatted": "81 * 16",
+   "expression": "(51 + -16) * 51",
+   "expected": 1785,
+   "formatted": "(51 + -16) * 51",
    "category": "maths"
   },
   {
    "id": "maths-0368",
    "kind": "arithmetic",
-   "a": 29,
-   "op": "/",
-   "b": 30,
-   "expected": 0.966667,
-   "formatted": "29 / 30",
+   "expression": "7932 + (-11 * 18)",
+   "expected": 7734,
+   "formatted": "7932 + (-11 * 18)",
    "category": "maths"
   },
   {
    "id": "maths-0369",
    "kind": "arithmetic",
-   "a": 62,
-   "op": "+",
-   "b": 18,
-   "expected": 80,
-   "formatted": "62 + 18",
+   "expression": "(693160 - 3509) / 693160",
+   "expected": 0.994938,
+   "formatted": "(693160 - 3509) / 693160",
    "category": "maths"
   },
   {
    "id": "maths-0370",
    "kind": "arithmetic",
-   "a": 34,
-   "op": "-",
-   "b": 27,
-   "expected": 7,
-   "formatted": "34 - 27",
+   "expression": "7 ^ 4",
+   "expected": 2401,
+   "formatted": "7 ^ 4",
    "category": "maths"
   },
   {
    "id": "maths-0371",
    "kind": "arithmetic",
-   "a": 3,
-   "op": "*",
-   "b": 6,
-   "expected": 18,
-   "formatted": "3 * 6",
+   "expression": "86% of -5",
+   "expected": -4.3,
+   "formatted": "86% of -5",
    "category": "maths"
   },
   {
    "id": "maths-0372",
    "kind": "arithmetic",
-   "a": 33,
-   "op": "/",
-   "b": 14,
-   "expected": 2.357143,
-   "formatted": "33 / 14",
+   "expression": "-83%",
+   "expected": -0.83,
+   "formatted": "-83%",
    "category": "maths"
   },
   {
    "id": "maths-0373",
    "kind": "arithmetic",
-   "a": 77,
-   "op": "+",
-   "b": 7,
-   "expected": 84,
-   "formatted": "77 + 7",
+   "expression": "avg(243331, 3, 243331)",
+   "expected": 162221.666667,
+   "formatted": "avg(243331, 3, 243331)",
    "category": "maths"
   },
   {
    "id": "maths-0374",
    "kind": "arithmetic",
-   "a": 84,
-   "op": "-",
-   "b": 15,
-   "expected": 69,
-   "formatted": "84 - 15",
+   "expression": "- -56 + 26",
+   "expected": 82,
+   "formatted": "- -56 + 26",
    "category": "maths"
   },
   {
    "id": "maths-0375",
    "kind": "arithmetic",
-   "a": 91,
-   "op": "*",
-   "b": 11,
-   "expected": 1001,
-   "formatted": "91 * 11",
+   "expression": "-46 - - -46",
+   "expected": -92,
+   "formatted": "-46 - - -46",
    "category": "maths"
   },
   {
    "id": "maths-0376",
    "kind": "arithmetic",
-   "a": 58,
-   "op": "/",
-   "b": 24,
-   "expected": 2.416667,
-   "formatted": "58 / 24",
+   "expression": "-89 + 359411",
+   "expected": 359322,
+   "formatted": "-89 + 359411",
    "category": "maths"
   },
   {
    "id": "maths-0377",
    "kind": "arithmetic",
-   "a": 18,
-   "op": "+",
-   "b": 25,
-   "expected": 43,
-   "formatted": "18 + 25",
+   "expression": "27 - 1994",
+   "expected": -1967,
+   "formatted": "27 - 1994",
    "category": "maths"
   },
   {
    "id": "maths-0378",
    "kind": "arithmetic",
-   "a": 25,
-   "op": "-",
-   "b": 4,
-   "expected": 21,
-   "formatted": "25 - 4",
+   "expression": "10 * 8557",
+   "expected": 85570,
+   "formatted": "10 * 8557",
    "category": "maths"
   },
   {
    "id": "maths-0379",
    "kind": "arithmetic",
-   "a": 56,
-   "op": "*",
-   "b": 2,
-   "expected": 112,
-   "formatted": "56 * 2",
+   "expression": "21 / 21",
+   "expected": 1,
+   "formatted": "21 / 21",
    "category": "maths"
   },
   {
    "id": "maths-0380",
    "kind": "arithmetic",
-   "a": 88,
-   "op": "/",
-   "b": 11,
-   "expected": 8,
-   "formatted": "88 / 11",
+   "expression": "(792318 + -17) * 23",
+   "expected": 18222923,
+   "formatted": "(792318 + -17) * 23",
    "category": "maths"
   },
   {
    "id": "maths-0381",
    "kind": "arithmetic",
-   "a": 79,
-   "op": "+",
-   "b": 2,
-   "expected": 81,
-   "formatted": "79 + 2",
+   "expression": "91 + (91 * -75)",
+   "expected": -6734,
+   "formatted": "91 + (91 * -75)",
    "category": "maths"
   },
   {
-   "id": "screen-0382",
+   "id": "maths-0382",
+   "kind": "arithmetic",
+   "expression": "(-27 - -13) / 27",
+   "expected": -0.518519,
+   "formatted": "(-27 - -13) / 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0383",
+   "kind": "arithmetic",
+   "expression": "7 ^ 5",
+   "expected": 16807,
+   "formatted": "7 ^ 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0384",
+   "kind": "arithmetic",
+   "expression": "16% of 4",
+   "expected": 0.64,
+   "formatted": "16% of 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0385",
+   "kind": "arithmetic",
+   "expression": "3302%",
+   "expected": 33.02,
+   "formatted": "3302%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0386",
+   "kind": "arithmetic",
+   "expression": "avg(3477, 465907, -24)",
+   "expected": 156453.333333,
+   "formatted": "avg(3477, 465907, -24)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0387",
+   "kind": "arithmetic",
+   "expression": "- 533968 + 22",
+   "expected": -533946,
+   "formatted": "- 533968 + 22",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0388",
+   "kind": "arithmetic",
+   "expression": "-25 - - -40",
+   "expected": -65,
+   "formatted": "-25 - - -40",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0389",
+   "kind": "arithmetic",
+   "expression": "-5 + 14",
+   "expected": 9,
+   "formatted": "-5 + 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0390",
+   "kind": "arithmetic",
+   "expression": "-79 - -7",
+   "expected": -72,
+   "formatted": "-79 - -7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0391",
+   "kind": "arithmetic",
+   "expression": "4803 * 248809",
+   "expected": 1195029627,
+   "formatted": "4803 * 248809",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0392",
+   "kind": "arithmetic",
+   "expression": "42 / 3379",
+   "expected": 0.01243,
+   "formatted": "42 / 3379",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0393",
+   "kind": "arithmetic",
+   "expression": "(12 + 13) * 268696",
+   "expected": 6717400,
+   "formatted": "(12 + 13) * 268696",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0394",
+   "kind": "arithmetic",
+   "expression": "10 + (-23 * 9142)",
+   "expected": -210256,
+   "formatted": "10 + (-23 * 9142)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0395",
+   "kind": "arithmetic",
+   "expression": "(19 - 3581) / 3581",
+   "expected": -0.994694,
+   "formatted": "(19 - 3581) / 3581",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0396",
+   "kind": "arithmetic",
+   "expression": "11 ^ 3",
+   "expected": 1331,
+   "formatted": "11 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0397",
+   "kind": "arithmetic",
+   "expression": "-6% of 21",
+   "expected": -1.26,
+   "formatted": "-6% of 21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0398",
+   "kind": "arithmetic",
+   "expression": "3490%",
+   "expected": 34.9,
+   "formatted": "3490%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0399",
+   "kind": "arithmetic",
+   "expression": "avg(71, 9721, 71)",
+   "expected": 3287.666667,
+   "formatted": "avg(71, 9721, 71)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0400",
+   "kind": "arithmetic",
+   "expression": "- -4 + 5",
+   "expected": 9,
+   "formatted": "- -4 + 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0401",
+   "kind": "arithmetic",
+   "expression": "69 - - 69",
+   "expected": 138,
+   "formatted": "69 - - 69",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0402",
+   "kind": "arithmetic",
+   "expression": "191865 + -8",
+   "expected": 191857,
+   "formatted": "191865 + -8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0403",
+   "kind": "arithmetic",
+   "expression": "-27 - 99",
+   "expected": -126,
+   "formatted": "-27 - 99",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0404",
+   "kind": "arithmetic",
+   "expression": "22 * -3",
+   "expected": -66,
+   "formatted": "22 * -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0405",
+   "kind": "arithmetic",
+   "expression": "118244 / 2385",
+   "expected": 49.578197,
+   "formatted": "118244 / 2385",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0406",
+   "kind": "arithmetic",
+   "expression": "(843954 + 2184) * 30",
+   "expected": 25384140,
+   "formatted": "(843954 + 2184) * 30",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0407",
+   "kind": "arithmetic",
+   "expression": "28 + (5709 * -83)",
+   "expected": -473819,
+   "formatted": "28 + (5709 * -83)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0408",
+   "kind": "arithmetic",
+   "expression": "(4964 - -98) / 7",
+   "expected": 723.142857,
+   "formatted": "(4964 - -98) / 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0409",
+   "kind": "arithmetic",
+   "expression": "4 ^ 4",
+   "expected": 256,
+   "formatted": "4 ^ 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0410",
+   "kind": "arithmetic",
+   "expression": "53% of -95",
+   "expected": -50.35,
+   "formatted": "53% of -95",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0411",
+   "kind": "arithmetic",
+   "expression": "29%",
+   "expected": 0.29,
+   "formatted": "29%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0412",
+   "kind": "arithmetic",
+   "expression": "avg(5, -26, -14)",
+   "expected": -11.666667,
+   "formatted": "avg(5, -26, -14)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0413",
+   "kind": "arithmetic",
+   "expression": "- 49 + -27",
+   "expected": -76,
+   "formatted": "- 49 + -27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0414",
+   "kind": "arithmetic",
+   "expression": "15 - - -64",
+   "expected": -49,
+   "formatted": "15 - - -64",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0415",
+   "kind": "arithmetic",
+   "expression": "-16 + 5",
+   "expected": -11,
+   "formatted": "-16 + 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0416",
+   "kind": "arithmetic",
+   "expression": "2 - 91",
+   "expected": -89,
+   "formatted": "2 - 91",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0417",
+   "kind": "arithmetic",
+   "expression": "29 * 29",
+   "expected": 841,
+   "formatted": "29 * 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0418",
+   "kind": "arithmetic",
+   "expression": "13 / -26",
+   "expected": -0.5,
+   "formatted": "13 / -26",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0419",
+   "kind": "arithmetic",
+   "expression": "(-14 + -27) * 23",
+   "expected": -943,
+   "formatted": "(-14 + -27) * 23",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0420",
+   "kind": "arithmetic",
+   "expression": "-20 + (22 * 974714)",
+   "expected": 21443688,
+   "formatted": "-20 + (22 * 974714)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0421",
+   "kind": "arithmetic",
+   "expression": "(7000 - 24) / 7000",
+   "expected": 0.996571,
+   "formatted": "(7000 - 24) / 7000",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0422",
+   "kind": "arithmetic",
+   "expression": "2 ^ 5",
+   "expected": 32,
+   "formatted": "2 ^ 5",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0423",
+   "kind": "arithmetic",
+   "expression": "154281% of -9",
+   "expected": -13885.29,
+   "formatted": "154281% of -9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0424",
+   "kind": "arithmetic",
+   "expression": "7719%",
+   "expected": 77.19,
+   "formatted": "7719%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0425",
+   "kind": "arithmetic",
+   "expression": "avg(6596, 6596, -7)",
+   "expected": 4395,
+   "formatted": "avg(6596, 6596, -7)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0426",
+   "kind": "arithmetic",
+   "expression": "- 6820 + -20",
+   "expected": -6840,
+   "formatted": "- 6820 + -20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0427",
+   "kind": "arithmetic",
+   "expression": "-12 - - 88",
+   "expected": 76,
+   "formatted": "-12 - - 88",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0428",
+   "kind": "arithmetic",
+   "expression": "11 + 11",
+   "expected": 22,
+   "formatted": "11 + 11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0429",
+   "kind": "arithmetic",
+   "expression": "-26 - 8211",
+   "expected": -8237,
+   "formatted": "-26 - 8211",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0430",
+   "kind": "arithmetic",
+   "expression": "556006 * -3",
+   "expected": -1668018,
+   "formatted": "556006 * -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0431",
+   "kind": "arithmetic",
+   "expression": "7221 / -20",
+   "expected": -361.05,
+   "formatted": "7221 / -20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0432",
+   "kind": "arithmetic",
+   "expression": "(6 + -94) * 6",
+   "expected": -528,
+   "formatted": "(6 + -94) * 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0433",
+   "kind": "arithmetic",
+   "expression": "41 + (23 * 242824)",
+   "expected": 5584993,
+   "formatted": "41 + (23 * 242824)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0434",
+   "kind": "arithmetic",
+   "expression": "(274761 - 74) / 9425",
+   "expected": 29.144509,
+   "formatted": "(274761 - 74) / 9425",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0435",
+   "kind": "arithmetic",
+   "expression": "10 ^ 9",
+   "expected": 1000000000,
+   "formatted": "10 ^ 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0436",
+   "kind": "arithmetic",
+   "expression": "-11% of 11",
+   "expected": -1.21,
+   "formatted": "-11% of 11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0437",
+   "kind": "arithmetic",
+   "expression": "881854%",
+   "expected": 8818.54,
+   "formatted": "881854%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0438",
+   "kind": "arithmetic",
+   "expression": "avg(19, -33, 966259)",
+   "expected": 322081.666667,
+   "formatted": "avg(19, -33, 966259)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0439",
+   "kind": "arithmetic",
+   "expression": "- 14 + 1698",
+   "expected": 1684,
+   "formatted": "- 14 + 1698",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0440",
+   "kind": "arithmetic",
+   "expression": "4 - - 62",
+   "expected": 66,
+   "formatted": "4 - - 62",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0441",
+   "kind": "arithmetic",
+   "expression": "-53 + 5500",
+   "expected": 5447,
+   "formatted": "-53 + 5500",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0442",
+   "kind": "arithmetic",
+   "expression": "65 - -14",
+   "expected": 79,
+   "formatted": "65 - -14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0443",
+   "kind": "arithmetic",
+   "expression": "-15 * -72",
+   "expected": 1080,
+   "formatted": "-15 * -72",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0444",
+   "kind": "arithmetic",
+   "expression": "10 / 718310",
+   "expected": 1.4e-05,
+   "formatted": "10 / 718310",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0445",
+   "kind": "arithmetic",
+   "expression": "(39 + 39) * 8",
+   "expected": 624,
+   "formatted": "(39 + 39) * 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0446",
+   "kind": "arithmetic",
+   "expression": "5 + (699081 * -36)",
+   "expected": -25166911,
+   "formatted": "5 + (699081 * -36)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0447",
+   "kind": "arithmetic",
+   "expression": "(-24 - 25) / 48",
+   "expected": -1.020833,
+   "formatted": "(-24 - 25) / 48",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0448",
+   "kind": "arithmetic",
+   "expression": "11 ^ 3",
+   "expected": 1331,
+   "formatted": "11 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0449",
+   "kind": "arithmetic",
+   "expression": "24% of 2326",
+   "expected": 558.24,
+   "formatted": "24% of 2326",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0450",
+   "kind": "arithmetic",
+   "expression": "33%",
+   "expected": 0.33,
+   "formatted": "33%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0451",
+   "kind": "arithmetic",
+   "expression": "avg(-21, 64, -2)",
+   "expected": 13.666667,
+   "formatted": "avg(-21, 64, -2)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0452",
+   "kind": "arithmetic",
+   "expression": "- -18 + 7815",
+   "expected": 7833,
+   "formatted": "- -18 + 7815",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0453",
+   "kind": "arithmetic",
+   "expression": "951212 - - -14",
+   "expected": 951198,
+   "formatted": "951212 - - -14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0454",
+   "kind": "arithmetic",
+   "expression": "23 + 573893",
+   "expected": 573916,
+   "formatted": "23 + 573893",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0455",
+   "kind": "arithmetic",
+   "expression": "-89 - 7",
+   "expected": -96,
+   "formatted": "-89 - 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0456",
+   "kind": "arithmetic",
+   "expression": "-36 * -9",
+   "expected": 324,
+   "formatted": "-36 * -9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0457",
+   "kind": "arithmetic",
+   "expression": "651709 / 10",
+   "expected": 65170.9,
+   "formatted": "651709 / 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0458",
+   "kind": "arithmetic",
+   "expression": "(-33 + 79) * 79",
+   "expected": 3634,
+   "formatted": "(-33 + 79) * 79",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0459",
+   "kind": "arithmetic",
+   "expression": "14 + (14 * 72)",
+   "expected": 1022,
+   "formatted": "14 + (14 * 72)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0460",
+   "kind": "arithmetic",
+   "expression": "(245560 - 24) / 24",
+   "expected": 10230.666667,
+   "formatted": "(245560 - 24) / 24",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0461",
+   "kind": "arithmetic",
+   "expression": "1 ^ 4",
+   "expected": 1,
+   "formatted": "1 ^ 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0462",
+   "kind": "arithmetic",
+   "expression": "-62% of 4216",
+   "expected": -2613.92,
+   "formatted": "-62% of 4216",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0463",
+   "kind": "arithmetic",
+   "expression": "11%",
+   "expected": 0.11,
+   "formatted": "11%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0464",
+   "kind": "arithmetic",
+   "expression": "avg(-19, -48, 2000)",
+   "expected": 644.333333,
+   "formatted": "avg(-19, -48, 2000)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0465",
+   "kind": "arithmetic",
+   "expression": "- 2850 + 554513",
+   "expected": 551663,
+   "formatted": "- 2850 + 554513",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0466",
+   "kind": "arithmetic",
+   "expression": "-25 - - 851037",
+   "expected": 851012,
+   "formatted": "-25 - - 851037",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0467",
+   "kind": "arithmetic",
+   "expression": "-21 + -21",
+   "expected": -42,
+   "formatted": "-21 + -21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0468",
+   "kind": "arithmetic",
+   "expression": "22 - 10",
+   "expected": 12,
+   "formatted": "22 - 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0469",
+   "kind": "arithmetic",
+   "expression": "286007 * 3833",
+   "expected": 1096264831,
+   "formatted": "286007 * 3833",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0470",
+   "kind": "arithmetic",
+   "expression": "15 / -12",
+   "expected": -1.25,
+   "formatted": "15 / -12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0471",
+   "kind": "arithmetic",
+   "expression": "(1 + 1) * 2255",
+   "expected": 4510,
+   "formatted": "(1 + 1) * 2255",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0472",
+   "kind": "arithmetic",
+   "expression": "-16 + (-20 * 94)",
+   "expected": -1896,
+   "formatted": "-16 + (-20 * 94)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0473",
+   "kind": "arithmetic",
+   "expression": "(8001 - 18) / 18",
+   "expected": 443.5,
+   "formatted": "(8001 - 18) / 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0474",
+   "kind": "arithmetic",
+   "expression": "9 ^ 8",
+   "expected": 43046721,
+   "formatted": "9 ^ 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0475",
+   "kind": "arithmetic",
+   "expression": "10% of 10",
+   "expected": 1,
+   "formatted": "10% of 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0476",
+   "kind": "arithmetic",
+   "expression": "-8%",
+   "expected": -0.08,
+   "formatted": "-8%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0477",
+   "kind": "arithmetic",
+   "expression": "avg(64, 64, 64)",
+   "expected": 64,
+   "formatted": "avg(64, 64, 64)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0478",
+   "kind": "arithmetic",
+   "expression": "- 95 + 9663",
+   "expected": 9568,
+   "formatted": "- 95 + 9663",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0479",
+   "kind": "arithmetic",
+   "expression": "29 - - 29",
+   "expected": 58,
+   "formatted": "29 - - 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0480",
+   "kind": "arithmetic",
+   "expression": "829348 + 829348",
+   "expected": 1658696,
+   "formatted": "829348 + 829348",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0481",
+   "kind": "arithmetic",
+   "expression": "369089 - 15",
+   "expected": 369074,
+   "formatted": "369089 - 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0482",
+   "kind": "arithmetic",
+   "expression": "216135 * 2",
+   "expected": 432270,
+   "formatted": "216135 * 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0483",
+   "kind": "arithmetic",
+   "expression": "-27 / 15",
+   "expected": -1.8,
+   "formatted": "-27 / 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0484",
+   "kind": "arithmetic",
+   "expression": "(808894 + 808894) * 808894",
+   "expected": 1308619006472,
+   "formatted": "(808894 + 808894) * 808894",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0485",
+   "kind": "arithmetic",
+   "expression": "157873 + (157873 * 7382)",
+   "expected": 1165576359,
+   "formatted": "157873 + (157873 * 7382)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0486",
+   "kind": "arithmetic",
+   "expression": "(-15 - -15) / -15",
+   "expected": 0,
+   "formatted": "(-15 - -15) / -15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0487",
+   "kind": "arithmetic",
+   "expression": "6 ^ 7",
+   "expected": 279936,
+   "formatted": "6 ^ 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0488",
+   "kind": "arithmetic",
+   "expression": "14% of 823337",
+   "expected": 115267.18,
+   "formatted": "14% of 823337",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0489",
+   "kind": "arithmetic",
+   "expression": "-9%",
+   "expected": -0.09,
+   "formatted": "-9%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0490",
+   "kind": "arithmetic",
+   "expression": "avg(-10, 994189, -10)",
+   "expected": 331389.666667,
+   "formatted": "avg(-10, 994189, -10)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0491",
+   "kind": "arithmetic",
+   "expression": "- 49 + 49",
+   "expected": 0,
+   "formatted": "- 49 + 49",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0492",
+   "kind": "arithmetic",
+   "expression": "336718 - - 2199",
+   "expected": 338917,
+   "formatted": "336718 - - 2199",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0493",
+   "kind": "arithmetic",
+   "expression": "70 + 17",
+   "expected": 87,
+   "formatted": "70 + 17",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0494",
+   "kind": "arithmetic",
+   "expression": "3 - 3272",
+   "expected": -3269,
+   "formatted": "3 - 3272",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0495",
+   "kind": "arithmetic",
+   "expression": "-96 * -20",
+   "expected": 1920,
+   "formatted": "-96 * -20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0496",
+   "kind": "arithmetic",
+   "expression": "30 / -84",
+   "expected": -0.357143,
+   "formatted": "30 / -84",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0497",
+   "kind": "arithmetic",
+   "expression": "(9 + 6192) * -74",
+   "expected": -458874,
+   "formatted": "(9 + 6192) * -74",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0498",
+   "kind": "arithmetic",
+   "expression": "624986 + (-9 * 7332)",
+   "expected": 558998,
+   "formatted": "624986 + (-9 * 7332)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0499",
+   "kind": "arithmetic",
+   "expression": "(1106 - -65) / 633160",
+   "expected": 0.001849,
+   "formatted": "(1106 - -65) / 633160",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0500",
+   "kind": "arithmetic",
+   "expression": "2 ^ 8",
+   "expected": 256,
+   "formatted": "2 ^ 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0501",
+   "kind": "arithmetic",
+   "expression": "78% of 8627",
+   "expected": 6729.06,
+   "formatted": "78% of 8627",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0502",
+   "kind": "arithmetic",
+   "expression": "3%",
+   "expected": 0.03,
+   "formatted": "3%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0503",
+   "kind": "arithmetic",
+   "expression": "avg(-94, 14, -4)",
+   "expected": -28,
+   "formatted": "avg(-94, 14, -4)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0504",
+   "kind": "arithmetic",
+   "expression": "- 17 + 6280",
+   "expected": 6263,
+   "formatted": "- 17 + 6280",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0505",
+   "kind": "arithmetic",
+   "expression": "14 - - -27",
+   "expected": -13,
+   "formatted": "14 - - -27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0506",
+   "kind": "arithmetic",
+   "expression": "380808 + -12",
+   "expected": 380796,
+   "formatted": "380808 + -12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0507",
+   "kind": "arithmetic",
+   "expression": "6 - 6",
+   "expected": 0,
+   "formatted": "6 - 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0508",
+   "kind": "arithmetic",
+   "expression": "12 * 385253",
+   "expected": 4623036,
+   "formatted": "12 * 385253",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0509",
+   "kind": "arithmetic",
+   "expression": "9558 / 9558",
+   "expected": 1,
+   "formatted": "9558 / 9558",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0510",
+   "kind": "arithmetic",
+   "expression": "(-21 + 4655) * 4655",
+   "expected": 21571270,
+   "formatted": "(-21 + 4655) * 4655",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0511",
+   "kind": "arithmetic",
+   "expression": "-9 + (323185 * 6697)",
+   "expected": 2164369936,
+   "formatted": "-9 + (323185 * 6697)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0512",
+   "kind": "arithmetic",
+   "expression": "(4481 - -32) / -32",
+   "expected": -141.03125,
+   "formatted": "(4481 - -32) / -32",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0513",
+   "kind": "arithmetic",
+   "expression": "11 ^ 0",
+   "expected": 1,
+   "formatted": "11 ^ 0",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0514",
+   "kind": "arithmetic",
+   "expression": "6% of -11",
+   "expected": -0.66,
+   "formatted": "6% of -11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0515",
+   "kind": "arithmetic",
+   "expression": "6146%",
+   "expected": 61.46,
+   "formatted": "6146%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0516",
+   "kind": "arithmetic",
+   "expression": "avg(8525, 8525, 78)",
+   "expected": 5709.333333,
+   "formatted": "avg(8525, 8525, 78)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0517",
+   "kind": "arithmetic",
+   "expression": "- 156087 + 24",
+   "expected": -156063,
+   "formatted": "- 156087 + 24",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0518",
+   "kind": "arithmetic",
+   "expression": "27 - - 27",
+   "expected": 54,
+   "formatted": "27 - - 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0519",
+   "kind": "arithmetic",
+   "expression": "-11 + 1739",
+   "expected": 1728,
+   "formatted": "-11 + 1739",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0520",
+   "kind": "arithmetic",
+   "expression": "29 - 29",
+   "expected": 0,
+   "formatted": "29 - 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0521",
+   "kind": "arithmetic",
+   "expression": "53 * 920428",
+   "expected": 48782684,
+   "formatted": "53 * 920428",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0522",
+   "kind": "arithmetic",
+   "expression": "8 / -2",
+   "expected": -4,
+   "formatted": "8 / -2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0523",
+   "kind": "arithmetic",
+   "expression": "(-15 + 264319) * 264319",
+   "expected": 69860568976,
+   "formatted": "(-15 + 264319) * 264319",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0524",
+   "kind": "arithmetic",
+   "expression": "3346 + (3346 * 742177)",
+   "expected": 2483327588,
+   "formatted": "3346 + (3346 * 742177)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0525",
+   "kind": "arithmetic",
+   "expression": "(-3 - -19) / 18",
+   "expected": 0.888889,
+   "formatted": "(-3 - -19) / 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0526",
+   "kind": "arithmetic",
+   "expression": "5 ^ 4",
+   "expected": 625,
+   "formatted": "5 ^ 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0527",
+   "kind": "arithmetic",
+   "expression": "425816% of 8374",
+   "expected": 35657831.84,
+   "formatted": "425816% of 8374",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0528",
+   "kind": "arithmetic",
+   "expression": "60%",
+   "expected": 0.6,
+   "formatted": "60%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0529",
+   "kind": "arithmetic",
+   "expression": "avg(-11, 13, 885995)",
+   "expected": 295332.333333,
+   "formatted": "avg(-11, 13, 885995)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0530",
+   "kind": "arithmetic",
+   "expression": "- 6 + 6",
+   "expected": 0,
+   "formatted": "- 6 + 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0531",
+   "kind": "arithmetic",
+   "expression": "130007 - - 47",
+   "expected": 130054,
+   "formatted": "130007 - - 47",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0532",
+   "kind": "arithmetic",
+   "expression": "52 + 8395",
+   "expected": 8447,
+   "formatted": "52 + 8395",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0533",
+   "kind": "arithmetic",
+   "expression": "6983 - -1",
+   "expected": 6984,
+   "formatted": "6983 - -1",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0534",
+   "kind": "arithmetic",
+   "expression": "-88 * 8066",
+   "expected": -709808,
+   "formatted": "-88 * 8066",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0535",
+   "kind": "arithmetic",
+   "expression": "33 / -72",
+   "expected": -0.458333,
+   "formatted": "33 / -72",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0536",
+   "kind": "arithmetic",
+   "expression": "(23 + -22) * 593931",
+   "expected": 593931,
+   "formatted": "(23 + -22) * 593931",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0537",
+   "kind": "arithmetic",
+   "expression": "274233 + (-21 * 21)",
+   "expected": 273792,
+   "formatted": "274233 + (-21 * 21)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0538",
+   "kind": "arithmetic",
+   "expression": "(78 - -75) / 6",
+   "expected": 25.5,
+   "formatted": "(78 - -75) / 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0539",
+   "kind": "arithmetic",
+   "expression": "9 ^ 7",
+   "expected": 4782969,
+   "formatted": "9 ^ 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0540",
+   "kind": "arithmetic",
+   "expression": "12% of 39",
+   "expected": 4.68,
+   "formatted": "12% of 39",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0541",
+   "kind": "arithmetic",
+   "expression": "1031%",
+   "expected": 10.31,
+   "formatted": "1031%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0542",
+   "kind": "arithmetic",
+   "expression": "avg(987930, 987930, 6241)",
+   "expected": 660700.333333,
+   "formatted": "avg(987930, 987930, 6241)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0543",
+   "kind": "arithmetic",
+   "expression": "- -34 + 5783",
+   "expected": 5817,
+   "formatted": "- -34 + 5783",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0544",
+   "kind": "arithmetic",
+   "expression": "-7 - - 4872",
+   "expected": 4865,
+   "formatted": "-7 - - 4872",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0545",
+   "kind": "arithmetic",
+   "expression": "-26 + 219720",
+   "expected": 219694,
+   "formatted": "-26 + 219720",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0546",
+   "kind": "arithmetic",
+   "expression": "442076 - 71",
+   "expected": 442005,
+   "formatted": "442076 - 71",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0547",
+   "kind": "arithmetic",
+   "expression": "8260 * 20",
+   "expected": 165200,
+   "formatted": "8260 * 20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0548",
+   "kind": "arithmetic",
+   "expression": "-85 / 4093",
+   "expected": -0.020767,
+   "formatted": "-85 / 4093",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0549",
+   "kind": "arithmetic",
+   "expression": "(-16 + 6821) * 19",
+   "expected": 129295,
+   "formatted": "(-16 + 6821) * 19",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0550",
+   "kind": "arithmetic",
+   "expression": "528038 + (25 * -7)",
+   "expected": 527863,
+   "formatted": "528038 + (25 * -7)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0551",
+   "kind": "arithmetic",
+   "expression": "(85 - -83) / 8",
+   "expected": 21,
+   "formatted": "(85 - -83) / 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0552",
+   "kind": "arithmetic",
+   "expression": "3 ^ 9",
+   "expected": 19683,
+   "formatted": "3 ^ 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0553",
+   "kind": "arithmetic",
+   "expression": "9484% of -75",
+   "expected": -7113,
+   "formatted": "9484% of -75",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0554",
+   "kind": "arithmetic",
+   "expression": "7644%",
+   "expected": 76.44,
+   "formatted": "7644%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0555",
+   "kind": "arithmetic",
+   "expression": "avg(77, -17, 143464)",
+   "expected": 47841.333333,
+   "formatted": "avg(77, -17, 143464)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0556",
+   "kind": "arithmetic",
+   "expression": "- -99 + 933327",
+   "expected": 933426,
+   "formatted": "- -99 + 933327",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0557",
+   "kind": "arithmetic",
+   "expression": "64 - - -24",
+   "expected": 40,
+   "formatted": "64 - - -24",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0558",
+   "kind": "arithmetic",
+   "expression": "-10 + 913236",
+   "expected": 913226,
+   "formatted": "-10 + 913236",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0559",
+   "kind": "arithmetic",
+   "expression": "475535 - -15",
+   "expected": 475550,
+   "formatted": "475535 - -15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0560",
+   "kind": "arithmetic",
+   "expression": "779290 * -21",
+   "expected": -16365090,
+   "formatted": "779290 * -21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0561",
+   "kind": "arithmetic",
+   "expression": "-4 / 2186",
+   "expected": -0.00183,
+   "formatted": "-4 / 2186",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0562",
+   "kind": "arithmetic",
+   "expression": "(17 + -72) * 12",
+   "expected": -660,
+   "formatted": "(17 + -72) * 12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0563",
+   "kind": "arithmetic",
+   "expression": "-42 + (2980 * 2980)",
+   "expected": 8880358,
+   "formatted": "-42 + (2980 * 2980)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0564",
+   "kind": "arithmetic",
+   "expression": "(966308 - 51) / 4050",
+   "expected": 238.581975,
+   "formatted": "(966308 - 51) / 4050",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0565",
+   "kind": "arithmetic",
+   "expression": "2 ^ 3",
+   "expected": 8,
+   "formatted": "2 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0566",
+   "kind": "arithmetic",
+   "expression": "36% of 11",
+   "expected": 3.96,
+   "formatted": "36% of 11",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0567",
+   "kind": "arithmetic",
+   "expression": "4%",
+   "expected": 0.04,
+   "formatted": "4%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0568",
+   "kind": "arithmetic",
+   "expression": "avg(-22, -22, 110716)",
+   "expected": 36890.666667,
+   "formatted": "avg(-22, -22, 110716)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0569",
+   "kind": "arithmetic",
+   "expression": "- -26 + 629133",
+   "expected": 629159,
+   "formatted": "- -26 + 629133",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0570",
+   "kind": "arithmetic",
+   "expression": "-9 - - 643451",
+   "expected": 643442,
+   "formatted": "-9 - - 643451",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0571",
+   "kind": "arithmetic",
+   "expression": "-13 + -13",
+   "expected": -26,
+   "formatted": "-13 + -13",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0572",
+   "kind": "arithmetic",
+   "expression": "6682 - -28",
+   "expected": 6710,
+   "formatted": "6682 - -28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0573",
+   "kind": "arithmetic",
+   "expression": "15 * 9607",
+   "expected": 144105,
+   "formatted": "15 * 9607",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0574",
+   "kind": "arithmetic",
+   "expression": "-28 / 1245",
+   "expected": -0.02249,
+   "formatted": "-28 / 1245",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0575",
+   "kind": "arithmetic",
+   "expression": "(525153 + 32) * 27",
+   "expected": 14179995,
+   "formatted": "(525153 + 32) * 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0576",
+   "kind": "arithmetic",
+   "expression": "280405 + (-11 * 26)",
+   "expected": 280119,
+   "formatted": "280405 + (-11 * 26)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0577",
+   "kind": "arithmetic",
+   "expression": "(10 - -54) / 93",
+   "expected": 0.688172,
+   "formatted": "(10 - -54) / 93",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0578",
+   "kind": "arithmetic",
+   "expression": "2 ^ 10",
+   "expected": 1024,
+   "formatted": "2 ^ 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0579",
+   "kind": "arithmetic",
+   "expression": "-37% of 65",
+   "expected": -24.05,
+   "formatted": "-37% of 65",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0580",
+   "kind": "arithmetic",
+   "expression": "11%",
+   "expected": 0.11,
+   "formatted": "11%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0581",
+   "kind": "arithmetic",
+   "expression": "avg(73, -25, -25)",
+   "expected": 7.666667,
+   "formatted": "avg(73, -25, -25)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0582",
+   "kind": "arithmetic",
+   "expression": "- 835583 + 38",
+   "expected": -835545,
+   "formatted": "- 835583 + 38",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0583",
+   "kind": "arithmetic",
+   "expression": "31 - - 938179",
+   "expected": 938210,
+   "formatted": "31 - - 938179",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0584",
+   "kind": "arithmetic",
+   "expression": "29 + 466181",
+   "expected": 466210,
+   "formatted": "29 + 466181",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0585",
+   "kind": "arithmetic",
+   "expression": "-5 - 41",
+   "expected": -46,
+   "formatted": "-5 - 41",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0586",
+   "kind": "arithmetic",
+   "expression": "2 * 8230",
+   "expected": 16460,
+   "formatted": "2 * 8230",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0587",
+   "kind": "arithmetic",
+   "expression": "95 / 9660",
+   "expected": 0.009834,
+   "formatted": "95 / 9660",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0588",
+   "kind": "arithmetic",
+   "expression": "(-10 + 3579) * -10",
+   "expected": -35690,
+   "formatted": "(-10 + 3579) * -10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0589",
+   "kind": "arithmetic",
+   "expression": "292361 + (24 * 7866)",
+   "expected": 481145,
+   "formatted": "292361 + (24 * 7866)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0590",
+   "kind": "arithmetic",
+   "expression": "(4549 - 321667) / -29",
+   "expected": 10935.103448,
+   "formatted": "(4549 - 321667) / -29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0591",
+   "kind": "arithmetic",
+   "expression": "12 ^ 1",
+   "expected": 12,
+   "formatted": "12 ^ 1",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0592",
+   "kind": "arithmetic",
+   "expression": "60% of 5877",
+   "expected": 3526.2,
+   "formatted": "60% of 5877",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0593",
+   "kind": "arithmetic",
+   "expression": "-93%",
+   "expected": -0.93,
+   "formatted": "-93%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0594",
+   "kind": "arithmetic",
+   "expression": "avg(820021, -9, 820021)",
+   "expected": 546677.666667,
+   "formatted": "avg(820021, -9, 820021)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0595",
+   "kind": "arithmetic",
+   "expression": "- 51 + 21",
+   "expected": -30,
+   "formatted": "- 51 + 21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0596",
+   "kind": "arithmetic",
+   "expression": "7 - - 747484",
+   "expected": 747491,
+   "formatted": "7 - - 747484",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0597",
+   "kind": "arithmetic",
+   "expression": "24 + -46",
+   "expected": -22,
+   "formatted": "24 + -46",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0598",
+   "kind": "arithmetic",
+   "expression": "29 - 5286",
+   "expected": -5257,
+   "formatted": "29 - 5286",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0599",
+   "kind": "arithmetic",
+   "expression": "-8 * 3578",
+   "expected": -28624,
+   "formatted": "-8 * 3578",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0600",
+   "kind": "arithmetic",
+   "expression": "-26 / -26",
+   "expected": 1,
+   "formatted": "-26 / -26",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0601",
+   "kind": "arithmetic",
+   "expression": "(-17 + 343289) * 15",
+   "expected": 5149080,
+   "formatted": "(-17 + 343289) * 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0602",
+   "kind": "arithmetic",
+   "expression": "782452 + (782452 * -12)",
+   "expected": -8606972,
+   "formatted": "782452 + (782452 * -12)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0603",
+   "kind": "arithmetic",
+   "expression": "(-50 - -50) / 54",
+   "expected": 0,
+   "formatted": "(-50 - -50) / 54",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0604",
+   "kind": "arithmetic",
+   "expression": "5 ^ 6",
+   "expected": 15625,
+   "formatted": "5 ^ 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0605",
+   "kind": "arithmetic",
+   "expression": "79% of 79",
+   "expected": 62.41,
+   "formatted": "79% of 79",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0606",
+   "kind": "arithmetic",
+   "expression": "75%",
+   "expected": 0.75,
+   "formatted": "75%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0607",
+   "kind": "arithmetic",
+   "expression": "avg(8, -16, -66)",
+   "expected": -24.666667,
+   "formatted": "avg(8, -16, -66)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0608",
+   "kind": "arithmetic",
+   "expression": "- 657779 + 15",
+   "expected": -657764,
+   "formatted": "- 657779 + 15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0609",
+   "kind": "arithmetic",
+   "expression": "5204 - - 84",
+   "expected": 5288,
+   "formatted": "5204 - - 84",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0610",
+   "kind": "arithmetic",
+   "expression": "63 + -12",
+   "expected": 51,
+   "formatted": "63 + -12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0611",
+   "kind": "arithmetic",
+   "expression": "8 - -2",
+   "expected": 10,
+   "formatted": "8 - -2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0612",
+   "kind": "arithmetic",
+   "expression": "-30 * 33",
+   "expected": -990,
+   "formatted": "-30 * 33",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0613",
+   "kind": "arithmetic",
+   "expression": "3113 / -4",
+   "expected": -778.25,
+   "formatted": "3113 / -4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0614",
+   "kind": "arithmetic",
+   "expression": "(-90 + -90) * 6140",
+   "expected": -1105200,
+   "formatted": "(-90 + -90) * 6140",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0615",
+   "kind": "arithmetic",
+   "expression": "-38 + (723846 * -38)",
+   "expected": -27506186,
+   "formatted": "-38 + (723846 * -38)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0616",
+   "kind": "arithmetic",
+   "expression": "(18 - 988935) / 18",
+   "expected": -54939.833333,
+   "formatted": "(18 - 988935) / 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0617",
+   "kind": "arithmetic",
+   "expression": "2 ^ 4",
+   "expected": 16,
+   "formatted": "2 ^ 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0618",
+   "kind": "arithmetic",
+   "expression": "307545% of -56",
+   "expected": -172225.2,
+   "formatted": "307545% of -56",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0619",
+   "kind": "arithmetic",
+   "expression": "13%",
+   "expected": 0.13,
+   "formatted": "13%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0620",
+   "kind": "arithmetic",
+   "expression": "avg(-16, -42, -16)",
+   "expected": -24.666667,
+   "formatted": "avg(-16, -42, -16)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0621",
+   "kind": "arithmetic",
+   "expression": "- 9108 + -13",
+   "expected": -9121,
+   "formatted": "- 9108 + -13",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0622",
+   "kind": "arithmetic",
+   "expression": "25 - - 445099",
+   "expected": 445124,
+   "formatted": "25 - - 445099",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0623",
+   "kind": "arithmetic",
+   "expression": "-9 + 25",
+   "expected": 16,
+   "formatted": "-9 + 25",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0624",
+   "kind": "arithmetic",
+   "expression": "8 - 8",
+   "expected": 0,
+   "formatted": "8 - 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0625",
+   "kind": "arithmetic",
+   "expression": "-2 * 89",
+   "expected": -178,
+   "formatted": "-2 * 89",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0626",
+   "kind": "arithmetic",
+   "expression": "63 / 576121",
+   "expected": 0.000109,
+   "formatted": "63 / 576121",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0627",
+   "kind": "arithmetic",
+   "expression": "(-99 + 3) * -99",
+   "expected": 9504,
+   "formatted": "(-99 + 3) * -99",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0628",
+   "kind": "arithmetic",
+   "expression": "11 + (-29 * -38)",
+   "expected": 1113,
+   "formatted": "11 + (-29 * -38)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0629",
+   "kind": "arithmetic",
+   "expression": "(522013 - -88) / 2",
+   "expected": 261050.5,
+   "formatted": "(522013 - -88) / 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0630",
+   "kind": "arithmetic",
+   "expression": "4 ^ 1",
+   "expected": 4,
+   "formatted": "4 ^ 1",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0631",
+   "kind": "arithmetic",
+   "expression": "8577% of -96",
+   "expected": -8233.92,
+   "formatted": "8577% of -96",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0632",
+   "kind": "arithmetic",
+   "expression": "733890%",
+   "expected": 7338.9,
+   "formatted": "733890%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0633",
+   "kind": "arithmetic",
+   "expression": "avg(-19, 540560, -45)",
+   "expected": 180165.333333,
+   "formatted": "avg(-19, 540560, -45)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0634",
+   "kind": "arithmetic",
+   "expression": "- 15 + 219747",
+   "expected": 219732,
+   "formatted": "- 15 + 219747",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0635",
+   "kind": "arithmetic",
+   "expression": "8 - - 41",
+   "expected": 49,
+   "formatted": "8 - - 41",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0636",
+   "kind": "arithmetic",
+   "expression": "-83 + 46",
+   "expected": -37,
+   "formatted": "-83 + 46",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0637",
+   "kind": "arithmetic",
+   "expression": "-6 - 26",
+   "expected": -32,
+   "formatted": "-6 - 26",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0638",
+   "kind": "arithmetic",
+   "expression": "86 * 510509",
+   "expected": 43903774,
+   "formatted": "86 * 510509",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0639",
+   "kind": "arithmetic",
+   "expression": "4 / 628361",
+   "expected": 6e-06,
+   "formatted": "4 / 628361",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0640",
+   "kind": "arithmetic",
+   "expression": "(15 + 23) * 23",
+   "expected": 874,
+   "formatted": "(15 + 23) * 23",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0641",
+   "kind": "arithmetic",
+   "expression": "2311 + (-7 * 2311)",
+   "expected": -13866,
+   "formatted": "2311 + (-7 * 2311)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0642",
+   "kind": "arithmetic",
+   "expression": "(10 - 756504) / 80",
+   "expected": -9456.175,
+   "formatted": "(10 - 756504) / 80",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0643",
+   "kind": "arithmetic",
+   "expression": "9 ^ 7",
+   "expected": 4782969,
+   "formatted": "9 ^ 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0644",
+   "kind": "arithmetic",
+   "expression": "-61% of -61",
+   "expected": 37.21,
+   "formatted": "-61% of -61",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0645",
+   "kind": "arithmetic",
+   "expression": "-25%",
+   "expected": -0.25,
+   "formatted": "-25%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0646",
+   "kind": "arithmetic",
+   "expression": "avg(1212, -4, -59)",
+   "expected": 383,
+   "formatted": "avg(1212, -4, -59)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0647",
+   "kind": "arithmetic",
+   "expression": "- -96 + 26",
+   "expected": 122,
+   "formatted": "- -96 + 26",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0648",
+   "kind": "arithmetic",
+   "expression": "85 - - -3",
+   "expected": 82,
+   "formatted": "85 - - -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0649",
+   "kind": "arithmetic",
+   "expression": "52 + 52",
+   "expected": 104,
+   "formatted": "52 + 52",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0650",
+   "kind": "arithmetic",
+   "expression": "-28 - 20",
+   "expected": -48,
+   "formatted": "-28 - 20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0651",
+   "kind": "arithmetic",
+   "expression": "18 * 18",
+   "expected": 324,
+   "formatted": "18 * 18",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0652",
+   "kind": "arithmetic",
+   "expression": "4923 / 8",
+   "expected": 615.375,
+   "formatted": "4923 / 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0653",
+   "kind": "arithmetic",
+   "expression": "(355211 + 29) * 355211",
+   "expected": 126185155640,
+   "formatted": "(355211 + 29) * 355211",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0654",
+   "kind": "arithmetic",
+   "expression": "-13 + (-13 * 816395)",
+   "expected": -10613148,
+   "formatted": "-13 + (-13 * 816395)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0655",
+   "kind": "arithmetic",
+   "expression": "(378553 - -53) / 378553",
+   "expected": 1.00014,
+   "formatted": "(378553 - -53) / 378553",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0656",
+   "kind": "arithmetic",
+   "expression": "2 ^ 2",
+   "expected": 4,
+   "formatted": "2 ^ 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0657",
+   "kind": "arithmetic",
+   "expression": "11% of 6669",
+   "expected": 733.59,
+   "formatted": "11% of 6669",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0658",
+   "kind": "arithmetic",
+   "expression": "9809%",
+   "expected": 98.09,
+   "formatted": "9809%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0659",
+   "kind": "arithmetic",
+   "expression": "avg(4, 463505, -20)",
+   "expected": 154496.333333,
+   "formatted": "avg(4, 463505, -20)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0660",
+   "kind": "arithmetic",
+   "expression": "- 29 + 29",
+   "expected": 0,
+   "formatted": "- 29 + 29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0661",
+   "kind": "arithmetic",
+   "expression": "-23 - - 657333",
+   "expected": 657310,
+   "formatted": "-23 - - 657333",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0662",
+   "kind": "arithmetic",
+   "expression": "7 + -19",
+   "expected": -12,
+   "formatted": "7 + -19",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0663",
+   "kind": "arithmetic",
+   "expression": "6628 - 6628",
+   "expected": 0,
+   "formatted": "6628 - 6628",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0664",
+   "kind": "arithmetic",
+   "expression": "-6 * 4",
+   "expected": -24,
+   "formatted": "-6 * 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0665",
+   "kind": "arithmetic",
+   "expression": "-68 / 559980",
+   "expected": -0.000121,
+   "formatted": "-68 / 559980",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0666",
+   "kind": "arithmetic",
+   "expression": "(244710 + -74) * -74",
+   "expected": -18103064,
+   "formatted": "(244710 + -74) * -74",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0667",
+   "kind": "arithmetic",
+   "expression": "13 + (-8 * 13)",
+   "expected": -91,
+   "formatted": "13 + (-8 * 13)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0668",
+   "kind": "arithmetic",
+   "expression": "(848706 - 848706) / -12",
+   "expected": 0,
+   "formatted": "(848706 - 848706) / -12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0669",
+   "kind": "arithmetic",
+   "expression": "8 ^ 3",
+   "expected": 512,
+   "formatted": "8 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0670",
+   "kind": "arithmetic",
+   "expression": "-29% of 26",
+   "expected": -7.54,
+   "formatted": "-29% of 26",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0671",
+   "kind": "arithmetic",
+   "expression": "-16%",
+   "expected": -0.16,
+   "formatted": "-16%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0672",
+   "kind": "arithmetic",
+   "expression": "avg(-53, 317306, -53)",
+   "expected": 105733.333333,
+   "formatted": "avg(-53, 317306, -53)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0673",
+   "kind": "arithmetic",
+   "expression": "- 2145 + -42",
+   "expected": -2187,
+   "formatted": "- 2145 + -42",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0674",
+   "kind": "arithmetic",
+   "expression": "488878 - - 488878",
+   "expected": 977756,
+   "formatted": "488878 - - 488878",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0675",
+   "kind": "arithmetic",
+   "expression": "6926 + 6926",
+   "expected": 13852,
+   "formatted": "6926 + 6926",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0676",
+   "kind": "arithmetic",
+   "expression": "3 - -44",
+   "expected": 47,
+   "formatted": "3 - -44",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0677",
+   "kind": "arithmetic",
+   "expression": "28 * 5992",
+   "expected": 167776,
+   "formatted": "28 * 5992",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0678",
+   "kind": "arithmetic",
+   "expression": "-15 / -15",
+   "expected": 1,
+   "formatted": "-15 / -15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0679",
+   "kind": "arithmetic",
+   "expression": "(777603 + -46) * 777603",
+   "expected": 604630655871,
+   "formatted": "(777603 + -46) * 777603",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0680",
+   "kind": "arithmetic",
+   "expression": "-90 + (22 * 2)",
+   "expected": -46,
+   "formatted": "-90 + (22 * 2)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0681",
+   "kind": "arithmetic",
+   "expression": "(30 - 150058) / -28",
+   "expected": 5358.142857,
+   "formatted": "(30 - 150058) / -28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0682",
+   "kind": "arithmetic",
+   "expression": "12 ^ 0",
+   "expected": 1,
+   "formatted": "12 ^ 0",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0683",
+   "kind": "arithmetic",
+   "expression": "731883% of -72",
+   "expected": -526955.76,
+   "formatted": "731883% of -72",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0684",
+   "kind": "arithmetic",
+   "expression": "496389%",
+   "expected": 4963.89,
+   "formatted": "496389%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0685",
+   "kind": "arithmetic",
+   "expression": "avg(-2, 30, -2)",
+   "expected": 8.666667,
+   "formatted": "avg(-2, 30, -2)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0686",
+   "kind": "arithmetic",
+   "expression": "- 6560 + 313704",
+   "expected": 307144,
+   "formatted": "- 6560 + 313704",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0687",
+   "kind": "arithmetic",
+   "expression": "48 - - 1820",
+   "expected": 1868,
+   "formatted": "48 - - 1820",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0688",
+   "kind": "arithmetic",
+   "expression": "27 + 27",
+   "expected": 54,
+   "formatted": "27 + 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0689",
+   "kind": "arithmetic",
+   "expression": "7023 - -17",
+   "expected": 7040,
+   "formatted": "7023 - -17",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0690",
+   "kind": "arithmetic",
+   "expression": "-80 * 775905",
+   "expected": -62072400,
+   "formatted": "-80 * 775905",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0691",
+   "kind": "arithmetic",
+   "expression": "6516 / -13",
+   "expected": -501.230769,
+   "formatted": "6516 / -13",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0692",
+   "kind": "arithmetic",
+   "expression": "(779087 + -20) * 9817",
+   "expected": 7648100739,
+   "formatted": "(779087 + -20) * 9817",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0693",
+   "kind": "arithmetic",
+   "expression": "-46 + (88 * -23)",
+   "expected": -2070,
+   "formatted": "-46 + (88 * -23)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0694",
+   "kind": "arithmetic",
+   "expression": "(50 - -4) / 50",
+   "expected": 1.08,
+   "formatted": "(50 - -4) / 50",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0695",
+   "kind": "arithmetic",
+   "expression": "6 ^ 7",
+   "expected": 279936,
+   "formatted": "6 ^ 7",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0696",
+   "kind": "arithmetic",
+   "expression": "7162% of 7162",
+   "expected": 512942.44,
+   "formatted": "7162% of 7162",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0697",
+   "kind": "arithmetic",
+   "expression": "300886%",
+   "expected": 3008.86,
+   "formatted": "300886%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0698",
+   "kind": "arithmetic",
+   "expression": "avg(636172, 24, -15)",
+   "expected": 212060.333333,
+   "formatted": "avg(636172, 24, -15)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0699",
+   "kind": "arithmetic",
+   "expression": "- -57 + 885809",
+   "expected": 885866,
+   "formatted": "- -57 + 885809",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0700",
+   "kind": "arithmetic",
+   "expression": "7 - - 5540",
+   "expected": 5547,
+   "formatted": "7 - - 5540",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0701",
+   "kind": "arithmetic",
+   "expression": "33 + 894919",
+   "expected": 894952,
+   "formatted": "33 + 894919",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0702",
+   "kind": "arithmetic",
+   "expression": "16 - 16",
+   "expected": 0,
+   "formatted": "16 - 16",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0703",
+   "kind": "arithmetic",
+   "expression": "788143 * 14",
+   "expected": 11034002,
+   "formatted": "788143 * 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0704",
+   "kind": "arithmetic",
+   "expression": "-64 / 949510",
+   "expected": -6.7e-05,
+   "formatted": "-64 / 949510",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0705",
+   "kind": "arithmetic",
+   "expression": "(-23 + 16) * 20",
+   "expected": -140,
+   "formatted": "(-23 + 16) * 20",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0706",
+   "kind": "arithmetic",
+   "expression": "19 + (19 * 4825)",
+   "expected": 91694,
+   "formatted": "19 + (19 * 4825)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0707",
+   "kind": "arithmetic",
+   "expression": "(-12 - 6) / -17",
+   "expected": 1.058824,
+   "formatted": "(-12 - 6) / -17",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0708",
+   "kind": "arithmetic",
+   "expression": "4 ^ 9",
+   "expected": 262144,
+   "formatted": "4 ^ 9",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0709",
+   "kind": "arithmetic",
+   "expression": "8896% of 8896",
+   "expected": 791388.16,
+   "formatted": "8896% of 8896",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0710",
+   "kind": "arithmetic",
+   "expression": "8506%",
+   "expected": 85.06,
+   "formatted": "8506%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0711",
+   "kind": "arithmetic",
+   "expression": "avg(-23, 3271, -23)",
+   "expected": 1075,
+   "formatted": "avg(-23, 3271, -23)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0712",
+   "kind": "arithmetic",
+   "expression": "- 9393 + 9393",
+   "expected": 0,
+   "formatted": "- 9393 + 9393",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0713",
+   "kind": "arithmetic",
+   "expression": "-92 - - -28",
+   "expected": -120,
+   "formatted": "-92 - - -28",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0714",
+   "kind": "arithmetic",
+   "expression": "-44 + -44",
+   "expected": -88,
+   "formatted": "-44 + -44",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0715",
+   "kind": "arithmetic",
+   "expression": "-19 - 102247",
+   "expected": -102266,
+   "formatted": "-19 - 102247",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0716",
+   "kind": "arithmetic",
+   "expression": "-65 * -65",
+   "expected": 4225,
+   "formatted": "-65 * -65",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0717",
+   "kind": "arithmetic",
+   "expression": "466101 / 23",
+   "expected": 20265.26087,
+   "formatted": "466101 / 23",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0718",
+   "kind": "arithmetic",
+   "expression": "(-60 + -3) * 3418",
+   "expected": -215334,
+   "formatted": "(-60 + -3) * 3418",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0719",
+   "kind": "arithmetic",
+   "expression": "-26 + (-25 * 6455)",
+   "expected": -161401,
+   "formatted": "-26 + (-25 * 6455)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0720",
+   "kind": "arithmetic",
+   "expression": "(-17 - -17) / -17",
+   "expected": 0,
+   "formatted": "(-17 - -17) / -17",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0721",
+   "kind": "arithmetic",
+   "expression": "7 ^ 3",
+   "expected": 343,
+   "formatted": "7 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0722",
+   "kind": "arithmetic",
+   "expression": "13% of 710878",
+   "expected": 92414.14,
+   "formatted": "13% of 710878",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0723",
+   "kind": "arithmetic",
+   "expression": "287497%",
+   "expected": 2874.97,
+   "formatted": "287497%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0724",
+   "kind": "arithmetic",
+   "expression": "avg(-77, -77, -77)",
+   "expected": -77,
+   "formatted": "avg(-77, -77, -77)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0725",
+   "kind": "arithmetic",
+   "expression": "- -47 + 17",
+   "expected": 64,
+   "formatted": "- -47 + 17",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0726",
+   "kind": "arithmetic",
+   "expression": "17 - - 818257",
+   "expected": 818274,
+   "formatted": "17 - - 818257",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0727",
+   "kind": "arithmetic",
+   "expression": "603210 + 603210",
+   "expected": 1206420,
+   "formatted": "603210 + 603210",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0728",
+   "kind": "arithmetic",
+   "expression": "-23 - 14",
+   "expected": -37,
+   "formatted": "-23 - 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0729",
+   "kind": "arithmetic",
+   "expression": "679531 * -3",
+   "expected": -2038593,
+   "formatted": "679531 * -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0730",
+   "kind": "arithmetic",
+   "expression": "-11 / -19",
+   "expected": 0.578947,
+   "formatted": "-11 / -19",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0731",
+   "kind": "arithmetic",
+   "expression": "(396801 + -80) * 396801",
+   "expected": 157419289521,
+   "formatted": "(396801 + -80) * 396801",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0732",
+   "kind": "arithmetic",
+   "expression": "18 + (920009 * 18)",
+   "expected": 16560180,
+   "formatted": "18 + (920009 * 18)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0733",
+   "kind": "arithmetic",
+   "expression": "(-36 - 81) / 952808",
+   "expected": -0.000123,
+   "formatted": "(-36 - 81) / 952808",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0734",
+   "kind": "arithmetic",
+   "expression": "6 ^ 6",
+   "expected": 46656,
+   "formatted": "6 ^ 6",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0735",
+   "kind": "arithmetic",
+   "expression": "36% of 5872",
+   "expected": 2113.92,
+   "formatted": "36% of 5872",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0736",
+   "kind": "arithmetic",
+   "expression": "9193%",
+   "expected": 91.93,
+   "formatted": "9193%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0737",
+   "kind": "arithmetic",
+   "expression": "avg(5202, 957284, 957284)",
+   "expected": 639923.333333,
+   "formatted": "avg(5202, 957284, 957284)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0738",
+   "kind": "arithmetic",
+   "expression": "- -11 + 14",
+   "expected": 25,
+   "formatted": "- -11 + 14",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0739",
+   "kind": "arithmetic",
+   "expression": "713473 - - 8300",
+   "expected": 721773,
+   "formatted": "713473 - - 8300",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0740",
+   "kind": "arithmetic",
+   "expression": "4 + 4",
+   "expected": 8,
+   "formatted": "4 + 4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0741",
+   "kind": "arithmetic",
+   "expression": "14 - -99",
+   "expected": 113,
+   "formatted": "14 - -99",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0742",
+   "kind": "arithmetic",
+   "expression": "7722 * 21",
+   "expected": 162162,
+   "formatted": "7722 * 21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0743",
+   "kind": "arithmetic",
+   "expression": "607036 / 2149",
+   "expected": 282.473709,
+   "formatted": "607036 / 2149",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0744",
+   "kind": "arithmetic",
+   "expression": "(13 + -95) * -95",
+   "expected": 7790,
+   "formatted": "(13 + -95) * -95",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0745",
+   "kind": "arithmetic",
+   "expression": "-18 + (23 * 627392)",
+   "expected": 14429998,
+   "formatted": "-18 + (23 * 627392)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0746",
+   "kind": "arithmetic",
+   "expression": "(-83 - 8) / -83",
+   "expected": 1.096386,
+   "formatted": "(-83 - 8) / -83",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0747",
+   "kind": "arithmetic",
+   "expression": "6 ^ 2",
+   "expected": 36,
+   "formatted": "6 ^ 2",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0748",
+   "kind": "arithmetic",
+   "expression": "-29% of -29",
+   "expected": 8.41,
+   "formatted": "-29% of -29",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0749",
+   "kind": "arithmetic",
+   "expression": "-26%",
+   "expected": -0.26,
+   "formatted": "-26%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0750",
+   "kind": "arithmetic",
+   "expression": "avg(-90, 5603, 18)",
+   "expected": 1843.666667,
+   "formatted": "avg(-90, 5603, 18)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0751",
+   "kind": "arithmetic",
+   "expression": "- 92 + 286897",
+   "expected": 286805,
+   "formatted": "- 92 + 286897",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0752",
+   "kind": "arithmetic",
+   "expression": "55 - - -63",
+   "expected": -8,
+   "formatted": "55 - - -63",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0753",
+   "kind": "arithmetic",
+   "expression": "21 + 334062",
+   "expected": 334083,
+   "formatted": "21 + 334062",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0754",
+   "kind": "arithmetic",
+   "expression": "-29 - 500001",
+   "expected": -500030,
+   "formatted": "-29 - 500001",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0755",
+   "kind": "arithmetic",
+   "expression": "471071 * 6674",
+   "expected": 3143927854,
+   "formatted": "471071 * 6674",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0756",
+   "kind": "arithmetic",
+   "expression": "240428 / 8058",
+   "expected": 29.83718,
+   "formatted": "240428 / 8058",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0757",
+   "kind": "arithmetic",
+   "expression": "(-26 + 255912) * 21",
+   "expected": 5373606,
+   "formatted": "(-26 + 255912) * 21",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0758",
+   "kind": "arithmetic",
+   "expression": "-40 + (-40 * -6)",
+   "expected": 200,
+   "formatted": "-40 + (-40 * -6)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0759",
+   "kind": "arithmetic",
+   "expression": "(11 - 4366) / -27",
+   "expected": 161.296296,
+   "formatted": "(11 - 4366) / -27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0760",
+   "kind": "arithmetic",
+   "expression": "11 ^ 0",
+   "expected": 1,
+   "formatted": "11 ^ 0",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0761",
+   "kind": "arithmetic",
+   "expression": "38% of -54",
+   "expected": -20.52,
+   "formatted": "38% of -54",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0762",
+   "kind": "arithmetic",
+   "expression": "28%",
+   "expected": 0.28,
+   "formatted": "28%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0763",
+   "kind": "arithmetic",
+   "expression": "avg(91, 91, 30)",
+   "expected": 70.666667,
+   "formatted": "avg(91, 91, 30)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0764",
+   "kind": "arithmetic",
+   "expression": "- 63 + 27",
+   "expected": -36,
+   "formatted": "- 63 + 27",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0765",
+   "kind": "arithmetic",
+   "expression": "3768 - - 62",
+   "expected": 3830,
+   "formatted": "3768 - - 62",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0766",
+   "kind": "arithmetic",
+   "expression": "-28 + 7726",
+   "expected": 7698,
+   "formatted": "-28 + 7726",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0767",
+   "kind": "arithmetic",
+   "expression": "64 - 1744",
+   "expected": -1680,
+   "formatted": "64 - 1744",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0768",
+   "kind": "arithmetic",
+   "expression": "5994 * 5994",
+   "expected": 35928036,
+   "formatted": "5994 * 5994",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0769",
+   "kind": "arithmetic",
+   "expression": "964924 / 964924",
+   "expected": 1,
+   "formatted": "964924 / 964924",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0770",
+   "kind": "arithmetic",
+   "expression": "(13 + 74) * -4",
+   "expected": -348,
+   "formatted": "(13 + 74) * -4",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0771",
+   "kind": "arithmetic",
+   "expression": "-22 + (16 * -7)",
+   "expected": -134,
+   "formatted": "-22 + (16 * -7)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0772",
+   "kind": "arithmetic",
+   "expression": "(6184 - -24) / -3",
+   "expected": -2069.333333,
+   "formatted": "(6184 - -24) / -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0773",
+   "kind": "arithmetic",
+   "expression": "5 ^ 3",
+   "expected": 125,
+   "formatted": "5 ^ 3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0774",
+   "kind": "arithmetic",
+   "expression": "36% of 4940",
+   "expected": 1778.4,
+   "formatted": "36% of 4940",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0775",
+   "kind": "arithmetic",
+   "expression": "-28%",
+   "expected": -0.28,
+   "formatted": "-28%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0776",
+   "kind": "arithmetic",
+   "expression": "avg(598116, 68, -81)",
+   "expected": 199367.666667,
+   "formatted": "avg(598116, 68, -81)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0777",
+   "kind": "arithmetic",
+   "expression": "- 8 + 240607",
+   "expected": 240599,
+   "formatted": "- 8 + 240607",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0778",
+   "kind": "arithmetic",
+   "expression": "517272 - - 517272",
+   "expected": 1034544,
+   "formatted": "517272 - - 517272",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0779",
+   "kind": "arithmetic",
+   "expression": "21 + 5610",
+   "expected": 5631,
+   "formatted": "21 + 5610",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0780",
+   "kind": "arithmetic",
+   "expression": "-60 - 12",
+   "expected": -72,
+   "formatted": "-60 - 12",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0781",
+   "kind": "arithmetic",
+   "expression": "-13 * 732662",
+   "expected": -9524606,
+   "formatted": "-13 * 732662",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0782",
+   "kind": "arithmetic",
+   "expression": "554156 / 76",
+   "expected": 7291.526316,
+   "formatted": "554156 / 76",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0783",
+   "kind": "arithmetic",
+   "expression": "(-15 + -15) * -15",
+   "expected": 450,
+   "formatted": "(-15 + -15) * -15",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0784",
+   "kind": "arithmetic",
+   "expression": "23 + (214261 * -22)",
+   "expected": -4713719,
+   "formatted": "23 + (214261 * -22)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0785",
+   "kind": "arithmetic",
+   "expression": "(5 - -7) / 5291",
+   "expected": 0.002268,
+   "formatted": "(5 - -7) / 5291",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0786",
+   "kind": "arithmetic",
+   "expression": "4 ^ 10",
+   "expected": 1048576,
+   "formatted": "4 ^ 10",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0787",
+   "kind": "arithmetic",
+   "expression": "-5% of 731027",
+   "expected": -36551.35,
+   "formatted": "-5% of 731027",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0788",
+   "kind": "arithmetic",
+   "expression": "8346%",
+   "expected": 83.46,
+   "formatted": "8346%",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0789",
+   "kind": "arithmetic",
+   "expression": "avg(1883, -5, 880355)",
+   "expected": 294077.666667,
+   "formatted": "avg(1883, -5, 880355)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0790",
+   "kind": "arithmetic",
+   "expression": "- 640946 + -34",
+   "expected": -640980,
+   "formatted": "- 640946 + -34",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0791",
+   "kind": "arithmetic",
+   "expression": "-22 - - 6887",
+   "expected": 6865,
+   "formatted": "-22 - - 6887",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0792",
+   "kind": "arithmetic",
+   "expression": "-54 + -3",
+   "expected": -57,
+   "formatted": "-54 + -3",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0793",
+   "kind": "arithmetic",
+   "expression": "-28 - 479580",
+   "expected": -479608,
+   "formatted": "-28 - 479580",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0794",
+   "kind": "arithmetic",
+   "expression": "-13 * 37",
+   "expected": -481,
+   "formatted": "-13 * 37",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0795",
+   "kind": "arithmetic",
+   "expression": "50 / 50",
+   "expected": 1,
+   "formatted": "50 / 50",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0796",
+   "kind": "arithmetic",
+   "expression": "(-3 + -25) * 45",
+   "expected": -1260,
+   "formatted": "(-3 + -25) * 45",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0797",
+   "kind": "arithmetic",
+   "expression": "-4 + (4 * 12)",
+   "expected": 44,
+   "formatted": "-4 + (4 * 12)",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0798",
+   "kind": "arithmetic",
+   "expression": "(21 - 21) / 65",
+   "expected": 0,
+   "formatted": "(21 - 21) / 65",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0799",
+   "kind": "arithmetic",
+   "expression": "2 ^ 8",
+   "expected": 256,
+   "formatted": "2 ^ 8",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0800",
+   "kind": "arithmetic",
+   "expression": "34% of 3888",
+   "expected": 1321.92,
+   "formatted": "34% of 3888",
+   "category": "maths"
+  },
+  {
+   "id": "maths-0801",
+   "kind": "arithmetic",
+   "expression": "35%",
+   "expected": 0.35,
+   "formatted": "35%",
+   "category": "maths"
+  },
+  {
+   "id": "screen-0802",
    "kind": "visual_reason",
    "question": "what does this chart show?",
    "text": "Sales grew in Q1 and Q2",
@@ -3474,7 +6744,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0383",
+   "id": "screen-0803",
    "kind": "visual_reason",
    "question": "what colour is the button?",
    "text": "Save Cancel",
@@ -3482,7 +6752,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0384",
+   "id": "screen-0804",
    "kind": "visual_reason",
    "question": "explain the java code",
    "text": "public class Main { public static void main(String[] a) {} } public class Main { public static void main(String[] a) {} } ",
@@ -3490,7 +6760,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0385",
+   "id": "screen-0805",
    "kind": "visual_reason",
    "question": "what is the error?",
    "text": "Error: listen EADDRINUSE 127.0.0.1:8765 at Server.setupListenHandle",
@@ -3498,7 +6768,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0386",
+   "id": "screen-0806",
    "kind": "visual_reason",
    "question": "read the page",
    "text": "Chapter 1 Introduction to Networks Chapter 1 Introduction to Networks Chapter 1 Introduction to Networks ",
@@ -3506,7 +6776,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0387",
+   "id": "screen-0807",
    "kind": "visual_reason",
    "question": "describe this",
    "text": "hi",
@@ -3514,7 +6784,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0388",
+   "id": "screen-0808",
    "kind": "visual_reason",
    "question": "what is on my screen?",
    "text": "README.md - project documentation with install steps and usage notes",
@@ -3522,7 +6792,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0389",
+   "id": "screen-0809",
    "kind": "visual_reason",
    "question": "verify visually",
    "text": "plain readable text for a question",
@@ -3530,7 +6800,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0390",
+   "id": "screen-0810",
    "kind": "visual_reason",
    "question": "what does the diagram show?",
    "text": "Figure 2: block diagram above the table",
@@ -3538,7 +6808,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0391",
+   "id": "screen-0811",
    "kind": "visual_reason",
    "question": "summarise the terminal output",
    "text": "dev@host:~$ npm test\nAll 12 tests passed",
@@ -3546,7 +6816,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0392",
+   "id": "screen-0812",
    "kind": "readable",
    "text": "This is an example of readable text on screen",
    "confidence": 95,
@@ -3554,7 +6824,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0393",
+   "id": "screen-0813",
    "kind": "readable",
    "text": "This is an example of readable text on screen",
    "confidence": 60,
@@ -3562,7 +6832,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0394",
+   "id": "screen-0814",
    "kind": "readable",
    "text": "Error 403 Forbidden password",
    "confidence": 95,
@@ -3570,7 +6840,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0395",
+   "id": "screen-0815",
    "kind": "readable",
    "text": "Error 403",
    "confidence": 95,
@@ -3578,7 +6848,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0396",
+   "id": "screen-0816",
    "kind": "readable",
    "text": "12 + 8 = 20",
    "confidence": 95,
@@ -3586,7 +6856,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0397",
+   "id": "screen-0817",
    "kind": "readable",
    "text": "20 km/h",
    "confidence": 95,
@@ -3594,7 +6864,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0398",
+   "id": "screen-0818",
    "kind": "readable",
    "text": "Mean = 10 Median = 9 Variance = 4",
    "confidence": 92,
@@ -3602,7 +6872,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0399",
+   "id": "screen-0819",
    "kind": "readable",
    "text": "a b c d e f",
    "confidence": 85,
@@ -3610,7 +6880,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0400",
+   "id": "screen-0820",
    "kind": "readable",
    "text": "one two three four five six",
    "confidence": 80,
@@ -3618,7 +6888,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0401",
+   "id": "screen-0821",
    "kind": "readable",
    "text": "one two three four five six",
    "confidence": 70,
@@ -3626,7 +6896,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0402",
+   "id": "screen-0822",
    "kind": "readable",
    "text": "data structures and algorithms notes",
    "confidence": 96,
@@ -3634,7 +6904,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0403",
+   "id": "screen-0823",
    "kind": "readable",
    "text": "EADDRINUSE 127.0.0.1:8765",
    "confidence": 92,
@@ -3642,7 +6912,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0404",
+   "id": "screen-0824",
    "kind": "readable",
    "text": "TCP UDP DNS HTTP HTTPS",
    "confidence": 91,
@@ -3650,7 +6920,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0405",
+   "id": "screen-0825",
    "kind": "readable",
    "text": "x = 5",
    "confidence": 89,
@@ -3658,7 +6928,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0406",
+   "id": "screen-0826",
    "kind": "readable",
    "text": "Sample: 4, 8, 10, 18 Mean=10",
    "confidence": 93,
@@ -3666,7 +6936,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0407",
+   "id": "screen-0827",
    "kind": "visual_reason",
    "question": "what is shown in this image?",
    "text": "text page",
@@ -3674,7 +6944,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0408",
+   "id": "screen-0828",
    "kind": "visual_reason",
    "question": "describe the picture",
    "text": "random text",
@@ -3682,7 +6952,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0409",
+   "id": "screen-0829",
    "kind": "visual_reason",
    "question": "which colour is the status dot?",
    "text": "Status: running",
@@ -3690,7 +6960,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0410",
+   "id": "screen-0830",
    "kind": "visual_reason",
    "question": "explain this sorting algorithm",
    "text": "Bubble sort compares adjacent elements repeatedly and swaps them until sorted.",
@@ -3698,7 +6968,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0411",
+   "id": "screen-0831",
    "kind": "visual_reason",
    "question": "what does the figure below mean?",
    "text": "Figure 3 shows a bar chart",
@@ -3706,7 +6976,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0412",
+   "id": "screen-0832",
    "kind": "visual_reason",
    "question": "summarise the lecture slide",
    "text": "Operating systems manage hardware and isolate processes with virtual memory and scheduling.",
@@ -3714,7 +6984,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0413",
+   "id": "screen-0833",
    "kind": "visual_reason",
    "question": "how many rows are visible?",
    "text": "Metric Jan Feb Revenue 120 180 Expenses 80 100 Profit 40 80",
@@ -3722,7 +6992,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0414",
+   "id": "screen-0834",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 88,
@@ -3730,7 +7000,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0415",
+   "id": "screen-0835",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 89,
@@ -3738,7 +7008,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0416",
+   "id": "screen-0836",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 90,
@@ -3746,7 +7016,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0417",
+   "id": "screen-0837",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 91,
@@ -3754,7 +7024,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0418",
+   "id": "screen-0838",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 92,
@@ -3762,7 +7032,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0419",
+   "id": "screen-0839",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 93,
@@ -3770,7 +7040,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0420",
+   "id": "screen-0840",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 94,
@@ -3778,7 +7048,7 @@
    "category": "screen"
   },
   {
-   "id": "screen-0421",
+   "id": "screen-0841",
    "kind": "readable",
    "text": "alpha beta gamma delta epsilon zeta",
    "confidence": 95,
@@ -3786,175 +7056,175 @@
    "category": "screen"
   },
   {
-   "id": "tools-0422",
+   "id": "tools-0842",
    "kind": "action_like",
    "input": "take a screenshot of the current window",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0423",
+   "id": "tools-0843",
    "kind": "action_like",
    "input": "click the save button",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0424",
+   "id": "tools-0844",
    "kind": "action_like",
    "input": "open the file manager",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0425",
+   "id": "tools-0845",
    "kind": "action_like",
    "input": "run command in terminal",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0426",
+   "id": "tools-0846",
    "kind": "action_like",
    "input": "delete file old.txt",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0427",
+   "id": "tools-0847",
    "kind": "action_like",
    "input": "write a script to back up the folder",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0428",
+   "id": "tools-0848",
    "kind": "action_like",
    "input": "execute the build in the repo",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0429",
+   "id": "tools-0849",
    "kind": "action_like",
    "input": "create a new file in the project",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0430",
+   "id": "tools-0850",
    "kind": "action_like",
    "input": "edit the config file",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0431",
+   "id": "tools-0851",
    "kind": "action_like",
    "input": "rename the project folder",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0432",
+   "id": "tools-0852",
    "kind": "action_like",
    "input": "install dependencies for the app",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0433",
+   "id": "tools-0853",
    "kind": "action_like",
    "input": "move the report into docs",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0434",
+   "id": "tools-0854",
    "kind": "action_like",
    "input": "commit the changes in the repo",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0435",
+   "id": "tools-0855",
    "kind": "action_like",
    "input": "push the branch to the server",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0436",
+   "id": "tools-0856",
    "kind": "action_like",
    "input": "fix the error in the code",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0437",
+   "id": "tools-0857",
    "kind": "action_like",
    "input": "refactor the module in the project",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0438",
+   "id": "tools-0858",
    "kind": "action_like",
    "input": "launch the browser",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0439",
+   "id": "tools-0859",
    "kind": "action_like",
    "input": "type the address in the window",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0440",
+   "id": "tools-0860",
    "kind": "action_like",
    "input": "copy the file to backup",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0441",
+   "id": "tools-0861",
    "kind": "action_like",
    "input": "open the terminal window",
    "expected": true,
    "category": "tools"
   },
   {
-   "id": "tools-0442",
+   "id": "tools-0862",
    "kind": "action_like",
    "input": "what is the capital of France?",
    "expected": false,
    "category": "tools"
   },
   {
-   "id": "tools-0443",
+   "id": "tools-0863",
    "kind": "action_like",
    "input": "explain binary search",
    "expected": false,
    "category": "tools"
   },
   {
-   "id": "tools-0444",
+   "id": "tools-0864",
    "kind": "action_like",
    "input": "define a database index",
    "expected": false,
    "category": "tools"
   },
   {
-   "id": "tools-0445",
+   "id": "tools-0865",
    "kind": "action_like",
    "input": "what is the time complexity of merge sort?",
    "expected": false,
    "category": "tools"
   },
   {
-   "id": "tools-0446",
+   "id": "tools-0866",
    "kind": "action_like",
    "input": "summarise the OSI layers",
    "expected": false,
