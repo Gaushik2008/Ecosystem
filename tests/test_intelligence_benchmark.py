@@ -152,3 +152,108 @@ def test_record_metrics_uses_independent_expected_not_non_empty():
     run._record_metrics(row2, verdict2)
     assert row2["correct"] is True
     assert row2["answer_correctness"] is True
+
+
+def test_checkpoint_load_skips_incomplete_json_lines(tmp_path):
+    """An interrupted run must recover safely: incomplete/corrupt JSON lines
+    are skipped instead of crashing the resume."""
+    run = load("run_assistant")
+    ck = tmp_path / "ck.jsonl"
+    ck.write_text(
+        '{"id": "S001", "correct": true}\n'
+        '{"id": "S002", "correct": false}\n'
+        '{"id": "S003", "correct": true\n'  # truncated/incomplete line
+        '\n'
+        'not json at all\n'
+        '{"id": "S004", "correct": true}\n'
+    )
+    rows = run._load_checkpoint_rows(ck)
+    ids = [r["id"] for r in rows]
+    assert ids == ["S001", "S002", "S004"], ids
+
+
+def test_checkpoint_rejects_changed_model(tmp_path, monkeypatch):
+    """A checkpoint produced by a different model must be rejected on resume."""
+    run = load("run_assistant")
+    rows = [run._base_row(
+        {"id": "S001", "subject": "java", "difficulty": "easy", "type": "concept",
+         "answer": "A", "options": {"A": "x", "B": "y", "C": "z", "D": "w"}},
+        type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})(),
+        "fast",
+    )]
+    args = type("A", (), {
+        "provider": "ollama", "model": "different-model:7b", "timeout": 120,
+    })()
+    # monkeypatch sys.exit to capture the rejection instead of exiting
+    exited = []
+    monkeypatch.setattr("sys.exit", lambda msg: exited.append(str(msg)) or None)
+    run._validate_checkpoint_compatible(rows, args, "fast", run._dataset_fingerprint(run.SCREENING))
+    assert exited, "incompatible model checkpoint was not rejected"
+    assert "different-model" in exited[0] or "mismatch" in exited[0]
+
+
+def test_checkpoint_rejects_changed_mode(tmp_path, monkeypatch):
+    run = load("run_assistant")
+    rows = [run._base_row(
+        {"id": "S001", "subject": "java", "difficulty": "easy", "type": "concept",
+         "answer": "A", "options": {"A": "x", "B": "y", "C": "z", "D": "w"}},
+        type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})(),
+        "fast",
+    )]
+    args = type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})()
+    exited = []
+    monkeypatch.setattr("sys.exit", lambda msg: exited.append(str(msg)) or None)
+    run._validate_checkpoint_compatible(rows, args, "deep", run._dataset_fingerprint(run.SCREENING))
+    assert exited, "incompatible mode checkpoint was not rejected"
+
+
+def test_checkpoint_rejects_missing_required_field(monkeypatch):
+    run = load("run_assistant")
+    row = run._base_row(
+        {"id": "S001", "subject": "java", "difficulty": "easy", "type": "concept",
+         "answer": "A", "options": {"A": "x", "B": "y", "C": "z", "D": "w"}},
+        type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})(),
+        "fast",
+    )
+    del row["dataset_fingerprint"]  # required metadata missing
+    args = type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})()
+    exited = []
+    monkeypatch.setattr("sys.exit", lambda msg: exited.append(str(msg)) or None)
+    run._validate_checkpoint_compatible([row], args, "fast", run._dataset_fingerprint(run.SCREENING))
+    assert exited, "checkpoint missing required field was not rejected"
+    assert "dataset_fingerprint" in exited[0]
+
+
+def test_resume_skips_completed_and_combines_without_duplicates(tmp_path):
+    """Resuming combines previous and newly executed results; completed ids are
+    skipped so there is no duplicate counting."""
+    run = load("run_assistant")
+    ck = tmp_path / "ck.jsonl"
+    # Pretend S001-S070 are already completed.
+    for i in range(1, 71):
+        row = run._base_row(
+            {"id": f"S{i:03d}", "subject": "java", "difficulty": "easy", "type": "concept",
+             "answer": "A", "options": {"A": "x", "B": "y", "C": "z", "D": "w"}},
+            type("A", (), {"provider": "ollama", "model": "qwen3.5:4b", "timeout": 120})(),
+            "fast",
+        )
+        row["correct"] = (i % 2 == 1)
+        row["result"] = "correct" if row["correct"] else "incorrect"
+        with ck.open("a") as h:
+            h.write(json.dumps(row) + "\n")
+    previous = run._load_checkpoint_rows(ck)
+    done = {r["id"] for r in previous}
+    screening = json.loads(run.SCREENING.read_text())["questions"]
+    todo = [q for q in screening if q["id"] not in done]
+    # All 100 already done → empty remaining workload.
+    assert len(previous) == 70
+    assert len(todo) == 30
+    combined = list(previous)
+    for q in todo:
+        row = run._base_row(q, type("A", (), {"provider": "ollama",
+                                               "model": "qwen3.5:4b", "timeout": 120})(), "fast")
+        combined.append(row)
+    ids = [r["id"] for r in combined]
+    assert len(ids) == len(set(ids)) == 100, "duplicate counting on resume"
+    correct = sum(1 for r in combined if r.get("correct") is True)
+    assert correct == 35  # odds among S001-S070
