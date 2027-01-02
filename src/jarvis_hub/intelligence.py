@@ -32,6 +32,14 @@ MATH_DECIMAL_PLACES = 6
 
 _MATH_CONTEXT = None  # set lazily to avoid mutating the global decimal context
 
+# Explicit verification states.  A verification exception must never resolve to
+# VERIFIED, and a contradicted answer must not silently receive success status.
+VERIFIED = "VERIFIED"
+UNVERIFIED = "UNVERIFIED"
+CONTRADICTED = "CONTRADICTED"
+UNAVAILABLE = "UNAVAILABLE"
+FAILED = "FAILED"
+
 # Safe, common shorthand/typo fixes used only for deterministic matching.
 # The original text is always preserved for the model and for audit metadata.
 # Includes Indian English and casual variants (for example "pendng" = pending,
@@ -734,6 +742,77 @@ def _extract_final_answer(output: str):
     return None
 
 
+_LETTER = re.compile(r"^[ABCD]$", re.I)
+
+
+def _is_single_letter(value) -> bool:
+    return isinstance(value, str) and bool(_LETTER.match(value.strip()))
+
+
+def _extract_letter(output: str):
+    """Extract the committed single-letter answer (A-D) from model output.
+
+    The committed answer is an explicit ``Answer: X`` line, or failing that a
+    leading single letter. A bare letter buried in prose is not treated as a
+    commitment unless it is the whole/leading answer.
+    """
+    if not isinstance(output, str):
+        return None
+    found = re.findall(r"Answer\s*[:\-]?\s*\**\(?([ABCD])\b", output, re.I)
+    if found:
+        return found[-1].upper()
+    m = re.match(r"\s*\W*([ABCD])\b", output.strip())
+    if m:
+        return m.group(1).upper()
+    return None
+
+
+def _extract_factual(output: str):
+    """Extract the committed factual answer from model output.
+
+    Returns the text after an explicit ``answer is X`` / ``answer: X`` /
+    ``= X`` / ``equals X`` statement, or the stripped output when it is a short
+    direct answer. Longer speculative prose is not treated as a committed
+    factual answer.
+    """
+    if not isinstance(output, str):
+        return None
+    number = r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+    for m in re.finditer(
+        r"(?:answer(?:\s+is)?|result|equals?)\s*[:=]?\s*(" + number + r")\b",
+        output, re.I):
+        return m.group(1).strip()
+    for m in re.finditer(r"=\s*(" + number + r")\s*$", output):
+        return m.group(1).strip()
+    stripped = output.strip()
+    if stripped and len(stripped) <= 120 and not _LOOKS_SPECULATIVE.search(stripped):
+        return stripped
+    return None
+
+
+_LOOKS_SPECULATIVE = re.compile(
+    r"\b(?:i think|i believe|probably|maybe|perhaps|it could be|might be|"
+    r"approximately|around about|roughly|not sure|unsure)\b", re.I)
+
+
+def _answers_match(candidate, expected) -> bool:
+    """Compare a model's committed answer to the independent expected answer.
+
+    Letters match exactly (case-insensitive). Numbers are compared as decimals.
+    Short factual strings match after case/whitespace/punctuation normalisation.
+    """
+    if candidate is None:
+        return False
+    if _is_single_letter(expected) and _is_single_letter(candidate):
+        return candidate.strip().upper() == expected.strip().upper()
+    try:
+        return _math_equal(_to_dec(candidate), expected)
+    except (InvalidOperation, ValueError, TypeError):
+        pass
+    norm = lambda s: re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
+    return norm(candidate) == norm(expected) and bool(norm(candidate))
+
+
 def _math_equal(candidate: Decimal, expected) -> bool:
     """Compare two numeric results for mathematical equivalence under the
     explicit precision policy. Integers are compared exactly; non-integers
@@ -751,33 +830,141 @@ def _math_equal(candidate: Decimal, expected) -> bool:
     return False
 
 
-def verify_answer(text: str, output: str, *, pipeline: dict | None = None) -> dict:
+def verify_answer(text: str, output: str, *, expected=None, pipeline: dict | None = None) -> dict:
     """Deterministic verification of a completed answer.
 
-    Catches empty output and arithmetic contradictions. The arithmetic check
-    validates the model's committed final answer rather than accepting any
-    occurrence of the expected number, and uses deterministic Decimal
-    arithmetic so large integers are exact.
+    Never treats a non-empty response as factual correctness. When an
+    independent ``expected`` answer is supplied, the model's committed answer
+    is compared against it (letters exactly, numbers as decimals, short factual
+    strings after normalisation). Arithmetic questions are checked with
+    deterministic Decimal arithmetic against the computed expected value.
+
+    Returns a verification record with explicit states:
+
+    * VERIFIED   - response received, valid format, and every applicable check
+                   (correctness / math) passed.
+    * UNVERIFIED - response received and well-formed, but no applicable
+                   correctness check could confirm it (no expected answer and
+                   not arithmetic).
+    * CONTRADICTED - a deterministic check (math or expected answer) contradicts
+                     the model's committed answer.
+    * FAILED     - no response received, or verification could not run.
+    * UNAVAILABLE - the expected answer or check target is not available.
+
+    A verification exception raised by the caller must never be mapped to
+    VERIFIED; callers must record it as FAILED.
     """
     issues: list[str] = []
     checked = ["non_empty"]
-    if not isinstance(output, str) or not output.strip():
+    response_received = isinstance(output, str) and bool(output.strip())
+    if not response_received:
         issues.append("empty_output")
-        return {"ok": not issues, "issues": issues, "checked": checked}
+        return {
+            "ok": False, "state": FAILED, "issues": issues, "checked": checked,
+            "response_received": False, "valid_format": False,
+            "answer_correctness": False, "factual_support": False,
+            "mathematical_correctness": False,
+            "verification_coverage": True,
+        }
+
+    valid_format = True
+    abstained = bool(_ABSTENTION.search(output))
+    if abstained:
+        issues.append("abstained")
+        valid_format = False
+
+    answer_correctness = None
+    factual_support = None
+    mathematical_correctness = None
+
+    # Independent expected-answer check (factual / MCQ / short answer).
+    if expected is not None:
+        checked.append("answer")
+        if _is_single_letter(expected):
+            candidate = _extract_letter(output)
+            valid_format = valid_format and candidate is not None
+            answer_correctness = candidate is not None and candidate == expected.strip().upper()
+            factual_support = answer_correctness
+            if not answer_correctness:
+                issues.append("factual_mismatch")
+        else:
+            candidate = _extract_factual(output)
+            answer_correctness = _answers_match(candidate, expected)
+            factual_support = answer_correctness
+            if answer_correctness is False:
+                issues.append("factual_mismatch")
+            elif candidate is None:
+                issues.append("no_committed_answer")
+
+    # Deterministic arithmetic check (validates the committed final answer).
     plan = (pipeline or {}).get("verification") or {}
     math = plan.get("math") or _simple_math(normalize(text))
     if math:
         checked.append("math")
-        expected = math.get("expected")
+        expected_val = math.get("expected")
         candidate = _extract_final_answer(output)
-        if candidate is None:
+        mathematical_correctness = candidate is not None and _math_equal(candidate, expected_val)
+        if not mathematical_correctness:
             issues.append("math_mismatch")
-        elif not _math_equal(candidate, expected):
-            issues.append("math_mismatch")
-    return {"ok": not issues, "issues": issues, "checked": checked}
+
+    ok = (response_received and valid_format
+          and (answer_correctness is not False)
+          and (mathematical_correctness is not False))
+
+    has_check = answer_correctness is not None or mathematical_correctness is not None
+    if ok and has_check and (answer_correctness is True or mathematical_correctness is True):
+        state = VERIFIED
+    elif any(flag is False for flag in (answer_correctness, mathematical_correctness)):
+        state = CONTRADICTED
+    elif ok:
+        state = UNVERIFIED
+    else:
+        state = CONTRADICTED
+
+    return {
+        "ok": ok, "state": state, "issues": issues, "checked": checked,
+        "response_received": response_received, "valid_format": valid_format,
+        "answer_correctness": answer_correctness,
+        "factual_support": factual_support,
+        "mathematical_correctness": mathematical_correctness,
+        "verification_coverage": True,
+    }
+
+
+def _verification_failed_record() -> dict:
+    """Record returned when verification itself raises or cannot run.
+
+    Never VERIFIED: the result is FAILED with no correctness credit."""
+    return {
+        "ok": False, "state": FAILED, "issues": ["verification_error"],
+        "checked": ["non_empty"],
+        "response_received": False, "valid_format": False,
+        "answer_correctness": False, "factual_support": False,
+        "mathematical_correctness": False,
+        "verification_coverage": False,
+    }
+
+
+_ABSTENTION = re.compile(
+    r"\b(?:i do not know|i don't know|i cannot|i can't|unable to|not enough|"
+    r"insufficient|no answer|cannot answer|unable to answer|i am not sure|"
+    r"i'm not sure|do not have enough)\b", re.I)
+
+
+def verify_answer_safe(text: str, output: str, *, expected=None,
+                       pipeline: dict | None = None) -> dict:
+    """Like verify_answer, but guarantees an exception never becomes VERIFIED.
+
+    Any exception during verification is recorded as FAILED with zero
+    correctness credit."""
+    try:
+        return verify_answer(text, output, expected=expected, pipeline=pipeline)
+    except Exception:
+        return _verification_failed_record()
 
 
 __all__ = ["normalize", "classify_intent", "classify_kind", "resolve_references",
            "retrieve_memory", "retrieve_grounding", "process", "verify_answer",
-           "evaluate_expression", "split_instructions", "correct_spelling",
-           "MATH_PRECISION"]
+           "verify_answer_safe", "evaluate_expression", "split_instructions",
+           "correct_spelling", "MATH_PRECISION",
+           "VERIFIED", "UNVERIFIED", "CONTRADICTED", "UNAVAILABLE", "FAILED"]
