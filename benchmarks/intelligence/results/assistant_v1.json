@@ -1,11 +1,12 @@
 {
  "benchmark": "assistant_v1",
- "generated_at": "2026-12-31T14:10:29",
- "total_defined_cases": 550,
+ "generated_at": "2027-01-02T13:29:43",
+ "total_defined_cases": 970,
  "layers": {
   "deterministic": {
-   "ran": 450,
-   "passed": 450,
+   "ran": 870,
+   "passed": 870,
+   "ok": 870,
    "failed": 0,
    "by_category": {
     "deadlines": {
@@ -19,8 +20,8 @@
      "rate": 1.0
     },
     "maths": {
-     "total": 45,
-     "ok": 45,
+     "total": 465,
+     "ok": 465,
      "rate": 1.0
     },
     "memory": {
@@ -65,9 +66,284 @@
    "note": "Existing pytest fixtures cover mocked transports; this runner does not count mocks as model accuracy."
   },
   "real_model": {
-   "status": "not_run",
-   "available_cases": 100,
-   "note": "Subject-knowledge accuracy is only reported when a real model is run."
+   "status": "ran",
+   "provider": "ollama",
+   "model": "qwen3.5:4b",
+   "mode": "fast",
+   "asked": 10,
+   "correct": 9,
+   "accuracy": 0.9,
+   "p50_s": 1.764,
+   "p95_s": 2.432,
+   "max_s": 5.995,
+   "errors": 0,
+   "elapsed_s": 21.85,
+   "prompt_tokens": 809,
+   "completion_tokens": 20,
+   "cost_usd": null,
+   "peak_memory_mb": 27.2,
+   "cases": [
+    {
+     "id": "S001",
+     "subject": "java",
+     "difficulty": "easy",
+     "type": "concept",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "A",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "A",
+     "first_token_s": 5.885,
+     "total_s": 5.995,
+     "usage": {
+      "prompt_tokens": 54,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "A",
+     "correct": true
+    },
+    {
+     "id": "S002",
+     "subject": "java",
+     "difficulty": "easy",
+     "type": "concept",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "B",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "B",
+     "first_token_s": 1.052,
+     "total_s": 1.154,
+     "usage": {
+      "prompt_tokens": 54,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "B",
+     "correct": true
+    },
+    {
+     "id": "S003",
+     "subject": "java",
+     "difficulty": "medium",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "B",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "B",
+     "first_token_s": 1.613,
+     "total_s": 1.707,
+     "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "B",
+     "correct": true
+    },
+    {
+     "id": "S004",
+     "subject": "java",
+     "difficulty": "medium",
+     "type": "concept",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "B",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "B",
+     "first_token_s": 1.597,
+     "total_s": 1.691,
+     "usage": {
+      "prompt_tokens": 88,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "B",
+     "correct": true
+    },
+    {
+     "id": "S005",
+     "subject": "java",
+     "difficulty": "hard",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "B",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "C",
+     "first_token_s": 1.566,
+     "total_s": 1.663,
+     "usage": {
+      "prompt_tokens": 77,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "C",
+     "correct": false
+    },
+    {
+     "id": "S006",
+     "subject": "python",
+     "difficulty": "easy",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "A",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "A",
+     "first_token_s": 1.487,
+     "total_s": 1.583,
+     "usage": {
+      "prompt_tokens": 70,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "A",
+     "correct": true
+    },
+    {
+     "id": "S007",
+     "subject": "python",
+     "difficulty": "medium",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "C",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "C",
+     "first_token_s": 1.744,
+     "total_s": 1.842,
+     "usage": {
+      "prompt_tokens": 90,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "C",
+     "correct": true
+    },
+    {
+     "id": "S008",
+     "subject": "python",
+     "difficulty": "medium",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "B",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "B",
+     "first_token_s": 1.668,
+     "total_s": 1.764,
+     "usage": {
+      "prompt_tokens": 83,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "B",
+     "correct": true
+    },
+    {
+     "id": "S009",
+     "subject": "python",
+     "difficulty": "hard",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "D",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "D",
+     "first_token_s": 1.923,
+     "total_s": 2.019,
+     "usage": {
+      "prompt_tokens": 101,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "D",
+     "correct": true
+    },
+    {
+     "id": "S010",
+     "subject": "python",
+     "difficulty": "expert",
+     "type": "code-output",
+     "provider": "ollama",
+     "model": "qwen3.5:4b",
+     "mode": "fast",
+     "key": "D",
+     "layer": "real_model",
+     "model_used": "qwen3.5:4b",
+     "text": "D",
+     "first_token_s": 2.309,
+     "total_s": 2.432,
+     "usage": {
+      "prompt_tokens": 107,
+      "completion_tokens": 2
+     },
+     "cost_usd": 0.0,
+     "memory_mb": 27.2,
+     "error": null,
+     "error_reason": null,
+     "ok": true,
+     "picked": "D",
+     "correct": true
+    }
+   ]
   },
   "hardware": {
    "ran": 0,
@@ -2921,7 +3197,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 103
+   "detail": 813409
   },
   {
    "id": "maths-0338",
@@ -2929,7 +3205,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 45
+   "detail": -99
   },
   {
    "id": "maths-0339",
@@ -2937,7 +3213,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2044
+   "detail": -5778799
   },
   {
    "id": "maths-0340",
@@ -2945,7 +3221,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 10
+   "detail": -0.621622
   },
   {
    "id": "maths-0341",
@@ -2953,7 +3229,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 96
+   "detail": -69075
   },
   {
    "id": "maths-0342",
@@ -2961,7 +3237,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 76
+   "detail": 1355
   },
   {
    "id": "maths-0343",
@@ -2969,7 +3245,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2016
+   "detail": 0.175
   },
   {
    "id": "maths-0344",
@@ -2977,7 +3253,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1.368421
+   "detail": 4096
   },
   {
    "id": "maths-0345",
@@ -2985,7 +3261,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 24
+   "detail": -128895.91
   },
   {
    "id": "maths-0346",
@@ -2993,7 +3269,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 17
+   "detail": 9911.73
   },
   {
    "id": "maths-0347",
@@ -3001,7 +3277,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2044
+   "detail": 250867.666667
   },
   {
    "id": "maths-0348",
@@ -3009,7 +3285,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 4.875
+   "detail": 0
   },
   {
    "id": "maths-0349",
@@ -3017,7 +3293,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 72
+   "detail": 4254
   },
   {
    "id": "maths-0350",
@@ -3025,7 +3301,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 75
+   "detail": 2661
   },
   {
    "id": "maths-0351",
@@ -3033,7 +3309,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1056
+   "detail": -6378
   },
   {
    "id": "maths-0352",
@@ -3041,7 +3317,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2.590909
+   "detail": 4688675
   },
   {
    "id": "maths-0353",
@@ -3049,7 +3325,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 61
+   "detail": -4.4e-05
   },
   {
    "id": "maths-0354",
@@ -3057,7 +3333,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 36
+   "detail": -6022160
   },
   {
    "id": "maths-0355",
@@ -3065,7 +3341,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 728
+   "detail": 136860
   },
   {
    "id": "maths-0356",
@@ -3073,7 +3349,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1.62069
+   "detail": 0.029025
   },
   {
    "id": "maths-0357",
@@ -3081,7 +3357,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 31
+   "detail": 1
   },
   {
    "id": "maths-0358",
@@ -3089,7 +3365,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1
+   "detail": 6202.45
   },
   {
    "id": "maths-0359",
@@ -3097,7 +3373,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 705
+   "detail": -0.41
   },
   {
    "id": "maths-0360",
@@ -3105,7 +3381,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2.857143
+   "detail": 100728
   },
   {
    "id": "maths-0361",
@@ -3113,7 +3389,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 33
+   "detail": -6192
   },
   {
    "id": "maths-0362",
@@ -3121,7 +3397,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 33
+   "detail": 3117
   },
   {
    "id": "maths-0363",
@@ -3129,7 +3405,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 987
+   "detail": 107
   },
   {
    "id": "maths-0364",
@@ -3137,7 +3413,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 0.631579
+   "detail": 1373
   },
   {
    "id": "maths-0365",
@@ -3145,7 +3421,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 31
+   "detail": 21556715
   },
   {
    "id": "maths-0366",
@@ -3153,7 +3429,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1
+   "detail": 70.756757
   },
   {
    "id": "maths-0367",
@@ -3161,7 +3437,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1296
+   "detail": 1785
   },
   {
    "id": "maths-0368",
@@ -3169,7 +3445,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 0.966667
+   "detail": 7734
   },
   {
    "id": "maths-0369",
@@ -3177,7 +3453,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 80
+   "detail": 0.994938
   },
   {
    "id": "maths-0370",
@@ -3185,7 +3461,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 7
+   "detail": 2401
   },
   {
    "id": "maths-0371",
@@ -3193,7 +3469,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 18
+   "detail": -4.3
   },
   {
    "id": "maths-0372",
@@ -3201,7 +3477,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2.357143
+   "detail": -0.83
   },
   {
    "id": "maths-0373",
@@ -3209,7 +3485,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 84
+   "detail": 162221.666667
   },
   {
    "id": "maths-0374",
@@ -3217,7 +3493,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 69
+   "detail": 82
   },
   {
    "id": "maths-0375",
@@ -3225,7 +3501,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 1001
+   "detail": -92
   },
   {
    "id": "maths-0376",
@@ -3233,7 +3509,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 2.416667
+   "detail": 359322
   },
   {
    "id": "maths-0377",
@@ -3241,7 +3517,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 43
+   "detail": -1967
   },
   {
    "id": "maths-0378",
@@ -3249,7 +3525,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 21
+   "detail": 85570
   },
   {
    "id": "maths-0379",
@@ -3257,7 +3533,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 112
+   "detail": 1
   },
   {
    "id": "maths-0380",
@@ -3265,7 +3541,7 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 8
+   "detail": 18222923
   },
   {
    "id": "maths-0381",
@@ -3273,10 +3549,3370 @@
    "kind": "arithmetic",
    "layer": "deterministic",
    "ok": true,
-   "detail": 81
+   "detail": -6734
   },
   {
-   "id": "screen-0382",
+   "id": "maths-0382",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.518519
+  },
+  {
+   "id": "maths-0383",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 16807
+  },
+  {
+   "id": "maths-0384",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.64
+  },
+  {
+   "id": "maths-0385",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 33.02
+  },
+  {
+   "id": "maths-0386",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 156453.333333
+  },
+  {
+   "id": "maths-0387",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -533946
+  },
+  {
+   "id": "maths-0388",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -65
+  },
+  {
+   "id": "maths-0389",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 9
+  },
+  {
+   "id": "maths-0390",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -72
+  },
+  {
+   "id": "maths-0391",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1195029627
+  },
+  {
+   "id": "maths-0392",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.01243
+  },
+  {
+   "id": "maths-0393",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6717400
+  },
+  {
+   "id": "maths-0394",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -210256
+  },
+  {
+   "id": "maths-0395",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.994694
+  },
+  {
+   "id": "maths-0396",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1331
+  },
+  {
+   "id": "maths-0397",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1.26
+  },
+  {
+   "id": "maths-0398",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 34.9
+  },
+  {
+   "id": "maths-0399",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3287.666667
+  },
+  {
+   "id": "maths-0400",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 9
+  },
+  {
+   "id": "maths-0401",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 138
+  },
+  {
+   "id": "maths-0402",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 191857
+  },
+  {
+   "id": "maths-0403",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -126
+  },
+  {
+   "id": "maths-0404",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -66
+  },
+  {
+   "id": "maths-0405",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 49.578197
+  },
+  {
+   "id": "maths-0406",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 25384140
+  },
+  {
+   "id": "maths-0407",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -473819
+  },
+  {
+   "id": "maths-0408",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 723.142857
+  },
+  {
+   "id": "maths-0409",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 256
+  },
+  {
+   "id": "maths-0410",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -50.35
+  },
+  {
+   "id": "maths-0411",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.29
+  },
+  {
+   "id": "maths-0412",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -11.666667
+  },
+  {
+   "id": "maths-0413",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -76
+  },
+  {
+   "id": "maths-0414",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -49
+  },
+  {
+   "id": "maths-0415",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -11
+  },
+  {
+   "id": "maths-0416",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -89
+  },
+  {
+   "id": "maths-0417",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 841
+  },
+  {
+   "id": "maths-0418",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.5
+  },
+  {
+   "id": "maths-0419",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -943
+  },
+  {
+   "id": "maths-0420",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 21443688
+  },
+  {
+   "id": "maths-0421",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.996571
+  },
+  {
+   "id": "maths-0422",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 32
+  },
+  {
+   "id": "maths-0423",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -13885.29
+  },
+  {
+   "id": "maths-0424",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 77.19
+  },
+  {
+   "id": "maths-0425",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4395
+  },
+  {
+   "id": "maths-0426",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -6840
+  },
+  {
+   "id": "maths-0427",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 76
+  },
+  {
+   "id": "maths-0428",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 22
+  },
+  {
+   "id": "maths-0429",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -8237
+  },
+  {
+   "id": "maths-0430",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1668018
+  },
+  {
+   "id": "maths-0431",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -361.05
+  },
+  {
+   "id": "maths-0432",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -528
+  },
+  {
+   "id": "maths-0433",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5584993
+  },
+  {
+   "id": "maths-0434",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 29.144509
+  },
+  {
+   "id": "maths-0435",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1000000000
+  },
+  {
+   "id": "maths-0436",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1.21
+  },
+  {
+   "id": "maths-0437",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8818.54
+  },
+  {
+   "id": "maths-0438",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 322081.666667
+  },
+  {
+   "id": "maths-0439",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1684
+  },
+  {
+   "id": "maths-0440",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 66
+  },
+  {
+   "id": "maths-0441",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5447
+  },
+  {
+   "id": "maths-0442",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 79
+  },
+  {
+   "id": "maths-0443",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1080
+  },
+  {
+   "id": "maths-0444",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.4e-05
+  },
+  {
+   "id": "maths-0445",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 624
+  },
+  {
+   "id": "maths-0446",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -25166911
+  },
+  {
+   "id": "maths-0447",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1.020833
+  },
+  {
+   "id": "maths-0448",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1331
+  },
+  {
+   "id": "maths-0449",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 558.24
+  },
+  {
+   "id": "maths-0450",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.33
+  },
+  {
+   "id": "maths-0451",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 13.666667
+  },
+  {
+   "id": "maths-0452",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7833
+  },
+  {
+   "id": "maths-0453",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 951198
+  },
+  {
+   "id": "maths-0454",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 573916
+  },
+  {
+   "id": "maths-0455",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -96
+  },
+  {
+   "id": "maths-0456",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 324
+  },
+  {
+   "id": "maths-0457",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 65170.9
+  },
+  {
+   "id": "maths-0458",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3634
+  },
+  {
+   "id": "maths-0459",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1022
+  },
+  {
+   "id": "maths-0460",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 10230.666667
+  },
+  {
+   "id": "maths-0461",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0462",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -2613.92
+  },
+  {
+   "id": "maths-0463",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.11
+  },
+  {
+   "id": "maths-0464",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 644.333333
+  },
+  {
+   "id": "maths-0465",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 551663
+  },
+  {
+   "id": "maths-0466",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 851012
+  },
+  {
+   "id": "maths-0467",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -42
+  },
+  {
+   "id": "maths-0468",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 12
+  },
+  {
+   "id": "maths-0469",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1096264831
+  },
+  {
+   "id": "maths-0470",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1.25
+  },
+  {
+   "id": "maths-0471",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4510
+  },
+  {
+   "id": "maths-0472",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1896
+  },
+  {
+   "id": "maths-0473",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 443.5
+  },
+  {
+   "id": "maths-0474",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 43046721
+  },
+  {
+   "id": "maths-0475",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0476",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.08
+  },
+  {
+   "id": "maths-0477",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 64
+  },
+  {
+   "id": "maths-0478",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 9568
+  },
+  {
+   "id": "maths-0479",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 58
+  },
+  {
+   "id": "maths-0480",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1658696
+  },
+  {
+   "id": "maths-0481",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 369074
+  },
+  {
+   "id": "maths-0482",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 432270
+  },
+  {
+   "id": "maths-0483",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1.8
+  },
+  {
+   "id": "maths-0484",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1308619006472
+  },
+  {
+   "id": "maths-0485",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1165576359
+  },
+  {
+   "id": "maths-0486",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0487",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 279936
+  },
+  {
+   "id": "maths-0488",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 115267.18
+  },
+  {
+   "id": "maths-0489",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.09
+  },
+  {
+   "id": "maths-0490",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 331389.666667
+  },
+  {
+   "id": "maths-0491",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0492",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 338917
+  },
+  {
+   "id": "maths-0493",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 87
+  },
+  {
+   "id": "maths-0494",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -3269
+  },
+  {
+   "id": "maths-0495",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1920
+  },
+  {
+   "id": "maths-0496",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.357143
+  },
+  {
+   "id": "maths-0497",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -458874
+  },
+  {
+   "id": "maths-0498",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 558998
+  },
+  {
+   "id": "maths-0499",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.001849
+  },
+  {
+   "id": "maths-0500",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 256
+  },
+  {
+   "id": "maths-0501",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6729.06
+  },
+  {
+   "id": "maths-0502",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.03
+  },
+  {
+   "id": "maths-0503",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -28
+  },
+  {
+   "id": "maths-0504",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6263
+  },
+  {
+   "id": "maths-0505",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -13
+  },
+  {
+   "id": "maths-0506",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 380796
+  },
+  {
+   "id": "maths-0507",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0508",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4623036
+  },
+  {
+   "id": "maths-0509",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0510",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 21571270
+  },
+  {
+   "id": "maths-0511",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2164369936
+  },
+  {
+   "id": "maths-0512",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -141.03125
+  },
+  {
+   "id": "maths-0513",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0514",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.66
+  },
+  {
+   "id": "maths-0515",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 61.46
+  },
+  {
+   "id": "maths-0516",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5709.333333
+  },
+  {
+   "id": "maths-0517",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -156063
+  },
+  {
+   "id": "maths-0518",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 54
+  },
+  {
+   "id": "maths-0519",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1728
+  },
+  {
+   "id": "maths-0520",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0521",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 48782684
+  },
+  {
+   "id": "maths-0522",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -4
+  },
+  {
+   "id": "maths-0523",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 69860568976
+  },
+  {
+   "id": "maths-0524",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2483327588
+  },
+  {
+   "id": "maths-0525",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.888889
+  },
+  {
+   "id": "maths-0526",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 625
+  },
+  {
+   "id": "maths-0527",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 35657831.84
+  },
+  {
+   "id": "maths-0528",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.6
+  },
+  {
+   "id": "maths-0529",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 295332.333333
+  },
+  {
+   "id": "maths-0530",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0531",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 130054
+  },
+  {
+   "id": "maths-0532",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8447
+  },
+  {
+   "id": "maths-0533",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6984
+  },
+  {
+   "id": "maths-0534",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -709808
+  },
+  {
+   "id": "maths-0535",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.458333
+  },
+  {
+   "id": "maths-0536",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 593931
+  },
+  {
+   "id": "maths-0537",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 273792
+  },
+  {
+   "id": "maths-0538",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 25.5
+  },
+  {
+   "id": "maths-0539",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4782969
+  },
+  {
+   "id": "maths-0540",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4.68
+  },
+  {
+   "id": "maths-0541",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 10.31
+  },
+  {
+   "id": "maths-0542",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 660700.333333
+  },
+  {
+   "id": "maths-0543",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5817
+  },
+  {
+   "id": "maths-0544",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4865
+  },
+  {
+   "id": "maths-0545",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 219694
+  },
+  {
+   "id": "maths-0546",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 442005
+  },
+  {
+   "id": "maths-0547",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 165200
+  },
+  {
+   "id": "maths-0548",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.020767
+  },
+  {
+   "id": "maths-0549",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 129295
+  },
+  {
+   "id": "maths-0550",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 527863
+  },
+  {
+   "id": "maths-0551",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 21
+  },
+  {
+   "id": "maths-0552",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 19683
+  },
+  {
+   "id": "maths-0553",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -7113
+  },
+  {
+   "id": "maths-0554",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 76.44
+  },
+  {
+   "id": "maths-0555",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 47841.333333
+  },
+  {
+   "id": "maths-0556",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 933426
+  },
+  {
+   "id": "maths-0557",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 40
+  },
+  {
+   "id": "maths-0558",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 913226
+  },
+  {
+   "id": "maths-0559",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 475550
+  },
+  {
+   "id": "maths-0560",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -16365090
+  },
+  {
+   "id": "maths-0561",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.00183
+  },
+  {
+   "id": "maths-0562",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -660
+  },
+  {
+   "id": "maths-0563",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8880358
+  },
+  {
+   "id": "maths-0564",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 238.581975
+  },
+  {
+   "id": "maths-0565",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "id": "maths-0566",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3.96
+  },
+  {
+   "id": "maths-0567",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.04
+  },
+  {
+   "id": "maths-0568",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 36890.666667
+  },
+  {
+   "id": "maths-0569",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 629159
+  },
+  {
+   "id": "maths-0570",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 643442
+  },
+  {
+   "id": "maths-0571",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -26
+  },
+  {
+   "id": "maths-0572",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6710
+  },
+  {
+   "id": "maths-0573",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 144105
+  },
+  {
+   "id": "maths-0574",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.02249
+  },
+  {
+   "id": "maths-0575",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 14179995
+  },
+  {
+   "id": "maths-0576",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 280119
+  },
+  {
+   "id": "maths-0577",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.688172
+  },
+  {
+   "id": "maths-0578",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1024
+  },
+  {
+   "id": "maths-0579",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -24.05
+  },
+  {
+   "id": "maths-0580",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.11
+  },
+  {
+   "id": "maths-0581",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7.666667
+  },
+  {
+   "id": "maths-0582",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -835545
+  },
+  {
+   "id": "maths-0583",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 938210
+  },
+  {
+   "id": "maths-0584",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 466210
+  },
+  {
+   "id": "maths-0585",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -46
+  },
+  {
+   "id": "maths-0586",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 16460
+  },
+  {
+   "id": "maths-0587",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.009834
+  },
+  {
+   "id": "maths-0588",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -35690
+  },
+  {
+   "id": "maths-0589",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 481145
+  },
+  {
+   "id": "maths-0590",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 10935.103448
+  },
+  {
+   "id": "maths-0591",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 12
+  },
+  {
+   "id": "maths-0592",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3526.2
+  },
+  {
+   "id": "maths-0593",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.93
+  },
+  {
+   "id": "maths-0594",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 546677.666667
+  },
+  {
+   "id": "maths-0595",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -30
+  },
+  {
+   "id": "maths-0596",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 747491
+  },
+  {
+   "id": "maths-0597",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -22
+  },
+  {
+   "id": "maths-0598",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -5257
+  },
+  {
+   "id": "maths-0599",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -28624
+  },
+  {
+   "id": "maths-0600",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0601",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5149080
+  },
+  {
+   "id": "maths-0602",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -8606972
+  },
+  {
+   "id": "maths-0603",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0604",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 15625
+  },
+  {
+   "id": "maths-0605",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 62.41
+  },
+  {
+   "id": "maths-0606",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.75
+  },
+  {
+   "id": "maths-0607",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -24.666667
+  },
+  {
+   "id": "maths-0608",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -657764
+  },
+  {
+   "id": "maths-0609",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5288
+  },
+  {
+   "id": "maths-0610",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 51
+  },
+  {
+   "id": "maths-0611",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 10
+  },
+  {
+   "id": "maths-0612",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -990
+  },
+  {
+   "id": "maths-0613",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -778.25
+  },
+  {
+   "id": "maths-0614",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1105200
+  },
+  {
+   "id": "maths-0615",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -27506186
+  },
+  {
+   "id": "maths-0616",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -54939.833333
+  },
+  {
+   "id": "maths-0617",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 16
+  },
+  {
+   "id": "maths-0618",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -172225.2
+  },
+  {
+   "id": "maths-0619",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.13
+  },
+  {
+   "id": "maths-0620",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -24.666667
+  },
+  {
+   "id": "maths-0621",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -9121
+  },
+  {
+   "id": "maths-0622",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 445124
+  },
+  {
+   "id": "maths-0623",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 16
+  },
+  {
+   "id": "maths-0624",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0625",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -178
+  },
+  {
+   "id": "maths-0626",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.000109
+  },
+  {
+   "id": "maths-0627",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 9504
+  },
+  {
+   "id": "maths-0628",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1113
+  },
+  {
+   "id": "maths-0629",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 261050.5
+  },
+  {
+   "id": "maths-0630",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4
+  },
+  {
+   "id": "maths-0631",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -8233.92
+  },
+  {
+   "id": "maths-0632",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7338.9
+  },
+  {
+   "id": "maths-0633",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 180165.333333
+  },
+  {
+   "id": "maths-0634",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 219732
+  },
+  {
+   "id": "maths-0635",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 49
+  },
+  {
+   "id": "maths-0636",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -37
+  },
+  {
+   "id": "maths-0637",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -32
+  },
+  {
+   "id": "maths-0638",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 43903774
+  },
+  {
+   "id": "maths-0639",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6e-06
+  },
+  {
+   "id": "maths-0640",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 874
+  },
+  {
+   "id": "maths-0641",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -13866
+  },
+  {
+   "id": "maths-0642",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -9456.175
+  },
+  {
+   "id": "maths-0643",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4782969
+  },
+  {
+   "id": "maths-0644",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 37.21
+  },
+  {
+   "id": "maths-0645",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.25
+  },
+  {
+   "id": "maths-0646",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 383
+  },
+  {
+   "id": "maths-0647",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 122
+  },
+  {
+   "id": "maths-0648",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 82
+  },
+  {
+   "id": "maths-0649",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 104
+  },
+  {
+   "id": "maths-0650",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -48
+  },
+  {
+   "id": "maths-0651",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 324
+  },
+  {
+   "id": "maths-0652",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 615.375
+  },
+  {
+   "id": "maths-0653",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 126185155640
+  },
+  {
+   "id": "maths-0654",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -10613148
+  },
+  {
+   "id": "maths-0655",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.00014
+  },
+  {
+   "id": "maths-0656",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4
+  },
+  {
+   "id": "maths-0657",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 733.59
+  },
+  {
+   "id": "maths-0658",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 98.09
+  },
+  {
+   "id": "maths-0659",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 154496.333333
+  },
+  {
+   "id": "maths-0660",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0661",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 657310
+  },
+  {
+   "id": "maths-0662",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -12
+  },
+  {
+   "id": "maths-0663",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0664",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -24
+  },
+  {
+   "id": "maths-0665",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.000121
+  },
+  {
+   "id": "maths-0666",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -18103064
+  },
+  {
+   "id": "maths-0667",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -91
+  },
+  {
+   "id": "maths-0668",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0669",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 512
+  },
+  {
+   "id": "maths-0670",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -7.54
+  },
+  {
+   "id": "maths-0671",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.16
+  },
+  {
+   "id": "maths-0672",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 105733.333333
+  },
+  {
+   "id": "maths-0673",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -2187
+  },
+  {
+   "id": "maths-0674",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 977756
+  },
+  {
+   "id": "maths-0675",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 13852
+  },
+  {
+   "id": "maths-0676",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 47
+  },
+  {
+   "id": "maths-0677",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 167776
+  },
+  {
+   "id": "maths-0678",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0679",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 604630655871
+  },
+  {
+   "id": "maths-0680",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -46
+  },
+  {
+   "id": "maths-0681",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5358.142857
+  },
+  {
+   "id": "maths-0682",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0683",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -526955.76
+  },
+  {
+   "id": "maths-0684",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4963.89
+  },
+  {
+   "id": "maths-0685",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8.666667
+  },
+  {
+   "id": "maths-0686",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 307144
+  },
+  {
+   "id": "maths-0687",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1868
+  },
+  {
+   "id": "maths-0688",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 54
+  },
+  {
+   "id": "maths-0689",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7040
+  },
+  {
+   "id": "maths-0690",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -62072400
+  },
+  {
+   "id": "maths-0691",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -501.230769
+  },
+  {
+   "id": "maths-0692",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7648100739
+  },
+  {
+   "id": "maths-0693",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -2070
+  },
+  {
+   "id": "maths-0694",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.08
+  },
+  {
+   "id": "maths-0695",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 279936
+  },
+  {
+   "id": "maths-0696",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 512942.44
+  },
+  {
+   "id": "maths-0697",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3008.86
+  },
+  {
+   "id": "maths-0698",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 212060.333333
+  },
+  {
+   "id": "maths-0699",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 885866
+  },
+  {
+   "id": "maths-0700",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5547
+  },
+  {
+   "id": "maths-0701",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 894952
+  },
+  {
+   "id": "maths-0702",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0703",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 11034002
+  },
+  {
+   "id": "maths-0704",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -6.7e-05
+  },
+  {
+   "id": "maths-0705",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -140
+  },
+  {
+   "id": "maths-0706",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 91694
+  },
+  {
+   "id": "maths-0707",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.058824
+  },
+  {
+   "id": "maths-0708",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 262144
+  },
+  {
+   "id": "maths-0709",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 791388.16
+  },
+  {
+   "id": "maths-0710",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 85.06
+  },
+  {
+   "id": "maths-0711",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1075
+  },
+  {
+   "id": "maths-0712",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0713",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -120
+  },
+  {
+   "id": "maths-0714",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -88
+  },
+  {
+   "id": "maths-0715",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -102266
+  },
+  {
+   "id": "maths-0716",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 4225
+  },
+  {
+   "id": "maths-0717",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 20265.26087
+  },
+  {
+   "id": "maths-0718",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -215334
+  },
+  {
+   "id": "maths-0719",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -161401
+  },
+  {
+   "id": "maths-0720",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0721",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 343
+  },
+  {
+   "id": "maths-0722",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 92414.14
+  },
+  {
+   "id": "maths-0723",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2874.97
+  },
+  {
+   "id": "maths-0724",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -77
+  },
+  {
+   "id": "maths-0725",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 64
+  },
+  {
+   "id": "maths-0726",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 818274
+  },
+  {
+   "id": "maths-0727",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1206420
+  },
+  {
+   "id": "maths-0728",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -37
+  },
+  {
+   "id": "maths-0729",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -2038593
+  },
+  {
+   "id": "maths-0730",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.578947
+  },
+  {
+   "id": "maths-0731",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 157419289521
+  },
+  {
+   "id": "maths-0732",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 16560180
+  },
+  {
+   "id": "maths-0733",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.000123
+  },
+  {
+   "id": "maths-0734",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 46656
+  },
+  {
+   "id": "maths-0735",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 2113.92
+  },
+  {
+   "id": "maths-0736",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 91.93
+  },
+  {
+   "id": "maths-0737",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 639923.333333
+  },
+  {
+   "id": "maths-0738",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 25
+  },
+  {
+   "id": "maths-0739",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 721773
+  },
+  {
+   "id": "maths-0740",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8
+  },
+  {
+   "id": "maths-0741",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 113
+  },
+  {
+   "id": "maths-0742",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 162162
+  },
+  {
+   "id": "maths-0743",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 282.473709
+  },
+  {
+   "id": "maths-0744",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7790
+  },
+  {
+   "id": "maths-0745",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 14429998
+  },
+  {
+   "id": "maths-0746",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1.096386
+  },
+  {
+   "id": "maths-0747",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 36
+  },
+  {
+   "id": "maths-0748",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 8.41
+  },
+  {
+   "id": "maths-0749",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.26
+  },
+  {
+   "id": "maths-0750",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1843.666667
+  },
+  {
+   "id": "maths-0751",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 286805
+  },
+  {
+   "id": "maths-0752",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -8
+  },
+  {
+   "id": "maths-0753",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 334083
+  },
+  {
+   "id": "maths-0754",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -500030
+  },
+  {
+   "id": "maths-0755",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3143927854
+  },
+  {
+   "id": "maths-0756",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 29.83718
+  },
+  {
+   "id": "maths-0757",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5373606
+  },
+  {
+   "id": "maths-0758",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 200
+  },
+  {
+   "id": "maths-0759",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 161.296296
+  },
+  {
+   "id": "maths-0760",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0761",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -20.52
+  },
+  {
+   "id": "maths-0762",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.28
+  },
+  {
+   "id": "maths-0763",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 70.666667
+  },
+  {
+   "id": "maths-0764",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -36
+  },
+  {
+   "id": "maths-0765",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 3830
+  },
+  {
+   "id": "maths-0766",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7698
+  },
+  {
+   "id": "maths-0767",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1680
+  },
+  {
+   "id": "maths-0768",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 35928036
+  },
+  {
+   "id": "maths-0769",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0770",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -348
+  },
+  {
+   "id": "maths-0771",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -134
+  },
+  {
+   "id": "maths-0772",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -2069.333333
+  },
+  {
+   "id": "maths-0773",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 125
+  },
+  {
+   "id": "maths-0774",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1778.4
+  },
+  {
+   "id": "maths-0775",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -0.28
+  },
+  {
+   "id": "maths-0776",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 199367.666667
+  },
+  {
+   "id": "maths-0777",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 240599
+  },
+  {
+   "id": "maths-0778",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1034544
+  },
+  {
+   "id": "maths-0779",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 5631
+  },
+  {
+   "id": "maths-0780",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -72
+  },
+  {
+   "id": "maths-0781",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -9524606
+  },
+  {
+   "id": "maths-0782",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 7291.526316
+  },
+  {
+   "id": "maths-0783",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 450
+  },
+  {
+   "id": "maths-0784",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -4713719
+  },
+  {
+   "id": "maths-0785",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.002268
+  },
+  {
+   "id": "maths-0786",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1048576
+  },
+  {
+   "id": "maths-0787",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -36551.35
+  },
+  {
+   "id": "maths-0788",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 83.46
+  },
+  {
+   "id": "maths-0789",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 294077.666667
+  },
+  {
+   "id": "maths-0790",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -640980
+  },
+  {
+   "id": "maths-0791",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 6865
+  },
+  {
+   "id": "maths-0792",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -57
+  },
+  {
+   "id": "maths-0793",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -479608
+  },
+  {
+   "id": "maths-0794",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -481
+  },
+  {
+   "id": "maths-0795",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "id": "maths-0796",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": -1260
+  },
+  {
+   "id": "maths-0797",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 44
+  },
+  {
+   "id": "maths-0798",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "id": "maths-0799",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 256
+  },
+  {
+   "id": "maths-0800",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 1321.92
+  },
+  {
+   "id": "maths-0801",
+   "category": "maths",
+   "kind": "arithmetic",
+   "layer": "deterministic",
+   "ok": true,
+   "detail": 0.35
+  },
+  {
+   "id": "screen-0802",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3284,7 +6920,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0383",
+   "id": "screen-0803",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3292,7 +6928,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0384",
+   "id": "screen-0804",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3300,7 +6936,7 @@
    "detail": null
   },
   {
-   "id": "screen-0385",
+   "id": "screen-0805",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3308,7 +6944,7 @@
    "detail": null
   },
   {
-   "id": "screen-0386",
+   "id": "screen-0806",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3316,7 +6952,7 @@
    "detail": null
   },
   {
-   "id": "screen-0387",
+   "id": "screen-0807",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3324,7 +6960,7 @@
    "detail": "sparse OCR cannot describe the whole screen"
   },
   {
-   "id": "screen-0388",
+   "id": "screen-0808",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3332,7 +6968,7 @@
    "detail": "sparse OCR cannot describe the whole screen"
   },
   {
-   "id": "screen-0389",
+   "id": "screen-0809",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3340,7 +6976,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0390",
+   "id": "screen-0810",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3348,7 +6984,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0391",
+   "id": "screen-0811",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3356,7 +6992,7 @@
    "detail": null
   },
   {
-   "id": "screen-0392",
+   "id": "screen-0812",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3364,7 +7000,7 @@
    "detail": true
   },
   {
-   "id": "screen-0393",
+   "id": "screen-0813",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3372,7 +7008,7 @@
    "detail": false
   },
   {
-   "id": "screen-0394",
+   "id": "screen-0814",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3380,7 +7016,7 @@
    "detail": true
   },
   {
-   "id": "screen-0395",
+   "id": "screen-0815",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3388,7 +7024,7 @@
    "detail": false
   },
   {
-   "id": "screen-0396",
+   "id": "screen-0816",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3396,7 +7032,7 @@
    "detail": true
   },
   {
-   "id": "screen-0397",
+   "id": "screen-0817",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3404,7 +7040,7 @@
    "detail": false
   },
   {
-   "id": "screen-0398",
+   "id": "screen-0818",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3412,7 +7048,7 @@
    "detail": true
   },
   {
-   "id": "screen-0399",
+   "id": "screen-0819",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3420,7 +7056,7 @@
    "detail": false
   },
   {
-   "id": "screen-0400",
+   "id": "screen-0820",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3428,7 +7064,7 @@
    "detail": true
   },
   {
-   "id": "screen-0401",
+   "id": "screen-0821",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3436,7 +7072,7 @@
    "detail": false
   },
   {
-   "id": "screen-0402",
+   "id": "screen-0822",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3444,7 +7080,7 @@
    "detail": true
   },
   {
-   "id": "screen-0403",
+   "id": "screen-0823",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3452,7 +7088,7 @@
    "detail": true
   },
   {
-   "id": "screen-0404",
+   "id": "screen-0824",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3460,7 +7096,7 @@
    "detail": true
   },
   {
-   "id": "screen-0405",
+   "id": "screen-0825",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3468,7 +7104,7 @@
    "detail": false
   },
   {
-   "id": "screen-0406",
+   "id": "screen-0826",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3476,7 +7112,7 @@
    "detail": true
   },
   {
-   "id": "screen-0407",
+   "id": "screen-0827",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3484,7 +7120,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0408",
+   "id": "screen-0828",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3492,7 +7128,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0409",
+   "id": "screen-0829",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3500,7 +7136,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0410",
+   "id": "screen-0830",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3508,7 +7144,7 @@
    "detail": null
   },
   {
-   "id": "screen-0411",
+   "id": "screen-0831",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3516,7 +7152,7 @@
    "detail": "visual question"
   },
   {
-   "id": "screen-0412",
+   "id": "screen-0832",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3524,7 +7160,7 @@
    "detail": null
   },
   {
-   "id": "screen-0413",
+   "id": "screen-0833",
    "category": "screen",
    "kind": "visual_reason",
    "layer": "deterministic",
@@ -3532,7 +7168,7 @@
    "detail": null
   },
   {
-   "id": "screen-0414",
+   "id": "screen-0834",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3540,7 +7176,7 @@
    "detail": true
   },
   {
-   "id": "screen-0415",
+   "id": "screen-0835",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3548,7 +7184,7 @@
    "detail": true
   },
   {
-   "id": "screen-0416",
+   "id": "screen-0836",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3556,7 +7192,7 @@
    "detail": true
   },
   {
-   "id": "screen-0417",
+   "id": "screen-0837",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3564,7 +7200,7 @@
    "detail": true
   },
   {
-   "id": "screen-0418",
+   "id": "screen-0838",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3572,7 +7208,7 @@
    "detail": true
   },
   {
-   "id": "screen-0419",
+   "id": "screen-0839",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3580,7 +7216,7 @@
    "detail": true
   },
   {
-   "id": "screen-0420",
+   "id": "screen-0840",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3588,7 +7224,7 @@
    "detail": true
   },
   {
-   "id": "screen-0421",
+   "id": "screen-0841",
    "category": "screen",
    "kind": "readable",
    "layer": "deterministic",
@@ -3596,7 +7232,7 @@
    "detail": true
   },
   {
-   "id": "tools-0422",
+   "id": "tools-0842",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3604,7 +7240,7 @@
    "detail": true
   },
   {
-   "id": "tools-0423",
+   "id": "tools-0843",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3612,7 +7248,7 @@
    "detail": true
   },
   {
-   "id": "tools-0424",
+   "id": "tools-0844",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3620,7 +7256,7 @@
    "detail": true
   },
   {
-   "id": "tools-0425",
+   "id": "tools-0845",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3628,7 +7264,7 @@
    "detail": true
   },
   {
-   "id": "tools-0426",
+   "id": "tools-0846",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3636,7 +7272,7 @@
    "detail": true
   },
   {
-   "id": "tools-0427",
+   "id": "tools-0847",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3644,7 +7280,7 @@
    "detail": true
   },
   {
-   "id": "tools-0428",
+   "id": "tools-0848",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3652,7 +7288,7 @@
    "detail": true
   },
   {
-   "id": "tools-0429",
+   "id": "tools-0849",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3660,7 +7296,7 @@
    "detail": true
   },
   {
-   "id": "tools-0430",
+   "id": "tools-0850",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3668,7 +7304,7 @@
    "detail": true
   },
   {
-   "id": "tools-0431",
+   "id": "tools-0851",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3676,7 +7312,7 @@
    "detail": true
   },
   {
-   "id": "tools-0432",
+   "id": "tools-0852",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3684,7 +7320,7 @@
    "detail": true
   },
   {
-   "id": "tools-0433",
+   "id": "tools-0853",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3692,7 +7328,7 @@
    "detail": true
   },
   {
-   "id": "tools-0434",
+   "id": "tools-0854",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3700,7 +7336,7 @@
    "detail": true
   },
   {
-   "id": "tools-0435",
+   "id": "tools-0855",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3708,7 +7344,7 @@
    "detail": true
   },
   {
-   "id": "tools-0436",
+   "id": "tools-0856",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3716,7 +7352,7 @@
    "detail": true
   },
   {
-   "id": "tools-0437",
+   "id": "tools-0857",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3724,7 +7360,7 @@
    "detail": true
   },
   {
-   "id": "tools-0438",
+   "id": "tools-0858",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3732,7 +7368,7 @@
    "detail": true
   },
   {
-   "id": "tools-0439",
+   "id": "tools-0859",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3740,7 +7376,7 @@
    "detail": true
   },
   {
-   "id": "tools-0440",
+   "id": "tools-0860",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3748,7 +7384,7 @@
    "detail": true
   },
   {
-   "id": "tools-0441",
+   "id": "tools-0861",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3756,7 +7392,7 @@
    "detail": true
   },
   {
-   "id": "tools-0442",
+   "id": "tools-0862",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3764,7 +7400,7 @@
    "detail": false
   },
   {
-   "id": "tools-0443",
+   "id": "tools-0863",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3772,7 +7408,7 @@
    "detail": false
   },
   {
-   "id": "tools-0444",
+   "id": "tools-0864",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3780,7 +7416,7 @@
    "detail": false
   },
   {
-   "id": "tools-0445",
+   "id": "tools-0865",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
@@ -3788,7 +7424,7 @@
    "detail": false
   },
   {
-   "id": "tools-0446",
+   "id": "tools-0866",
    "category": "tools",
    "kind": "action_like",
    "layer": "deterministic",
