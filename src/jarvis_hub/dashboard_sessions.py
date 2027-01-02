@@ -400,19 +400,35 @@ class Sessions:
                 # Verify the result before anything is persisted or reported as
                 # trusted. A non-empty answer is not, by itself, factually
                 # verified; failed, cancelled, contradictory and unsupported
-                # answers must not enter trusted memory.
+                # answers must not enter trusted memory.  Successful request
+                # execution is separate from factual correctness: a turn can
+                # execute fine (state=succeeded) while its verification state is
+                # CONTRADICTED/UNVERIFIED, and such results are not persisted to
+                # trusted memory.
                 verification = None
-                verified = True
+                verified = False
                 if cloud is None and not turn.get("public_command") and not stop.is_set() and not error:
                     try:
                         from jarvis_hub import intelligence
-                        verification = intelligence.verify_answer(
+                        # verify_answer_safe guarantees a verification exception
+                        # is recorded as FAILED - never VERIFIED.
+                        verification = intelligence.verify_answer_safe(
                             turn.get("input", ""), turn.get("output", ""))
                         turn["verification"] = verification
+                        turn["verification_state"] = verification.get("state")
+                        # ok is True only when nothing contradicted the answer
+                        # (VERIFIED or ordinary UNVERIFIED conversation). A
+                        # contradicted or failed result must not be trusted.
                         verified = bool(verification.get("ok"))
                     except Exception:
-                        verification = {"ok": True, "issues": [], "checked": ["non_empty"]}
+                        verification = {
+                            "ok": False, "state": intelligence.FAILED,
+                            "issues": ["verification_error"], "checked": ["non_empty"],
+                            "verification_coverage": False,
+                        }
                         turn["verification"] = verification
+                        turn["verification_state"] = intelligence.FAILED
+                        verified = False
 
                 # Persist eligible verified information only, after verification.
                 if (cloud is None and not turn.get("public_command") and not stop.is_set()

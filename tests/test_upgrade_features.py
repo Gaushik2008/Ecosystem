@@ -45,10 +45,16 @@ def test_process_is_local_by_default_and_temporary_blocks_memory():
 
 def test_simple_math_and_answer_verification():
     assert intelligence._simple_math("what is 12 * 17?") == {"expression": "12 * 17", "expected": 204}
-    assert intelligence.verify_answer("12 * 17", "That is 204.") == {"ok": True, "issues": [], "checked": ["non_empty", "math"]}
+    ok = intelligence.verify_answer("12 * 17", "That is 204.")
+    assert ok["ok"] is True and ok["state"] == intelligence.VERIFIED
+    assert ok["mathematical_correctness"] is True
+    assert ok["checked"] == ["non_empty", "math"]
     bad = intelligence.verify_answer("12 * 17", "I think 205.")
-    assert not bad["ok"] and "math_mismatch" in bad["issues"]
+    assert not bad["ok"] and bad["state"] == intelligence.CONTRADICTED
+    assert "math_mismatch" in bad["issues"]
+    assert bad["mathematical_correctness"] is False
     assert "empty_output" in intelligence.verify_answer("hi", "  ")["issues"]
+    assert intelligence.verify_answer("hi", "  ")["state"] == intelligence.FAILED
     assert intelligence._simple_math("10 / 0") is None
 
 

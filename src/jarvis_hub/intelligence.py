@@ -758,10 +758,14 @@ def _extract_letter(output: str):
     """
     if not isinstance(output, str):
         return None
-    found = re.findall(r"Answer\s*[:\-]?\s*\**\(?([ABCD])\b", output, re.I)
+    found = re.findall(r"Answer\s*[:\-]?\s*\**\s*\(?([ABCD])\b", output, re.I)
     if found:
         return found[-1].upper()
     m = re.match(r"\s*\W*([ABCD])\b", output.strip())
+    if m:
+        return m.group(1).upper()
+    # A letter followed by punctuation and the answer text (e.g. "A. final").
+    m = re.search(r"\b([ABCD])[\s.)\-:]+", output)
     if m:
         return m.group(1).upper()
     return None

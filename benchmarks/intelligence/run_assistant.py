@@ -27,7 +27,7 @@ Examples:
       --provider nvidia --model nvidia/nemotron-3.5-lightning-30b-a3b \
       --mode balanced --allow-cloud
 """
-import argparse, contextlib, importlib.util, json, os, sys, tempfile, time
+import argparse, contextlib, importlib.util, json, os, re, sys, tempfile, time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -260,14 +260,188 @@ def _memory_usage_mb():
         return None
 
 
+def _base_row(q, args, mode):
+    return {
+        "id": q["id"], "subject": q["subject"], "difficulty": q["difficulty"],
+        "type": q["type"], "expected": q["answer"],
+        "provider": args.provider, "requested_model": args.model,
+        "actual_model": None, "mode": mode, "prompt_version": PROMPT_VERSION,
+        "benchmark_version": BENCHMARK_VERSION,
+        "dataset_fingerprint": _dataset_fingerprint(SCREENING),
+        "config": {"max_tokens": MODES[mode]["max_tokens"], "timeout": args.timeout},
+        "layer": "real_model", "result": None,
+        "error": None, "error_reason": None,
+        "prompt_tokens": 0, "completion_tokens": 0,
+        "total_s": None, "first_token_s": None,
+        "response_received": False, "valid_format": False,
+        "answer_correctness": None, "factual_support": None,
+        "mathematical_correctness": None, "tool_execution_success": None,
+        "verification_coverage": False, "unsupported_claim": False,
+        "abstention": False, "text": "", "picked": None,
+        "verified": False, "verification_issues": [], "correct": False,
+    }
+
+
+def _record_metrics(row, verdict, tool_success=None):
+    """Fold a verification verdict and optional tool result into a row's
+    separated metrics.  Correctness credit comes only from an independent
+    expected-answer or deterministic-math check - never from non-empty output."""
+    row["response_received"] = bool(verdict.get("response_received"))
+    row["valid_format"] = bool(verdict.get("valid_format"))
+    row["answer_correctness"] = verdict.get("answer_correctness")
+    row["factual_support"] = verdict.get("factual_support")
+    row["mathematical_correctness"] = verdict.get("mathematical_correctness")
+    row["tool_execution_success"] = tool_success
+    row["verification_coverage"] = bool(verdict.get("verification_coverage"))
+    row["verified"] = bool(verdict.get("ok"))
+    row["verification_issues"] = list(verdict.get("issues") or [])
+    row["abstention"] = "abstained" in list(verdict.get("issues") or [])
+    row["unsupported_claim"] = (
+        row["response_received"] and row["valid_format"] and not row["abstention"]
+        and row["answer_correctness"] is not True
+        and row["mathematical_correctness"] is not True)
+    row["correct"] = bool(
+        row["answer_correctness"] is True or row["mathematical_correctness"] is True)
+    row["result"] = ("correct" if row["correct"]
+                     else ("error" if row.get("error") else "incorrect"))
+
+
+def _execute_real_tool(q):
+    """Execute a real authorised tool when one applies to the question.
+
+    Numerical / computed questions are evaluated with the deterministic
+    expression tool.  Returns (success, result).  When no authorised tool
+    applies, returns (None, None) so the mode does not fake tool use.
+    """
+    if q.get("type") != "numerical" and not q.get("computed"):
+        return None, None
+    from jarvis_hub import intelligence
+    expression = _extract_benchmark_expression(q["question"])
+    if not expression:
+        return None, None
+    try:
+        result = intelligence.evaluate_expression(expression)
+        return result is not None, result
+    except Exception:
+        return False, None
+
+
+_NUMBER_CHUNK = re.compile(r"[A-Za-z0-9 .,+\-*/^()%]+$")
+
+
+def _extract_benchmark_expression(question: str):
+    """Best-effort extraction of a standalone arithmetic expression from a
+    numerical benchmark question.  Returns None when none is clearly present."""
+    if not isinstance(question, str):
+        return None
+    # Look for an explicit "X op Y" or trailing "= ?" expression.
+    m = re.search(r"(-?\d+(?:\.\d+)?)\s*([+\-*/x×])\s*(-?\d+(?:\.\d+)?)", question)
+    if m:
+        op = "*" if m.group(2) in ("x", "×") else m.group(2)
+        return f"{m.group(1)} {op} {m.group(3)}"
+    return None
+
+
+def _load_checkpoint_rows(checkpoint):
+    """Read a checkpoint JSONL file, skipping blank and incomplete/corrupt
+    lines so an interrupted run can be recovered safely."""
+    rows = []
+    if not checkpoint.exists():
+        return rows
+    for line in checkpoint.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            # Incomplete JSON line from an interrupted write: skip safely.
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _validate_checkpoint_compatible(rows, args, mode, fingerprint):
+    """Reject a checkpoint that was not produced by this exact run
+    configuration (version, dataset, provider, model, mode)."""
+    if not rows:
+        return
+    for row in rows:
+        for key in CHECKPOINT_META_KEYS:
+            if key not in row:
+                sys.exit(f"Checkpoint row {row.get('id')} is missing required field '{key}'; "
+                         "refusing to resume an incompatible checkpoint.")
+        if (row.get("benchmark_version") != BENCHMARK_VERSION
+                or row.get("dataset_fingerprint") != fingerprint
+                or row.get("provider") != args.provider
+                or row.get("requested_model") != args.model
+                or row.get("mode") != mode):
+            sys.exit("Checkpoint was produced by a different benchmark run "
+                     "(version/dataset/provider/model/mode mismatch); refusing to resume.")
+
+
+def _run_full_assistant(adapter, q, args, mode):
+    """Execute the actual JARVIS request pipeline for one question in isolated
+    application state: normalise, resolve intent, retrieve memory, classify
+    privacy, route the model, execute a real tool when applicable, generate an
+    answer with the real model, then verify against the independent expected
+    answer."""
+    from jarvis_hub import intelligence, model_router
+    t0 = time.monotonic()
+    row = _base_row(q, args, mode)
+    try:
+        # 1. Input normalisation.
+        normalized = intelligence.normalize(q["question"])
+        # 2. Intent resolution.
+        intent = intelligence.classify_intent(normalized)
+        row["intent"] = intent.get("primary")
+        # 3. Memory retrieval (isolated, empty in benchmark home).
+        memory_ref, memory_ids = intelligence.retrieve_memory(normalized, None)
+        row["memory_ids"] = memory_ids
+        # 4. Privacy classification.
+        privacy = model_router.classify(q["question"])
+        row["privacy_classification"] = privacy.get("label")
+        # 5. Model routing.
+        route = model_router.route(q["question"], memory=False)
+        row["route"] = {k: route.get(k) for k in ("provider", "model", "local", "why")}
+        # 6. Tool execution when applicable (real tool, not a description).
+        tool_success, tool_result = _execute_real_tool(q)
+        row["tool_result"] = tool_result
+        # 7. Answer generation with the real model through the adapter.
+        prompt_text = prompt(q, mode)
+        max_tokens = 256  # full-assistant generates a short committed answer
+        res: BenchmarkResult = adapter.run(args.model, prompt_text, max_tokens, stream=False)
+        row.update(res.to_dict())
+        row["total_s"] = round(time.monotonic() - t0, 3)
+        row["actual_model"] = res.model_used or args.model
+        # 8. Verification against the independent expected answer.
+        verdict = intelligence.verify_answer_safe(
+            q["question"], res.text, expected=q["answer"],
+            pipeline={"verification": {"math": intelligence._simple_math(normalized)}})
+        row["intent_detail"] = intent
+        _record_metrics(row, verdict, tool_success)
+    except AdapterError as exc:
+        row.update(error=exc.reason, error_reason="provider_unusable",
+                   provider=exc.provider, model=exc.model,
+                   total_s=round(time.monotonic() - t0, 3))
+        _record_metrics(row, intelligence._verification_failed_record())
+    except Exception as exc:  # timeout, connection reset, bad JSON
+        row.update(error=type(exc).__name__, error_reason="unexpected",
+                   total_s=round(time.monotonic() - t0, 3))
+        _record_metrics(row, intelligence._verification_failed_record())
+    return row
+
+
 def run_model_layer(args, screening, checkpoint):
     """Run the 100 public subject questions against a real provider/model.
 
-    Checkpointing: results are appended to ``checkpoint`` as JSON lines;
-    already-completed question ids are skipped on resume so a run can be
-    re-run after interruption.
+    Every checkpoint row records the full run metadata (benchmark version,
+    dataset fingerprint, provider, requested/actual model, mode, prompt
+    version, config, case ID, result, error information, token consumption
+    and latency).  Resuming combines previously completed rows with newly
+    executed ones and never double counts.  Incompatible checkpoints are
+    rejected.  Incomplete/corrupt JSON lines are skipped safely.
     """
-    run = load("run")
     provider_name = args.provider
     if provider_name != "ollama" and not args.allow_cloud:
         sys.exit("Refusing to use a cloud provider without --allow-cloud.")
@@ -286,60 +460,81 @@ def run_model_layer(args, screening, checkpoint):
     if mode not in MODES:
         sys.exit(f"Unknown benchmark mode '{mode}'. Choices: {', '.join(sorted(MODES))}")
 
+    fingerprint = _dataset_fingerprint(SCREENING)
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    done = set()
-    if checkpoint.exists():
-        for line in checkpoint.read_text().splitlines():
-            if not line.strip():
-                continue
-            try:
-                done.add(json.loads(line)["id"])
-            except ValueError:
-                pass
+
+    # Recover previously completed rows, skipping incomplete JSON lines.
+    previous_rows = _load_checkpoint_rows(checkpoint)
+    _validate_checkpoint_compatible(previous_rows, args, mode, fingerprint)
+    done = {row["id"] for row in previous_rows if row.get("id")}
     todo = [q for q in screening if q["id"] not in done]
     if args.limit:
         todo = todo[:args.limit]
 
-    results = []
-    began = time.monotonic()
-    with checkpoint.open("a") as handle:
-        for q in todo:
-            row = {"id": q["id"], "subject": q["subject"], "difficulty": q["difficulty"],
-                   "type": q["type"], "provider": provider_name, "model": args.model,
-                   "mode": mode, "key": q["answer"], "layer": "real_model"}
-            t0 = time.monotonic()
-            try:
-                prompt_text = prompt(q, mode)
-                max_tokens = MODES[mode]["max_tokens"]
-                stream = mode != "full-assistant"
-                res: BenchmarkResult = adapter.run(args.model, prompt_text, max_tokens, stream)
-                row.update(res.to_dict())
-                row["total_s"] = round(time.monotonic() - t0, 3)
-                if mode == "full-assistant":
-                    # Local JARVIS pipeline: verify the deterministic answer.
-                    from jarvis_hub import intelligence
-                    verdict = intelligence.verify_answer(q["question"], res.text)
-                    row["verified"] = verdict["ok"]
-                    row["verification_issues"] = verdict["issues"]
-                    row["correct"] = bool(verdict["ok"])
-                else:
-                    picked = pick(res.text, mode)
-                    row["picked"] = picked
-                    row["correct"] = picked == q["answer"]
-            except AdapterError as exc:
-                row.update(error=exc.reason, error_reason="provider_unusable", correct=False,
-                           provider=exc.provider, model=exc.model, total_s=round(time.monotonic()-t0, 3))
-            except Exception as exc:  # timeout, connection reset, bad JSON
-                row.update(error=type(exc).__name__, error_reason="unexpected",
-                           correct=False, total_s=round(time.monotonic()-t0, 3))
-            results.append(row)
-            handle.write(json.dumps(row) + "\n")
-            handle.flush()
-            print(row["id"], "ok" if row.get("correct") else "--",
-                  row.get("model_used", row.get("model")), row.get("total_s"),
-                  row.get("error", ""), flush=True)
+    # Isolated application state: full-assistant runs must not touch personal
+    # JARVIS state or shared memory.
+    saved_env = {k: os.environ.get(k) for k in ("JARVIS_HUB_HOME", "JARVIS_HUB_SEMANTIC")}
+    isolated = tempfile.TemporaryDirectory(prefix="jarvis-bench-model-")
+    os.environ["JARVIS_HUB_HOME"] = isolated.name
+    os.environ["JARVIS_HUB_SEMANTIC"] = "0"
 
-    correct = sum(r["correct"] for r in results if r.get("correct") is not None)
+    results = list(previous_rows)
+    began = time.monotonic()
+    try:
+        with checkpoint.open("a") as handle:
+            for q in todo:
+                if mode == "full-assistant":
+                    row = _run_full_assistant(adapter, q, args, mode)
+                else:
+                    row = _base_row(q, args, mode)
+                    t0 = time.monotonic()
+                    try:
+                        prompt_text = prompt(q, mode)
+                        max_tokens = MODES[mode]["max_tokens"]
+                        stream = mode != "full-assistant"
+                        res: BenchmarkResult = adapter.run(args.model, prompt_text, max_tokens, stream)
+                        row.update(res.to_dict())
+                        row["actual_model"] = res.model_used or args.model
+                        row["total_s"] = round(time.monotonic() - t0, 3)
+                        if mode == "tool-assisted":
+                            # Execute a real authorised tool rather than merely
+                            # asking the model to describe tool use.
+                            tool_success, tool_result = _execute_real_tool(q)
+                            row["tool_result"] = tool_result
+                            verdict = intelligence.verify_answer_safe(
+                                q["question"], res.text, expected=q["answer"],
+                                pipeline={"verification": {"math": intelligence._simple_math(
+                                    intelligence.normalize(q["question"]))}})
+                            _record_metrics(row, verdict, tool_success)
+                        else:
+                            picked = pick(res.text, mode)
+                            row["picked"] = picked
+                            row["correct"] = bool(picked == q["answer"])
+                            row["result"] = ("correct" if row["correct"]
+                                             else ("error" if row.get("error") else "incorrect"))
+                            row["verification_coverage"] = False
+                    except AdapterError as exc:
+                        row.update(error=exc.reason, error_reason="provider_unusable", correct=False,
+                                   provider=exc.provider, model=exc.model,
+                                   total_s=round(time.monotonic() - t0, 3))
+                    except Exception as exc:  # timeout, connection reset, bad JSON
+                        row.update(error=type(exc).__name__, error_reason="unexpected",
+                                   correct=False, total_s=round(time.monotonic() - t0, 3))
+                results.append(row)
+                handle.write(json.dumps(row) + "\n")
+                handle.flush()
+                print(row["id"], "ok" if row.get("correct") else "--",
+                      row.get("model_used", row.get("model")), row.get("total_s"),
+                      row.get("error", ""), flush=True)
+    finally:
+        for k, v in saved_env.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+        isolated.cleanup()
+
+    # Metrics combine previous and newly executed results; duplicates impossible
+    # because completed ids are skipped on resume.
+    correct = sum(1 for r in results if r.get("correct") is True)
     asked = len(results)
     times = sorted(r["total_s"] for r in results if r.get("total_s") is not None)
     errors = sum(1 for r in rows_errors(results))
@@ -347,10 +542,25 @@ def run_model_layer(args, screening, checkpoint):
     total_tokens = sum((r.get("usage") or {}).get("prompt_tokens", 0) or 0 for r in results)
     completion_tokens = sum((r.get("usage") or {}).get("completion_tokens", 0) or 0 for r in results)
     cost = sum(r.get("cost_usd") or 0 for r in results if r.get("cost_usd") is not None) or None
+    # Separated metric rates.
+    def rate(field):
+        vals = [r[field] for r in results if r.get(field) is not None]
+        return round(sum(1 for v in vals if v is True) / len(vals), 4) if vals else None
     return {
         "status": "ran", "provider": provider_name, "model": args.model, "mode": mode,
+        "benchmark_version": BENCHMARK_VERSION, "dataset_fingerprint": fingerprint,
+        "prompt_version": PROMPT_VERSION,
         "asked": asked, "correct": correct,
         "accuracy": round(correct / asked, 4) if asked else None,
+        "response_received_rate": rate("response_received"),
+        "valid_format_rate": rate("valid_format"),
+        "answer_correctness_rate": rate("answer_correctness"),
+        "factual_support_rate": rate("factual_support"),
+        "mathematical_correctness_rate": rate("mathematical_correctness"),
+        "tool_execution_success_rate": rate("tool_execution_success"),
+        "verification_coverage_rate": rate("verification_coverage"),
+        "unsupported_claim_rate": rate("unsupported_claim"),
+        "abstention_rate": rate("abstention"),
         "p50_s": times[len(times)//2] if times else None,
         "p95_s": times[int(len(times)*0.95)-1] if times else None,
         "max_s": round(max(times), 3) if times else None,
