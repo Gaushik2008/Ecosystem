@@ -80,6 +80,28 @@ MODES = {
     },
 }
 
+# Benchmark metadata recorded in every checkpoint row so resumed runs can be
+# validated against the exact dataset, provider, model and mode they were
+# produced with.
+BENCHMARK_VERSION = "2"
+PROMPT_VERSION = "1"
+
+
+def _dataset_fingerprint(path: Path) -> str:
+    """Stable fingerprint of the dataset file used for a checkpoint run."""
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
+# Metadata keys that every completed checkpoint row must carry.  A checkpoint
+# missing any of these (or produced by a different run configuration) is
+# rejected rather than silently mixed with new results.
+CHECKPOINT_META_KEYS = (
+    "benchmark_version", "dataset_fingerprint", "provider", "requested_model",
+    "actual_model", "mode", "prompt_version", "id", "result",
+    "error", "error_reason", "prompt_tokens", "completion_tokens", "total_s",
+)
+
 
 def prompt(q, mode):
     cfg = MODES[mode]
