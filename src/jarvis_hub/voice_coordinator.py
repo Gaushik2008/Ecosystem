@@ -279,22 +279,44 @@ class MicrophoneCoordinator:
         """
         with self._lock:
             now = time.monotonic()
-            with db.connect() as conn:
+            with db.connect() as conn, db.transaction(conn):
                 data, version = self._read_state(conn)
-            if data.get("owner") != owner:
-                return None
-            updated = data.get("updated_at", now)
-            if now - updated < max_idle_seconds:
-                return MicState(
-                    state=data.get("state", "IDLE"),
-                    owner=data.get("owner"),
-                    session=data.get("session"),
-                    acquired_at=data.get("acquired_at", now),
-                    updated_at=updated,
-                    reason=data.get("reason") or "",
-                    sequence=data.get("sequence", 0),
+                if data.get("owner") != owner:
+                    return None
+                updated = data.get("updated_at", now)
+                if now - updated < max_idle_seconds:
+                    return MicState(
+                        state=data.get("state", "IDLE"),
+                        owner=data.get("owner"),
+                        session=data.get("session"),
+                        acquired_at=data.get("acquired_at", now),
+                        updated_at=updated,
+                        reason=data.get("reason") or "",
+                        sequence=data.get("sequence", 0),
+                    )
+                # Release inline to avoid re-acquiring self._lock (deadlock).
+                self._sequence += 1
+                seq = self._sequence
+                now = time.monotonic()
+                data["owner"] = None
+                data["state"] = "IDLE"
+                data["session"] = None
+                data["updated_at"] = now
+                data["reason"] = "released (stale)"
+                data["sequence"] = seq
+                self._write_state(conn, data, version)
+
+                mic = MicState(
+                    state="IDLE",
+                    owner=None,
+                    session=None,
+                    acquired_at=now,
+                    updated_at=now,
+                    reason="released (stale)",
+                    sequence=seq,
                 )
-            return self.release(owner)
+                self._emit(mic)
+                return mic
 
 
 # ---------------------------------------------------------------------------
